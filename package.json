@@ -1,0 +1,56 @@
+{
+  "name": "lorzsaas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LorzSaaS \u2013 Lightweight. Self-hosted. Modular. Scalable.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "pnpm -r --filter './packages/**' --filter './apps/**' --filter './tools/**' run build",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/admin/tsconfig.json",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "boundaries": "depcruise packages apps tools --config .dependency-cruiser.cjs",
+    "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "playwright test --trace off",
+    "db:bootstrap": "tsx apps/server/src/cli.ts db:bootstrap",
+    "db:migrate": "tsx apps/server/src/cli.ts db:migrate",
+    "dev": "tsx watch apps/server/src/main.ts",
+    "dev:admin": "pnpm --filter @lorzsaas/admin dev",
+    "bench:seed": "tsx benchmarks/seed.ts",
+    "bench:load": "tsx benchmarks/load.ts",
+    "check": "pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@playwright/test": "1.63.0",
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "autocannon": "9.0.0",
+    "dependency-cruiser": "18.9.0",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2",
+    "@lorzsaas/config": "workspace:*",
+    "@lorzsaas/core": "workspace:*",
+    "@lorzsaas/data-api": "workspace:*",
+    "@lorzsaas/mail": "workspace:*",
+    "@lorzsaas/server": "workspace:*",
+    "@lorzsaas/database": "workspace:*",
+    "@lorzsaas/tenants": "workspace:*",
+    "@lorzsaas/permissions": "workspace:*",
+    "pg": "8.23.1",
+    "vite": "8.4.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

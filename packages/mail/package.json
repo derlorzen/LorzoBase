@@ -1,0 +1,16 @@
+{
+  "name": "@lorzsaas/mail",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lorzsaas/core": "workspace:*",
+    "@lorzsaas/database": "workspace:*",
+    "nodemailer": "10.6.1",
+    "zod": "4.6.7"
+  }
+}

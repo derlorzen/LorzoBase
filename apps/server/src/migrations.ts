@@ -1,0 +1,36 @@
+import { join } from "node:path";
+import { MIGRATIONS_DIR as AUDIT } from "@lorzsaas/audit";
+import { MIGRATIONS_DIR as AUTH } from "@lorzsaas/auth";
+import type { LorzConfig } from "@lorzsaas/config";
+import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzsaas/database";
+import { MIGRATIONS_DIR as MAIL } from "@lorzsaas/mail";
+import { MIGRATIONS_DIR as COMPAT } from "@lorzsaas/supabase-compat";
+import { MIGRATIONS_DIR as TENANTS } from "@lorzsaas/tenants";
+
+/**
+ * Migration sources in dependency order. In the bundled Docker image the SQL
+ * files live under LORZ_MIGRATIONS_ROOT/<module>.
+ */
+export function migrationSources(
+  cfg: Pick<LorzConfig, "modules" | "LORZ_MIGRATIONS_ROOT">,
+): MigrationSource[] {
+  const all: [string, string, boolean][] = [
+    ["core", CORE, true],
+    ["audit", AUDIT, true],
+    ["mail", MAIL, true],
+    ["auth", AUTH, true],
+    ["tenants", TENANTS, cfg.modules.has("tenants")],
+    ["supabase-compat", COMPAT, cfg.modules.has("supabase-compat")],
+  ];
+  return all
+    .filter(([, , enabled]) => enabled)
+    .map(([module, dir]) => ({
+      module,
+      dir: cfg.LORZ_MIGRATIONS_ROOT ? join(cfg.LORZ_MIGRATIONS_ROOT, module) : dir,
+    }));
+}
+
+export function migrationRoles(prefix: string): Record<string, string> {
+  const n = roleNames(prefix);
+  return { owner: n.owner, api: n.api, auth: n.auth, service: n.service };
+}

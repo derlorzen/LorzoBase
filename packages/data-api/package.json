@@ -1,0 +1,19 @@
+{
+  "name": "@lorzsaas/data-api",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lorzsaas/core": "workspace:*",
+    "@lorzsaas/database": "workspace:*",
+    "zod": "4.6.7",
+    "fastify": "5.12.8",
+    "@lorzsaas/http": "workspace:*",
+    "fastify-type-provider-zod": "7.0.0",
+    "pg": "8.23.1"
+  }
+}

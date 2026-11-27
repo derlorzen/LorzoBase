@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": [
+    "packages/*/src/**/*.ts",
+    "packages/*/test/**/*.ts",
+    "apps/server/src/**/*.ts",
+    "apps/worker/src/**/*.ts",
+    "tools/*/src/**/*.ts",
+    "tests/**/*.ts",
+    "benchmarks/**/*.ts",
+    "vitest.config.ts",
+    "scripts/**/*.ts"
+  ],
+  "exclude": ["**/node_modules", "**/dist"]
+}

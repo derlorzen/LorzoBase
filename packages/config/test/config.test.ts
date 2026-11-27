@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { ConfigError, describeConfig, loadConfig } from "../src/index";
+
+const base = {
+  DATABASE_URL: "postgres://u:p@db:5432/myapp",
+  AUTH_SECRET: "a".repeat(32),
+  LORZ_DB_ROLE_SECRET: "b".repeat(32),
+};
+
+describe("config", () => {
+  it("applies defaults and derives the role prefix from the database name", () => {
+    const c = loadConfig({ env: { ...base, NODE_ENV: "development" } });
+    expect(c.dbRolePrefix).toBe("myapp");
+    expect(c.PORT).toBe(3000);
+    expect(c.modules.has("tenants")).toBe(true);
+  });
+
+  it("reads *_FILE secrets (Docker secrets)", () => {
+    const c = loadConfig({
+      env: {
+        ...base,
+        NODE_ENV: "development",
+        AUTH_SECRET: undefined,
+        AUTH_SECRET_FILE: "/run/secrets/auth",
+      },
+      readFile: () => `${"z".repeat(40)}\n`,
+    });
+    expect(c.AUTH_SECRET).toBe("z".repeat(40));
+  });
+
+  it("rejects insecure or inconsistent configuration", () => {
+    expect(() => loadConfig({ env: { ...base, AUTH_SECRET: "short" } })).toThrow(ConfigError);
+    expect(() => loadConfig({ env: { ...base, LORZ_MODULES: "auth,nope" } })).toThrow(/unknown module/);
+    expect(() => loadConfig({ env: { ...base, NODE_ENV: "production" } })).toThrow(/MAIL_TRANSPORT/);
+    expect(() => loadConfig({ env: { ...base, GOOGLE_CLIENT_ID: "x" } })).toThrow(/GOOGLE/);
+  });
+
+  it("masks secrets when described", () => {
+    const d = describeConfig(loadConfig({ env: { ...base, NODE_ENV: "development" } }));
+    expect(d.AUTH_SECRET).toBe("***");
+    expect(JSON.stringify(d)).not.toContain("aaaa");
+  });
+});

@@ -1,0 +1,15 @@
+{
+  "name": "@lorzsaas/database",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lorzsaas/core": "workspace:*",
+    "pg": "8.23.1",
+    "drizzle-orm": "0.45.4"
+  }
+}
