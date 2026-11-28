@@ -10,7 +10,8 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 - **Anwendungsmodule** (`defineModule`): eigene Migrationen, Berechtigungen, Data-API-Freigaben, Functions und Routen.
 - **CLI** `lorz`: `init`, `migration:new`, `db:migrate`, `db:status`, `gen:types` (supabase-js-kompatible Typen über `@supabase/postgrest-typegen`).
 - **supabase-js-Kompatibilität**, verifiziert mit dem offiziellen Client: `.single()` (`application/vnd.pgrst.object+json`), Publishable Key als Bearer-Token für anonyme Anfragen, leere JSON-Bodies, Storage-Routen `sign`, `list`, Download und Mehrfach-Löschen.
-- **Supabase-Migrator** (`lorz supabase:analyze|grants|cron|users|data`): read-only Analyse mit Kompatibilitätsbericht, Grant-Migration aus den Quellrechten, pg_cron-Jobs als Functions, Benutzerimport mit identischen IDs und bcrypt-Hashes, Datenkopie per `COPY` in Fremdschlüssel-Reihenfolge mit Zeilenzahl- und MD5-Prüfung; wiederaufnehmbar, Quelle wird nie verändert.
+- **Supabase-Migrator** (`lorz supabase:analyze|grants|cron|users|data`): read-only Analyse mit Kompatibilitätsbericht, Grant-Migration aus den Quellrechten, pg_cron-Jobs als Functions, Benutzerimport mit identischen IDs und bcrypt-Hashes, Datenkopie per `COPY` in Fremdschlüssel-Reihenfolge mit Zeilenzahl- und MD5-Prüfung, Datei-Import (`supabase:storage`, SHA-256-geprüft) und Vault-Import (`supabase:secrets`); wiederaufnehmbar, Quelle wird nie verändert. Optionales Werkzeug, vom Server nicht geladen.
+- Storage: administrativer Import (`importObject`, nur CLI) mit Audit-Aktion `storage.object.imported`.
 
 ### Geändert
 

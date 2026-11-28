@@ -255,18 +255,49 @@ export class StorageService {
   }
 
   async upload(input: UploadInput): Promise<ObjectRow> {
+    return this.store(input, null);
+  }
+
+  /**
+   * Administrative import (migration tools, CLI only – never exposed over HTTP): stores an
+   * object on behalf of `ownerId` without a session, permission check or quota limit.
+   * MIME checks, malware scan, encryption and audit still apply.
+   */
+  async importObject(input: Omit<UploadInput, "principal"> & { ownerId: string | null }): Promise<ObjectRow> {
+    return this.store({ ...input, principal: { type: "anonymous" } }, { ownerId: input.ownerId });
+  }
+
+  /** Administrative lookup for import tools (service context, no RLS). */
+  async importedObject(
+    bucketName: string,
+    tenantId: string | null,
+    rawPath: string,
+  ): Promise<{ size: string; checksum_sha256: string } | null> {
+    const { rows } = await this.pools.get("service").query<{ size: string; checksum_sha256: string }>(
+      `select o.size, o.checksum_sha256 from lorz.storage_objects o join lorz.storage_buckets b on b.id = o.bucket_id
+       where b.name = $1 and o.tenant_id is not distinct from $2 and o.path = $3`,
+      [bucketName, tenantId, normalizeObjectPath(rawPath)],
+    );
+    return rows[0] ?? null;
+  }
+
+  private async store(input: UploadInput, imp: { ownerId: string | null } | null): Promise<ObjectRow> {
     const bucket = await this.bucket(input.bucket);
     this.checkScope(bucket, input.tenantId);
-    if (input.principal.type === "anonymous")
+    if (!imp && input.principal.type === "anonymous")
       throw new LorzError("UNAUTHENTICATED", "authentication required");
-    const ownerId = input.principal.type === "user" ? input.principal.userId : null;
+    const ownerId = imp ? imp.ownerId : input.principal.type === "user" ? input.principal.userId : null;
     if (!bucket.tenant_scoped && !ownerId)
       throw new LorzError("FORBIDDEN", "personal buckets require a user session");
     const path = normalizeObjectPath(input.path);
     const ctx = { principal: input.principal, tenantId: input.tenantId };
+    const run = <T>(fn: (db: pg.PoolClient) => Promise<T>) =>
+      imp
+        ? withServiceTransaction(this.pools.get("service"), fn)
+        : withContext(this.pools.get("api"), ctx, fn);
 
     // Fail fast before receiving bytes: caller must be allowed to write.
-    if (input.tenantId) {
+    if (!imp && input.tenantId) {
       await withContext(this.pools.get("api"), ctx, async (db) => {
         const { rows } = await db.query<{ ok: boolean }>(
           "select lorz.has_permission($1, 'storage.write') as ok",
@@ -317,8 +348,8 @@ export class StorageService {
       });
       stored = true;
 
-      const quota = await this.quotaFor(input.tenantId);
-      const row = await withContext(this.pools.get("api"), ctx, async (db) => {
+      const quota = imp ? 0 : await this.quotaFor(input.tenantId);
+      const row = await run(async (db) => {
         const existing = await db.query<{ size: string }>(
           "select size from lorz.storage_objects where bucket_id = $1 and tenant_id is not distinct from $2 and path = $3 for update",
           [bucket.id, input.tenantId, path],
@@ -358,7 +389,7 @@ export class StorageService {
         }
         const { rows } = await db.query<ObjectRow>(`${insert} returning ${COLS}`, params);
         await audit(db, {
-          action: "storage.object.uploaded",
+          action: imp ? "storage.object.imported" : "storage.object.uploaded",
           targetType: "storage_object",
           targetId: (rows[0] as ObjectRow).id,
           tenantId: input.tenantId,

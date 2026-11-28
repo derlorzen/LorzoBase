@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ConfigError, loadConfig } from "@lorzobase/config";
@@ -9,15 +9,19 @@ import {
   analyze,
   connectSource,
   copyData,
+  copyStorage,
   generateCronFunctions,
   generateGrants,
+  importSecrets,
   importUsers,
   renderReport,
+  supabaseFetcher,
 } from "@lorzobase/supabase-migrator";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
 import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
 import pg from "pg";
+import { buildApp } from "./app";
 import { runBootstrap, runMigrations } from "./lifecycle";
 import { resolveModules } from "./project";
 
@@ -45,6 +49,11 @@ supabase migration (the source is only ever opened read-only)
                                  import auth.users with ids and password hashes into DATABASE_URL
   supabase:data --source URL [--schema public]... [--exclude table]... [--truncate]
                                  copy table data in FK order, verified by row count and checksum
+  supabase:storage --source URL --api-url https://<ref>.supabase.co [--driver local]
+                   [--layout personal|tenant] [--bucket name]...
+                                 copy buckets and objects (key: SUPABASE_SERVICE_KEY or --service-key-file)
+  supabase:secrets --source URL --confirm-secret-values
+                                 re-encrypt Vault secrets into LorzoBase secrets (values are never printed)
 
 secrets
   secrets:generate-key           print a new master key entry for LORZ_MASTER_KEYS
@@ -211,6 +220,12 @@ async function supabase(cmd: string): Promise<void> {
       truncate: { type: "boolean" },
       "dry-run": { type: "boolean" },
       "allow-conflicts": { type: "boolean" },
+      "api-url": { type: "string" },
+      "service-key-file": { type: "string" },
+      driver: { type: "string" },
+      layout: { type: "string" },
+      bucket: { type: "string", multiple: true },
+      "confirm-secret-values": { type: "boolean" },
     },
   });
   const url = values.source ?? process.env.SUPABASE_DB_URL;
@@ -218,6 +233,12 @@ async function supabase(cmd: string): Promise<void> {
   const schemas = values.schema ?? ["public"];
   const source = await connectSource(url);
   let target: pg.Client | undefined;
+  let app: Awaited<ReturnType<typeof buildApp>> | undefined;
+  const openLorz = async () => {
+    const cfg = loadConfig();
+    app = await buildApp(cfg, { logger: createLogger({ level: "warn" }) });
+    return app;
+  };
   const openTarget = async () => {
     const cfg = loadConfig();
     target = new pg.Client({ connectionString: cfg.DATABASE_URL, application_name: "lorz-supabase-import" });
@@ -285,6 +306,45 @@ async function supabase(cmd: string): Promise<void> {
         } else console.error(`verified ${r.tables.length} tables (row count + checksum)`);
         break;
       }
+      case "supabase:storage": {
+        const key = values["service-key-file"]
+          ? readFileSync(values["service-key-file"], "utf8").trim()
+          : process.env.SUPABASE_SERVICE_KEY;
+        if (!values["api-url"] || !key)
+          throw new Error("--api-url and SUPABASE_SERVICE_KEY / --service-key-file are required");
+        const layout = values.layout ?? "personal";
+        if (layout !== "personal" && layout !== "tenant")
+          throw new Error("--layout must be personal or tenant");
+        const lorz = await openLorz();
+        if (!lorz.storage) throw new Error("the storage module is not enabled (LORZ_MODULES)");
+        const r = await copyStorage(source, lorz.storage, supabaseFetcher(values["api-url"], key), {
+          driver: values.driver ?? "local",
+          layout,
+          ...(values.bucket ? { buckets: values.bucket } : {}),
+          onObject: (o) =>
+            console.log(
+              `${o.status.padEnd(16)} ${o.bucket}/${o.name} ${o.bytes}B${o.detail ? `  (${o.detail})` : ""}`,
+            ),
+        });
+        for (const b of r.buckets) console.error(`bucket ${b.name}${b.created ? " created" : " exists"}`);
+        if (!r.ok) {
+          console.error("storage copy INCOMPLETE – see failed objects above");
+          process.exitCode = 2;
+        } else console.error(`verified ${r.objects.length} objects (size + SHA-256)`);
+        break;
+      }
+      case "supabase:secrets": {
+        if (!values["confirm-secret-values"])
+          throw new Error("this reads decrypted Vault values from the source: pass --confirm-secret-values");
+        const lorz = await openLorz();
+        if (!lorz.secrets)
+          throw new Error("the secrets module is not enabled (LORZ_MODULES, LORZ_MASTER_KEYS)");
+        const r = await importSecrets(source, lorz.secrets);
+        for (const x of r.secrets)
+          console.log(`${x.status.padEnd(10)} ${x.source} → ${x.target}${x.detail ? `  (${x.detail})` : ""}`);
+        if (!r.ok) process.exitCode = 2;
+        break;
+      }
       default:
         console.log(usage);
         process.exitCode = 1;
@@ -292,6 +352,7 @@ async function supabase(cmd: string): Promise<void> {
   } finally {
     await source.end();
     await target?.end();
+    await app?.close();
   }
 }
 

@@ -2,6 +2,12 @@ import { randomBytes } from "node:crypto";
 import pg from "pg";
 import { ADMIN_URL } from "./harness";
 
+/** Blob contents served by the fake Storage API (keyed by file name). */
+export const FILES: Record<string, Buffer> = {
+  "a.png": Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d49484452", "hex"), Buffer.alloc(64, 7)]),
+  "shopping.txt": Buffer.from("milk\neggs\n"),
+};
+
 /** Application schema shared by the fake Supabase source and the LorzoBase target. */
 export const appSchema = `
 create table public.households (id uuid primary key, name text not null, created_at timestamptz not null default now());
@@ -46,11 +52,12 @@ export async function createFakeSupabase(): Promise<{ url: string; drop(): Promi
     create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users);
     create or replace function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     create table storage.buckets (id text primary key, name text, public boolean default false, file_size_limit bigint, allowed_mime_types text[]);
-    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, metadata jsonb);
+    create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets, name text, owner uuid, owner_id text, metadata jsonb, user_metadata jsonb);
     alter table storage.objects enable row level security;
     create policy own on storage.objects for select to authenticated using (true);
     create table cron.job (jobid bigserial primary key, jobname text, schedule text not null, command text not null, active boolean default true);
-    create table vault.secrets (id uuid primary key default gen_random_uuid(), name text, secret text);
+    create table vault.secrets (id uuid primary key default gen_random_uuid(), name text, secret text, description text);
+    create view vault.decrypted_secrets as select id, name, description, secret, secret as decrypted_secret from vault.secrets;
     create table supabase_migrations.schema_migrations (version text primary key, name text);
     ${appSchema}
     alter table public.households enable row level security;
@@ -75,12 +82,16 @@ export async function createFakeSupabase(): Promise<{ url: string; drop(): Promi
     insert into auth.identities (provider_id, user_id, provider) values
       ('11111111-1111-4111-8111-111111111111', '11111111-1111-4111-8111-111111111111', 'email'),
       ('google-sub-123', '11111111-1111-4111-8111-111111111111', 'google');
-    insert into storage.buckets values ('photos', 'photos', false, 5242880, '{image/jpeg}');
-    insert into storage.objects (bucket_id, name, metadata) values ('photos', 'a.jpg', '{"size": 1234}');
+    insert into storage.buckets values ('photos', 'photos', false, 5242880, '{image/png}'), ('household-files', 'household-files', false, null, null);
+    insert into storage.objects (bucket_id, name, owner, metadata) values
+      ('photos', '11111111-1111-4111-8111-111111111111/a.png', '11111111-1111-4111-8111-111111111111', '{"size": ${FILES["a.png"]?.length}, "mimetype": "image/png"}'),
+      ('photos', 'orphan.png', null, '{"size": ${FILES["a.png"]?.length}}'),
+      ('photos', 'folder/.emptyFolderPlaceholder', null, '{"size": 0}'),
+      ('household-files', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/lists/shopping.txt', '22222222-2222-4222-8222-222222222222', '{"size": ${FILES["shopping.txt"]?.length}, "mimetype": "text/plain"}');
     insert into cron.job (jobname, schedule, command) values
       ('cleanup-old', '0 3 * * *', 'delete from public.item_events where id < 0'),
       ('push dispatch', '*/10 * * * *', $c$select net.http_post(url := (select secret from vault.secrets where name = 'url'))$c$);
-    insert into vault.secrets (name, secret) values ('url', 'https://example.invalid');
+    insert into vault.secrets (name, secret, description) values ('url', 'https://example.invalid', null), ('openai api-key', 'sk-test-vault-value', 'AI key');
     insert into supabase_migrations.schema_migrations values ('20250101000000', 'init');
 
     insert into public.households (id, name, created_at) values

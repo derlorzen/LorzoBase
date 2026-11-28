@@ -1,24 +1,32 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   analyze,
   connectSource,
   copyData,
+  copyStorage,
   generateCronFunctions,
   generateGrants,
+  importSecrets,
   importUsers,
   renderReport,
+  secretName,
+  supabaseFetcher,
 } from "@lorzobase/supabase-migrator";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { appSchema, createFakeSupabase } from "../helpers/fake-supabase";
+import { appSchema, createFakeSupabase, FILES } from "../helpers/fake-supabase";
 import { createTestApp, ORIGIN, type TestContext } from "../helpers/harness";
 
 let t: TestContext;
 let fake: Awaited<ReturnType<typeof createFakeSupabase>>;
 let source: pg.Client;
 let target: pg.Client;
+let api: Server;
+let apiUrl = "";
+const apiCalls: string[] = [];
 
 beforeAll(async () => {
   fake = await createFakeSupabase();
@@ -26,9 +34,25 @@ beforeAll(async () => {
   source = await connectSource(fake.url);
   target = new pg.Client({ connectionString: t.dbUrl });
   await target.connect();
+  // Fake Supabase Storage API: serves FILES for authenticated (service key) requests only.
+  api = createServer((req, res) => {
+    apiCalls.push(req.url ?? "");
+    if (req.headers.authorization !== "Bearer service-key") return res.writeHead(401).end();
+    const file =
+      FILES[
+        decodeURIComponent(req.url ?? "")
+          .split("/")
+          .pop() ?? ""
+      ];
+    if (!file) return res.writeHead(404).end();
+    res.writeHead(200, { "content-type": "application/octet-stream" }).end(file);
+  });
+  await new Promise<void>((r) => api.listen(0, "127.0.0.1", r));
+  apiUrl = `http://127.0.0.1:${(api.address() as { port: number }).port}`;
 });
 
 afterAll(async () => {
+  await new Promise((r) => api?.close(r));
   await source?.end();
   await target?.end();
   await t?.close();
@@ -57,11 +81,11 @@ describe("supabase migrator", () => {
     expect(find("without fixed search_path")?.category).toBe("manual");
     expect(find("cleanup-old")?.category).toBe("adapter");
     expect(find("push dispatch")?.category).toBe("manual");
-    expect(find("1 vault secrets")?.category).toBe("adapter");
+    expect(find("2 vault secrets")?.category).toBe("adapter");
     expect(find("2 users")?.category).toBe("auto");
     expect(find("1 anonymous users")?.category).toBe("unsupported");
     expect(find("1 google identities")?.category).toBe("adapter");
-    expect(find("bucket photos")?.item).toContain("1 objects");
+    expect(find("bucket photos")?.item).toContain("3 objects");
     expect(find("supabase_realtime")?.category).toBe("manual");
     expect(r.findings.find((f) => f.area === "frontend" && f.item.endsWith("realtime"))?.category).toBe(
       "unsupported",
@@ -195,6 +219,86 @@ describe("supabase migrator", () => {
     const fixed = await copyData(source, target, { schemas: ["public"], truncate: true });
     expect(fixed.ok).toBe(true);
     expect(fixed.tables.find((x) => x.table === "public.categories")?.status).toBe("copied");
+  });
+
+  it("copies storage objects with checksum verification (personal and tenant layout)", async () => {
+    const storage = t.lorz.storage;
+    if (!storage) throw new Error("storage disabled");
+    const fetcher = supabaseFetcher(apiUrl, "service-key");
+    const personal = await copyStorage(source, storage, fetcher, {
+      driver: "local",
+      layout: "personal",
+      buckets: ["photos"],
+    });
+    expect(personal.buckets).toEqual([{ name: "photos", created: true }]);
+    expect(personal.objects.map((o) => [o.name, o.status])).toEqual([
+      ["11111111-1111-4111-8111-111111111111/a.png", "copied"],
+      ["orphan.png", "failed"],
+    ]);
+    expect(personal.ok).toBe(false); // orphan needs a decision – never silently dropped
+
+    await t.admin.query(
+      `insert into lorz.tenants (id, slug, name, owner_user_id) values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'home', 'Home', '11111111-1111-4111-8111-111111111111')`,
+    );
+    const tenant = await copyStorage(source, storage, fetcher, {
+      driver: "local",
+      layout: "tenant",
+      buckets: ["household-files"],
+    });
+    expect(tenant.ok).toBe(true);
+    const row = (
+      await t.admin.query(
+        `select o.path, o.tenant_id, o.owner_id, o.size::int, o.mime_type from lorz.storage_objects o join lorz.storage_buckets b on b.id = o.bucket_id where b.name = 'household-files'`,
+      )
+    ).rows[0];
+    expect(row).toEqual({
+      path: "lists/shopping.txt",
+      tenant_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      owner_id: "22222222-2222-4222-8222-222222222222",
+      size: FILES["shopping.txt"]?.length,
+      mime_type: "text/plain",
+    });
+    const audit = await t.admin.query(
+      "select count(*)::int as n from lorz.audit_log where action = 'storage.object.imported'",
+    );
+    expect(audit.rows[0].n).toBe(2);
+
+    const calls = apiCalls.length;
+    const again = await copyStorage(source, storage, fetcher, {
+      driver: "local",
+      layout: "tenant",
+      buckets: ["household-files"],
+    });
+    expect(again.objects.map((o) => o.status)).toEqual(["already-present"]);
+    expect(apiCalls.length).toBe(calls); // nothing downloaded again
+
+    const denied = await copyStorage(source, storage, supabaseFetcher(apiUrl, "wrong"), {
+      driver: "local",
+      layout: "personal",
+      buckets: ["photos"],
+    });
+    expect(denied.objects.find((o) => o.name.endsWith("a.png"))?.status).toBe("already-present");
+  });
+
+  it("imports vault secrets re-encrypted, without exposing values", async () => {
+    const secrets = t.lorz.secrets;
+    if (!secrets) throw new Error("secrets disabled");
+    expect(secretName("openai api-key")).toBe("OPENAI_API_KEY");
+    expect(secretName("1st")).toBe("S_1ST");
+    const r = await importSecrets(source, secrets);
+    expect(r.ok).toBe(true);
+    expect(r.secrets.map((x) => [x.target, x.status])).toEqual([
+      ["OPENAI_API_KEY", "imported"],
+      ["URL", "imported"],
+    ]);
+    expect(JSON.stringify(r)).not.toContain("sk-test-vault-value");
+    expect(await secrets.get({ name: "OPENAI_API_KEY", tenantId: null })).toBe("sk-test-vault-value");
+    const stored = await t.admin.query(
+      "select count(*)::int as n from lorz.secret_versions where position(convert_to('sk-test', 'UTF8') in ciphertext) > 0",
+    );
+    expect(stored.rows[0].n).toBe(0);
+    const again = await importSecrets(source, secrets);
+    expect(again.secrets.every((x) => x.status === "unchanged")).toBe(true);
   });
 
   it("never modified the source", async () => {

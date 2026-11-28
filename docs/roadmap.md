@@ -1,6 +1,6 @@
 # Roadmap (priorisiert)
 
-Priorisierung nach **Nutzen für das Referenzprojekt FridgeOS** × Risiko × Aufwand. Jede Stufe wird nur als fertig ausgeliefert, wenn sie die Definition of Done erfüllt (Tests, Doku, CHANGELOG, Sicherheitsprüfung). Nicht fertige Module werden nicht als Platzhalter ausgeliefert.
+Priorisierung nach **Nutzen für LorzoBase als eigenständige Plattform** × Risiko × Aufwand. FridgeOS dient als Referenz- und Testprojekt; Migrationen von Supabase sind ein Nebenschauplatz. Jede Stufe wird nur als fertig ausgeliefert, wenn sie die Definition of Done erfüllt (Tests, Doku, CHANGELOG, Sicherheitsprüfung). Nicht fertige Module werden nicht als Platzhalter ausgeliefert.
 
 ## ✅ 0.1 – Core & MVP (dieser Stand)
 
@@ -14,7 +14,7 @@ Storage (lokal, S3, FTP/FTPS, SFTP) · Secrets/Vault · Functions (HTTP, Webhook
 
 Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:*`, `gen:types`), Kompatibilität mit dem offiziellen `supabase-js`. Offen in dieser Stufe:
 
-1. **Supabase-Migrator**: erledigt sind Analyse, Grants, Cron, Benutzer und Daten ([Doku](modules/supabase-migrator.md)). Offen: Storage-Objekte, Vault-Secrets, Rollback-Runbook. Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
+1. ~~Supabase-Migrator~~ erledigt ([Doku](modules/supabase-migrator.md)): optionales CLI-Werkzeug für den einmaligen Umzug (Analyse, Grants, Cron, Benutzer, Daten, Dateien, Secrets, Runbook).
 2. Kompatibilitätssicht `vault.decrypted_secrets` (nur Service-Rolle) und `cron.schedule`-Übersetzung.
 3. Port der 13 FridgeOS-Edge-Functions als Beispiel- und Vertragstests.
 4. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.

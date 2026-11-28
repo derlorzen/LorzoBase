@@ -2,6 +2,8 @@
 
 Paket `@lorzobase/supabase-migrator`, bedient über die CLI `lorz supabase:*`. Ziel: ein bestehendes Supabase-Projekt nachvollziehbar und überprüfbar auf LorzoBase umziehen.
 
+> **Optionales Werkzeug.** LorzoBase ist eine eigenständige Plattform; der Migrator ist nur für den einmaligen Umzug gedacht. Der Server lädt das Paket nicht, es wird ausschließlich von der CLI benutzt.
+
 ## Grundsätze
 
 - **Die Quelle wird nur gelesen.** Jede Verbindung zur Supabase-Datenbank setzt `default_transaction_read_only = on`; Schreibversuche scheitern in PostgreSQL. Ein Test stellt das sicher. Empfohlen ist zusätzlich ein eigener Read-only-Datenbankbenutzer in Supabase.
@@ -31,6 +33,13 @@ lorz supabase:users
 
 # 5. Daten
 lorz supabase:data --schema public
+
+# 6. Dateien (Bytes über die Storage-API, Liste aus der Datenbank)
+export SUPABASE_SERVICE_KEY=…          # Secret-/Service-Role-Key, nur für diesen Lauf
+lorz supabase:storage --api-url https://<ref>.supabase.co --driver local --layout personal
+
+# 7. Vault-Secrets (liest entschlüsselte Werte – ausdrücklich bestätigen)
+lorz supabase:secrets --confirm-secret-values
 ```
 
 Für die Schritte 4 und 5 muss `DATABASE_URL` auf die LorzoBase-Datenbank zeigen, mit einem Benutzer, dem die Tabellen gehören (Owner oder Admin), weil während des Kopierens die Benutzer-Trigger der Zieltabellen abgeschaltet werden.
@@ -45,6 +54,18 @@ Für die Schritte 4 und 5 muss `DATABASE_URL` auf die LorzoBase-Datenbank zeigen
 | `supabase:users`   | Import in `auth.users`/`auth.accounts` mit identischen IDs, bcrypt-Hashes (Anmeldung ohne Passwort-Reset), `email_confirmed_at` → `emailVerified`, Name/Avatar aus den Metadaten, Sperren, OAuth-Identitäten. Anonyme und gelöschte Benutzer werden übersprungen; Konflikte (E-Mail mit anderer ID) brechen ohne Schreiben ab                                                                         |
 | `supabase:data`    | `COPY` je Tabelle in Fremdschlüssel-Reihenfolge, eine Transaktion pro Tabelle, Sequenzen/Identity-Spalten werden nachgezogen, Prüfsumme danach. Zyklische Fremdschlüssel werden gemeldet                                                                                                                                                                                                              |
 
-## Noch offen
+## Runbook: Umschaltung und Rollback
 
-Storage-Objekte kopieren (Supabase-Storage-API → LorzoBase-Bucket, SHA-256), Vault-Secrets übertragen (nur mit ausdrücklicher Freigabe, über die Service-Rolle) und ein Runbook für Rollback-Deltas.
+1. **Probelauf** auf einer Kopie: alle Schritte oben, danach die eigenen E2E-Tests der Anwendung gegen LorzoBase. Alle Befehle müssen mit Exit-Code 0 enden.
+2. **Wartungsfenster** öffnen: die Anwendung auf „nur lesen“ stellen oder Schreibzugriffe sperren (in Supabase z. B. die Client-Grants vorübergehend entziehen – das ist die einzige Änderung an der Quelle und geschieht bewusst von Hand, nicht durch den Migrator).
+3. **Delta übernehmen**: `supabase:users`, `supabase:data --truncate`, `supabase:storage` erneut ausführen. Bereits identische Daten werden übersprungen; `--truncate` ersetzt nur Tabellen, deren Inhalt abweicht.
+4. **Umschalten**: im Frontend die Supabase-URL auf LorzoBase setzen, `COMPAT_PUBLISHABLE_KEY` = bisheriger Publishable Key. Supabase bleibt unverändert bestehen.
+5. **Abnahme**: Anmeldung eines echten Kontos, Lesen/Schreiben über die App, Datei-Download, Cron-Functions im Admin unter Functions prüfen.
+6. **Rollback** (innerhalb des Wartungsfensters): Frontend-URL zurücksetzen und die Schreibsperre in Supabase aufheben – fertig, Supabase hat den Stand vor der Umschaltung.
+   **Rollback nach Freigabe** (es wurden schon Daten in LorzoBase geschrieben): dieselben Werkzeuge in Gegenrichtung gibt es bewusst nicht. Die seit der Umschaltung geänderten Tabellen per `pg_dump --data-only --table=…` aus LorzoBase exportieren und nach Prüfung von Hand einspielen. Deshalb gilt: Supabase erst abschalten, wenn LorzoBase einige Tage stabil läuft und ein Backup existiert.
+
+## Grenzen
+
+- Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
+- MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
+- Supabase Realtime (WebSocket) wird durch SSE ersetzt; Clients müssen umgestellt werden.
