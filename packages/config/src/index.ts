@@ -17,6 +17,10 @@ export const MODULE_IDS = [
   "mail",
   "supabase-compat",
   "admin",
+  "secrets",
+  "storage",
+  "functions",
+  "realtime",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 
@@ -108,6 +112,50 @@ const baseSchema = z.object({
   JOBS_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
   JOBS_POOL_MAX: z.coerce.number().int().min(1).max(50).default(2),
   AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).default(365),
+
+  // --- Secrets ------------------------------------------------------------------
+  /** "<id>:<32-byte key base64|hex>[,<id>:<key>…]" – first is active. Never stored in the database. */
+  LORZ_MASTER_KEYS: z.string().min(10).optional(),
+
+  // --- Storage --------------------------------------------------------------------
+  STORAGE_LOCAL_ROOT: z.string().default("./data/storage"),
+  STORAGE_TMP_DIR: z.string().optional(),
+  STORAGE_MAX_UPLOAD_BYTES: z.coerce.number().int().positive().default(104_857_600),
+  STORAGE_DEFAULT_TENANT_QUOTA_BYTES: z.coerce.number().int().min(0).default(0),
+  STORAGE_S3_ENDPOINT: z.url().optional(),
+  STORAGE_S3_REGION: z.string().default("auto"),
+  STORAGE_S3_BUCKET: z.string().optional(),
+  STORAGE_S3_ACCESS_KEY_ID: z.string().optional(),
+  STORAGE_S3_SECRET_ACCESS_KEY: z.string().optional(),
+  STORAGE_S3_FORCE_PATH_STYLE: bool.default(true),
+  STORAGE_S3_PREFIX: z
+    .string()
+    .regex(/^([a-z0-9_-]+\/)*$/)
+    .default(""),
+  /** ftp://user:pass@host:21/base or ftps://… (explicit TLS) */
+  STORAGE_FTP_URL: z.string().optional(),
+  /** sftp://user[:pass]@host:22/base */
+  STORAGE_SFTP_URL: z.string().optional(),
+  STORAGE_SFTP_PRIVATE_KEY_PATH: z.string().optional(),
+  STORAGE_SFTP_HOST_FINGERPRINT: z.string().optional(),
+  STORAGE_CLAMAV_HOST: z.string().optional(),
+  STORAGE_CLAMAV_PORT: z.coerce.number().int().default(3310),
+
+  // --- Functions & Realtime ----------------------------------------------------------
+  /** Directory with trusted, pre-built function modules (*.mjs). */
+  LORZ_FUNCTIONS_DIR: z.string().optional(),
+  FUNCTIONS_FETCH_ALLOW_HOSTS: z
+    .string()
+    .default("")
+    .transform((v) =>
+      v
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  REALTIME_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(2000),
+  REALTIME_MAX_PER_PRINCIPAL: z.coerce.number().int().min(1).default(10),
+  REALTIME_RETENTION_HOURS: z.coerce.number().int().min(1).default(24),
 });
 
 const KNOWN_KEYS = new Set(Object.keys(baseSchema.shape));
@@ -165,6 +213,10 @@ export const SECRET_KEYS = [
   "GOOGLE_CLIENT_SECRET",
   "LORZ_SETUP_TOKEN",
   "SMTP_URL",
+  "LORZ_MASTER_KEYS",
+  "STORAGE_S3_SECRET_ACCESS_KEY",
+  "STORAGE_FTP_URL",
+  "STORAGE_SFTP_URL",
 ] as const;
 
 export class ConfigError extends Error {

@@ -3,7 +3,11 @@ import { MIGRATIONS_DIR as AUDIT } from "@lorzsaas/audit";
 import { MIGRATIONS_DIR as AUTH } from "@lorzsaas/auth";
 import type { LorzConfig } from "@lorzsaas/config";
 import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzsaas/database";
+import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzsaas/functions";
 import { MIGRATIONS_DIR as MAIL } from "@lorzsaas/mail";
+import { MIGRATIONS_DIR as REALTIME } from "@lorzsaas/realtime";
+import { MIGRATIONS_DIR as SECRETS } from "@lorzsaas/secrets";
+import { MIGRATIONS_DIR as STORAGE } from "@lorzsaas/storage";
 import { MIGRATIONS_DIR as COMPAT } from "@lorzsaas/supabase-compat";
 import { MIGRATIONS_DIR as TENANTS } from "@lorzsaas/tenants";
 
@@ -21,6 +25,11 @@ export function migrationSources(
     ["auth", AUTH, true],
     ["tenants", TENANTS, cfg.modules.has("tenants")],
     ["supabase-compat", COMPAT, cfg.modules.has("supabase-compat")],
+    // The following modules reference lorz.tenants and therefore require the tenants module.
+    ["secrets", SECRETS, cfg.modules.has("secrets") && cfg.modules.has("tenants")],
+    ["storage", STORAGE, cfg.modules.has("storage") && cfg.modules.has("tenants")],
+    ["functions", FUNCTIONS, cfg.modules.has("functions")],
+    ["realtime", REALTIME, cfg.modules.has("realtime") && cfg.modules.has("tenants")],
   ];
   return all
     .filter(([, , enabled]) => enabled)

@@ -1,0 +1,427 @@
+import { Readable } from "node:stream";
+import { clampLimit, LorzError } from "@lorzsaas/core";
+import { requireAuthenticated, requirePlatformAdmin, tenantTx, typed } from "@lorzsaas/http";
+import { requirePermission } from "@lorzsaas/permissions";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { z } from "zod";
+import { isInlineSafe } from "./mime";
+import { fileName } from "./paths";
+import { type ObjectRow, parseRange, type StorageService } from "./service";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const bucketName = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,62}$/);
+const tags = ["storage"];
+
+/** Tenant for the request: API keys are bound to their tenant; users select one via X-Lorz-Tenant. */
+export function requestTenant(req: FastifyRequest): string | null {
+  if (req.principal?.type === "api_key") return req.principal.tenantId;
+  const h = req.headers["x-lorz-tenant"];
+  if (h === undefined) return null;
+  if (typeof h !== "string" || !UUID.test(h))
+    throw new LorzError("BAD_REQUEST", "invalid X-Lorz-Tenant header");
+  return h;
+}
+
+export function objectJson(o: ObjectRow) {
+  return {
+    id: o.id,
+    path: o.path,
+    tenantId: o.tenant_id,
+    size: Number(o.size),
+    mimeType: o.mime_type,
+    checksumSha256: o.checksum_sha256,
+    metadata: o.metadata,
+    encrypted: Boolean(o.encryption),
+    createdAt: o.created_at.toISOString(),
+    updatedAt: o.updated_at.toISOString(),
+  };
+}
+
+/** Streams an object with safe headers (nosniff, sandbox CSP, attachment for risky types) and Range support. */
+export async function sendObject(
+  svc: StorageService,
+  req: FastifyRequest,
+  reply: FastifyReply,
+  o: ObjectRow,
+  opts: { cache: "private" | "public"; forceDownload?: boolean },
+) {
+  const size = Number(o.size);
+  const etag = `"${o.checksum_sha256}"`;
+  reply.header("etag", etag);
+  reply.header("accept-ranges", o.encryption ? "none" : "bytes");
+  reply.header("x-content-type-options", "nosniff");
+  reply.header("content-security-policy", "default-src 'none'; sandbox");
+  reply.header(
+    "cache-control",
+    opts.cache === "public" ? "public, max-age=3600" : "private, max-age=0, must-revalidate",
+  );
+  const inline = !opts.forceDownload && isInlineSafe(o.mime_type);
+  const name = encodeURIComponent(fileName(o.path));
+  reply.header("content-disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${name}`);
+  reply.type(o.mime_type);
+  if (req.headers["if-none-match"] === etag) return reply.status(304).send();
+  if (req.method === "HEAD") {
+    // Fastify recomputes content-length for empty bodies; send it via raw headers.
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      ...(reply.getHeaders() as Record<string, string>),
+      "content-length": String(size),
+    });
+    reply.raw.end();
+    return reply;
+  }
+  const range = o.encryption ? null : parseRange(req.headers.range, size);
+  if (range === "invalid") {
+    reply.header("content-range", `bytes */${size}`);
+    return reply.status(416).send();
+  }
+  if (range) {
+    reply.status(206);
+    reply.header("content-range", `bytes ${range.start}-${range.end}/${size}`);
+    reply.header("content-length", String(range.end - range.start + 1));
+    return reply.send(await svc.open(o, range));
+  }
+  reply.header("content-length", String(size));
+  return reply.send(await svc.open(o));
+}
+
+async function uploadBody(req: FastifyRequest): Promise<{ stream: Readable; type?: string }> {
+  if (req.isMultipart()) {
+    const file = await req.file();
+    if (!file) throw new LorzError("BAD_REQUEST", "multipart upload without file");
+    return { stream: file.file, type: file.mimetype };
+  }
+  const body = req.body as unknown;
+  if (body instanceof Readable) return { stream: body, type: req.headers["content-type"] };
+  if (Buffer.isBuffer(body)) return { stream: Readable.from(body), type: req.headers["content-type"] };
+  if (body !== undefined && body !== null) {
+    return {
+      stream: Readable.from(Buffer.from(typeof body === "string" ? body : JSON.stringify(body))),
+      type: req.headers["content-type"],
+    };
+  }
+  throw new LorzError("BAD_REQUEST", "empty upload");
+}
+
+export function registerStorageRoutes(
+  appRaw: FastifyInstance,
+  svc: StorageService,
+  hardMaxBytes: number,
+): void {
+  appRaw.register(async (scopeRaw) => {
+    await scopeRaw.register(import("@fastify/multipart"), {
+      limits: { files: 1, fileSize: hardMaxBytes, fields: 10, parts: 12 },
+    });
+    // Raw uploads: stream the body instead of buffering it (size limits are enforced while streaming).
+    scopeRaw.addContentTypeParser("*", { bodyLimit: hardMaxBytes }, (_req, payload, done) =>
+      done(null, payload),
+    );
+    const app = typed(scopeRaw);
+    const objParams = z.object({ bucket: bucketName, "*": z.string().min(1).max(2048) });
+
+    const upload = async (
+      req: FastifyRequest<{ Params: { bucket: string; "*": string }; Querystring: { upsert?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      const principal = requireAuthenticated(req);
+      const { stream, type } = await uploadBody(req);
+      try {
+        const row = await svc.upload({
+          principal,
+          bucket: req.params.bucket,
+          tenantId: requestTenant(req),
+          path: req.params["*"],
+          body: stream,
+          declaredType: type,
+          upsert: req.query.upsert === "true" || req.headers["x-upsert"] === "true",
+        });
+        return reply.status(201).send(objectJson(row));
+      } catch (err) {
+        // Unread upload bytes may still be in flight: close the connection after the error response.
+        if (!stream.readableEnded) reply.header("connection", "close");
+        throw err;
+      }
+    };
+
+    app.put(
+      "/api/v1/storage/:bucket/object/*",
+      {
+        schema: {
+          tags,
+          summary: "Upload (raw body or multipart)",
+          params: objParams,
+          querystring: z.object({ upsert: z.enum(["true", "false"]).optional() }),
+        },
+      },
+      upload as never,
+    );
+    app.post(
+      "/api/v1/storage/:bucket/object/*",
+      {
+        schema: {
+          tags,
+          params: objParams,
+          querystring: z.object({ upsert: z.enum(["true", "false"]).optional() }),
+        },
+      },
+      upload as never,
+    );
+
+    const download = async (
+      req: FastifyRequest<{ Params: { bucket: string; "*": string }; Querystring: { download?: string } }>,
+      reply: FastifyReply,
+    ) => {
+      const o = await svc.find(
+        requireAuthenticated(req),
+        req.params.bucket,
+        requestTenant(req),
+        req.params["*"],
+      );
+      return sendObject(svc, req, reply, o, { cache: "private", forceDownload: req.query.download === "1" });
+    };
+    app.get(
+      "/api/v1/storage/:bucket/object/*",
+      {
+        exposeHeadRoute: false,
+        schema: {
+          tags,
+          params: objParams,
+          querystring: z.object({ download: z.enum(["0", "1"]).optional() }),
+        },
+      },
+      download as never,
+    );
+    app.head(
+      "/api/v1/storage/:bucket/object/*",
+      { schema: { hide: true, params: objParams } },
+      download as never,
+    );
+
+    app.delete(
+      "/api/v1/storage/:bucket/object/*",
+      { schema: { tags, params: objParams } },
+      async (req, reply) => {
+        await svc.remove(requireAuthenticated(req), req.params.bucket, requestTenant(req), req.params["*"]);
+        return reply.status(204).send();
+      },
+    );
+
+    app.get(
+      "/api/v1/storage/:bucket/list",
+      {
+        schema: {
+          tags,
+          params: z.object({ bucket: bucketName }),
+          querystring: z.object({
+            prefix: z.string().max(1024).default(""),
+            limit: z.coerce.number().int().optional(),
+            cursor: z.string().max(1024).optional(),
+          }),
+        },
+      },
+      async (req) => {
+        const limit = clampLimit(req.query.limit, 100, 1000);
+        const rows = await svc.list(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.query.prefix,
+          limit,
+          req.query.cursor ?? null,
+        );
+        const page = rows.slice(0, limit);
+        return {
+          items: page.map(objectJson),
+          nextCursor: rows.length > limit ? (page.at(-1)?.path ?? null) : null,
+        };
+      },
+    );
+
+    app.post(
+      "/api/v1/storage/:bucket/sign",
+      {
+        schema: {
+          tags,
+          summary: "Create a time-limited download link (authorization is checked now)",
+          params: z.object({ bucket: bucketName }),
+          body: z.object({
+            path: z.string().min(1).max(1024),
+            expiresIn: z.number().int().min(10).max(604_800).default(3600),
+            download: z.boolean().default(false),
+          }),
+        },
+      },
+      async (req) => {
+        const o = await svc.find(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.body.path,
+        );
+        const token = svc.sign(o.id, req.body.expiresIn, req.body.download);
+        return { url: `/api/v1/storage/signed/${token}`, expiresIn: req.body.expiresIn };
+      },
+    );
+
+    app.get(
+      "/api/v1/storage/signed/:token",
+      { schema: { tags, params: z.object({ token: z.string().max(400) }) } },
+      async (req, reply) => {
+        const t = svc.verify(req.params.token);
+        const o = await svc.findById(t.objectId);
+        if (!o) throw new LorzError("NOT_FOUND", "object not found");
+        return sendObject(svc, req, reply, o, { cache: "private", forceDownload: t.download });
+      },
+    );
+
+    app.get(
+      "/api/v1/storage/public/:bucket/:scope/*",
+      {
+        schema: {
+          tags,
+          summary: "Objects in public buckets (scope = tenant id or '_')",
+          params: z.object({
+            bucket: bucketName,
+            scope: z.string().max(40),
+            "*": z.string().min(1).max(2048),
+          }),
+        },
+      },
+      async (req, reply) => {
+        const tenant = req.params.scope === "_" ? null : req.params.scope;
+        if (tenant !== null && !UUID.test(tenant)) throw new LorzError("NOT_FOUND");
+        const o = await svc.findPublic(req.params.bucket, tenant, req.params["*"]);
+        return sendObject(svc, req, reply, o, { cache: "public" });
+      },
+    );
+
+    app.get(
+      "/api/v1/tenants/:tenantId/storage/usage",
+      { schema: { tags, params: z.object({ tenantId: z.uuid() }) } },
+      async (req) => {
+        await tenantTx(svc.apiPool(), req, req.params.tenantId, async (_db, perms) =>
+          requirePermission(perms, "storage.read"),
+        );
+        return svc.usage(req.params.tenantId);
+      },
+    );
+
+    // --- platform administration --------------------------------------------------
+    app.get("/api/v1/admin/storage/buckets", { schema: { tags } }, async (req) => {
+      requirePlatformAdmin(req);
+      const rows = await svc.listBuckets();
+      return {
+        drivers: svc.driverNames(),
+        items: rows.map((b) => ({
+          name: b.name,
+          driver: b.driver,
+          public: b.public,
+          tenantScoped: b.tenant_scoped,
+          encrypted: b.encrypted,
+          maxFileSize: Number(b.max_file_size),
+          allowedMimeTypes: b.allowed_mime_types,
+          retentionDays: b.retention_days,
+          objects: Number(b.objects),
+          bytes: Number(b.bytes),
+        })),
+      };
+    });
+    app.post(
+      "/api/v1/admin/storage/buckets",
+      {
+        schema: {
+          tags,
+          body: z.object({
+            name: bucketName,
+            driver: z
+              .string()
+              .regex(/^[a-z0-9]{2,16}$/)
+              .default("local"),
+            public: z.boolean().default(false),
+            tenantScoped: z.boolean().default(true),
+            encrypted: z.boolean().default(false),
+            maxFileSize: z.number().int().positive().default(52_428_800),
+            allowedMimeTypes: z
+              .array(z.string().regex(/^[a-z0-9.+-]+\/(\*|[a-z0-9.+-]+)$/))
+              .max(50)
+              .default([]),
+            retentionDays: z.number().int().positive().nullable().default(null),
+          }),
+        },
+      },
+      async (req, reply) => {
+        requirePlatformAdmin(req);
+        const b = await svc.createBucket(req.body);
+        return reply.status(201).send({ name: b.name });
+      },
+    );
+    app.delete(
+      "/api/v1/admin/storage/buckets/:name",
+      { schema: { tags, params: z.object({ name: bucketName }) } },
+      async (req, reply) => {
+        requirePlatformAdmin(req);
+        await svc.deleteBucket(req.params.name);
+        return reply.status(204).send();
+      },
+    );
+
+    // --- Supabase Storage compatibility (personal, non-tenant buckets) -----------
+    const compatParams = z.object({ bucket: bucketName, "*": z.string().min(1).max(2048) });
+    const compatUpload = async (
+      req: FastifyRequest<{ Params: { bucket: string; "*": string } }>,
+      reply: FastifyReply,
+    ) => {
+      const principal = requireAuthenticated(req);
+      const { stream, type } = await uploadBody(req);
+      const row = await svc.upload({
+        principal,
+        bucket: req.params.bucket,
+        tenantId: requestTenant(req),
+        path: req.params["*"],
+        body: stream,
+        declaredType: type,
+        upsert: req.headers["x-upsert"] === "true",
+      });
+      return reply.send({ Id: row.id, Key: `${req.params.bucket}/${row.path}` });
+    };
+    app.post(
+      "/storage/v1/object/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      compatUpload as never,
+    );
+    app.put(
+      "/storage/v1/object/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      compatUpload as never,
+    );
+    app.get(
+      "/storage/v1/object/authenticated/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      async (req, reply) => {
+        const o = await svc.find(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.params["*"],
+        );
+        return sendObject(svc, req, reply, o, { cache: "private" });
+      },
+    );
+    app.get(
+      "/storage/v1/object/public/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      async (req, reply) => {
+        const o = await svc.findPublic(req.params.bucket, null, req.params["*"]);
+        return sendObject(svc, req, reply, o, { cache: "public" });
+      },
+    );
+    app.delete(
+      "/storage/v1/object/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      async (req, reply) => {
+        await svc.remove(requireAuthenticated(req), req.params.bucket, requestTenant(req), req.params["*"]);
+        return reply.send({ message: "Successfully deleted" });
+      },
+    );
+  });
+}

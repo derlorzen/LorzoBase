@@ -23,6 +23,11 @@ export const CORE_PERMISSIONS = [
   "settings.manage",
   "data.read",
   "data.write",
+  "storage.read",
+  "storage.write",
+  "secret.manage",
+  "function.invoke",
+  "realtime.subscribe",
 ] as const;
 
 export type CorePermission = (typeof CORE_PERMISSIONS)[number];
@@ -74,8 +79,19 @@ export const OWNER_ONLY: readonly CorePermission[] = ["tenant.delete", "ownershi
 export const SYSTEM_ROLES = {
   owner: ["*"],
   admin: CORE_PERMISSIONS.filter((p) => !OWNER_ONLY.includes(p)),
-  member: ["tenant.read", "member.read", "role.read", "settings.read", "data.read", "data.write"],
-  guest: ["tenant.read", "data.read"],
+  member: [
+    "tenant.read",
+    "member.read",
+    "role.read",
+    "settings.read",
+    "data.read",
+    "data.write",
+    "storage.read",
+    "storage.write",
+    "function.invoke",
+    "realtime.subscribe",
+  ],
+  guest: ["tenant.read", "data.read", "storage.read", "realtime.subscribe"],
 } as const satisfies Record<string, readonly string[]>;
 
 export type SystemRoleKey = keyof typeof SYSTEM_ROLES;

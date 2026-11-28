@@ -1,0 +1,29 @@
+{
+  "name": "@lorzsaas/storage",
+  "version": "0.2.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@fastify/multipart": "10.1.9",
+    "@lorzsaas/audit": "workspace:*",
+    "@lorzsaas/core": "workspace:*",
+    "@lorzsaas/database": "workspace:*",
+    "@lorzsaas/http": "workspace:*",
+    "@lorzsaas/permissions": "workspace:*",
+    "@lorzsaas/secrets": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "basic-ftp": "6.2.6",
+    "fastify": "5.12.8",
+    "fastify-type-provider-zod": "7.0.0",
+    "pg": "8.23.1",
+    "ssh2-sftp-client": "12.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/ssh2-sftp-client": "9.0.6"
+  }
+}

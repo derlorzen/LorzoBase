@@ -37,6 +37,10 @@ const modules = {
   auth: "auth",
   tenants: "tenants",
   "supabase-compat": "supabase-compat",
+  secrets: "secrets",
+  storage: "storage",
+  functions: "functions",
+  realtime: "realtime",
 };
 for (const [name, pkg] of Object.entries(modules)) {
   cpSync(join(root, "packages", pkg, "migrations"), join(out, "migrations", name), { recursive: true });

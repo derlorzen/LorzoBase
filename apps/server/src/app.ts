@@ -2,7 +2,15 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzsaas/auth";
 import type { LorzConfig } from "@lorzsaas/config";
-import { createLogger, EventBus, isLorzError, type Logger, LorzError, randomToken } from "@lorzsaas/core";
+import {
+  createLogger,
+  deriveKey,
+  EventBus,
+  isLorzError,
+  type Logger,
+  LorzError,
+  randomToken,
+} from "@lorzsaas/core";
 import {
   type DataApiConfig,
   DataEngine,
@@ -12,9 +20,21 @@ import {
   registerDataRoutes,
 } from "@lorzsaas/data-api";
 import { mapPgError, Pools, sslOption } from "@lorzsaas/database";
+import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from "@lorzsaas/functions";
 import { Jobs } from "@lorzsaas/jobs";
 import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzsaas/mail";
 import { PermissionCatalog } from "@lorzsaas/permissions";
+import { RealtimeHub, registerRealtimeRoutes } from "@lorzsaas/realtime";
+import { KeyRing, SecretStore } from "@lorzsaas/secrets";
+import {
+  FtpDriver,
+  LocalDriver,
+  registerStorageRoutes,
+  S3Driver,
+  SftpDriver,
+  type StorageDriver,
+  StorageService,
+} from "@lorzsaas/storage";
 import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzsaas/supabase-compat";
 import { registerTenantRoutes } from "@lorzsaas/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -24,9 +44,11 @@ import {
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
+import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
 import { type AuthMethod, resolvePrincipal } from "./principal";
+import { registerSecretRoutes } from "./secret-routes";
 
 export const VERSION = "0.1.0";
 
@@ -38,6 +60,8 @@ export interface BuildOptions {
   dataApi?: DataApiConfig;
   /** Disable Better Auth's rate limiter (tests only). */
   disableAuthRateLimit?: boolean;
+  /** Server functions registered in code (in addition to LORZ_FUNCTIONS_DIR). */
+  functions?: FunctionDefinition[];
 }
 
 export interface LorzApp {
@@ -49,6 +73,10 @@ export interface LorzApp {
   events: EventBus;
   catalog: PermissionCatalog;
   setupToken: string;
+  secrets: SecretStore | null;
+  storage: StorageService | null;
+  functions: FunctionRuntime | null;
+  realtime: RealtimeHub | null;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -112,6 +140,10 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     logger,
   });
 
+  const keyring = cfg.LORZ_MASTER_KEYS ? new KeyRing(cfg.LORZ_MASTER_KEYS) : null;
+  const secrets =
+    cfg.modules.has("secrets") && keyring ? new SecretStore(pools.get("service"), keyring) : null;
+
   const runWorkers = cfg.LORZ_MODE !== "api";
   const jobs = cfg.modules.has("jobs")
     ? new Jobs({
@@ -159,12 +191,152 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     });
   }
 
+  // --- Storage ----------------------------------------------------------------------
+  let storage: StorageService | null = null;
+  if (cfg.modules.has("storage")) {
+    const drivers = new Map<string, StorageDriver>([["local", new LocalDriver(cfg.STORAGE_LOCAL_ROOT)]]);
+    if (
+      cfg.STORAGE_S3_ENDPOINT &&
+      cfg.STORAGE_S3_BUCKET &&
+      cfg.STORAGE_S3_ACCESS_KEY_ID &&
+      cfg.STORAGE_S3_SECRET_ACCESS_KEY
+    ) {
+      drivers.set(
+        "s3",
+        new S3Driver({
+          endpoint: cfg.STORAGE_S3_ENDPOINT,
+          region: cfg.STORAGE_S3_REGION,
+          bucket: cfg.STORAGE_S3_BUCKET,
+          accessKeyId: cfg.STORAGE_S3_ACCESS_KEY_ID,
+          secretAccessKey: cfg.STORAGE_S3_SECRET_ACCESS_KEY,
+          forcePathStyle: cfg.STORAGE_S3_FORCE_PATH_STYLE,
+          prefix: cfg.STORAGE_S3_PREFIX,
+        }),
+      );
+    }
+    if (cfg.STORAGE_FTP_URL) drivers.set("ftp", new FtpDriver(new URL(cfg.STORAGE_FTP_URL)));
+    if (cfg.STORAGE_SFTP_URL) {
+      drivers.set(
+        "sftp",
+        new SftpDriver({
+          url: new URL(cfg.STORAGE_SFTP_URL),
+          privateKeyPath: cfg.STORAGE_SFTP_PRIVATE_KEY_PATH,
+          hostFingerprint: cfg.STORAGE_SFTP_HOST_FINGERPRINT,
+        }),
+      );
+    }
+    storage = new StorageService(
+      pools,
+      drivers,
+      {
+        ...(cfg.STORAGE_TMP_DIR ? { tmpDir: cfg.STORAGE_TMP_DIR } : {}),
+        defaultTenantQuota: cfg.STORAGE_DEFAULT_TENANT_QUOTA_BYTES,
+        signingSecret: deriveKey(cfg.AUTH_SECRET, "storage-links"),
+        clamav: cfg.STORAGE_CLAMAV_HOST
+          ? { host: cfg.STORAGE_CLAMAV_HOST, port: cfg.STORAGE_CLAMAV_PORT }
+          : undefined,
+        hardMaxBytes: cfg.STORAGE_MAX_UPLOAD_BYTES,
+      },
+      logger,
+      keyring,
+    );
+    if (jobs) {
+      jobs.define({
+        name: "maintenance.storage",
+        cron: "*/5 * * * *",
+        options: { concurrency: 1, retryLimit: 1 },
+        handler: async () => {
+          const r = await (storage as StorageService).maintain();
+          if (r.expired || r.collected || r.failed) logger.info(r, "storage maintenance");
+        },
+      });
+    }
+  }
+
+  // --- Realtime ----------------------------------------------------------------------
+  const realtime =
+    cfg.modules.has("realtime") && cfg.LORZ_MODE !== "worker"
+      ? new RealtimeHub(
+          () =>
+            new pg.Client({
+              connectionString: pools.urls.service,
+              application_name: `${cfg.dbRolePrefix}:realtime`,
+              ssl: sslOption(cfg.DB_SSL),
+            }),
+          pools.get("service"),
+          pools.get("api"),
+          {
+            maxConnections: cfg.REALTIME_MAX_CONNECTIONS,
+            maxPerPrincipal: cfg.REALTIME_MAX_PER_PRINCIPAL,
+            reauthorizeMs: 60_000,
+            pollMs: 5_000,
+          },
+          logger,
+        )
+      : null;
+  const publish = async (channel: string, event: string, payload: unknown) => {
+    await pools
+      .get("service")
+      .query("select lorz.realtime_publish($1, $2, $3::jsonb)", [
+        channel,
+        event,
+        JSON.stringify(payload ?? {}),
+      ]);
+  };
+  if (jobs && cfg.modules.has("realtime")) {
+    jobs.define({
+      name: "maintenance.realtime",
+      cron: "23 * * * *",
+      options: { concurrency: 1, retryLimit: 1 },
+      handler: async () => {
+        await pools
+          .get("service")
+          .query("delete from lorz.realtime_events where created_at < now() - make_interval(hours => $1)", [
+            cfg.REALTIME_RETENTION_HOURS,
+          ]);
+      },
+    });
+  }
+
+  // --- Functions ---------------------------------------------------------------------
+  let functions: FunctionRuntime | null = null;
+  if (cfg.modules.has("functions")) {
+    functions = new FunctionRuntime({
+      pools,
+      secrets,
+      jobs,
+      events,
+      logger,
+      fetchAllowHosts: cfg.FUNCTIONS_FETCH_ALLOW_HOSTS,
+      ...(cfg.modules.has("realtime")
+        ? { publish: (c: string, e: string, p: unknown) => publish(c, e, p) }
+        : {}),
+    });
+    if (opts.functions?.length) functions.register(...opts.functions);
+    if (cfg.LORZ_FUNCTIONS_DIR) {
+      const n = await functions.loadDirectory(cfg.LORZ_FUNCTIONS_DIR);
+      logger.info({ count: n, dir: cfg.LORZ_FUNCTIONS_DIR }, "functions loaded");
+    }
+    functions.wire();
+    if (jobs) {
+      const rt = functions;
+      jobs.define({
+        name: "maintenance.functions",
+        cron: "41 2 * * *",
+        options: { concurrency: 1, retryLimit: 1 },
+        handler: async () => {
+          await rt.prune(30);
+        },
+      });
+    }
+  }
+
   // ---------------------------------------------------------------------------
   const app = Fastify({
     // Per-request info logs are off (resource usage); slow and failed requests are logged in onResponse.
     loggerInstance: logger.child(
       { component: "http" },
-      { level: logger.isLevelEnabled("debug") ? "debug" : "warn" },
+      { level: logger.level === "silent" ? "silent" : logger.isLevelEnabled("debug") ? "debug" : "warn" },
     ),
     trustProxy: cfg.trustProxy as boolean | string,
     bodyLimit: cfg.BODY_LIMIT_BYTES,
@@ -399,6 +571,11 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     });
   }
 
+  if (secrets) registerSecretRoutes(app, secrets, pools.get("api"));
+  if (storage) registerStorageRoutes(app, storage, cfg.STORAGE_MAX_UPLOAD_BYTES);
+  if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES });
+  if (realtime) registerRealtimeRoutes(app, realtime);
+
   // --- Admin UI (static SPA) -------------------------------------------------------------
   const adminDir = cfg.LORZ_ADMIN_DIR ?? join(process.cwd(), "apps/admin/dist");
   if (cfg.modules.has("admin") && existsSync(join(adminDir, "index.html"))) {
@@ -434,10 +611,16 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     events,
     catalog,
     setupToken,
+    secrets,
+    storage,
+    functions,
+    realtime,
     async start() {
       if (jobs) await jobs.start();
+      if (realtime) await realtime.start();
     },
     async close() {
+      if (realtime) await realtime.stop();
       await app.close();
       if (jobs) await jobs.stop();
       await pools.close();

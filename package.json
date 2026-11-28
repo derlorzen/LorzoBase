@@ -47,7 +47,13 @@
     "@lorzsaas/permissions": "workspace:*",
     "pg": "8.23.1",
     "vite": "8.4.0",
-    "@types/autocannon": "7.12.7"
+    "@types/autocannon": "7.12.7",
+    "@lorzsaas/functions": "workspace:*",
+    "@lorzsaas/secrets": "workspace:*",
+    "@lorzsaas/storage": "workspace:*",
+    "@lorzsaas/realtime": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "zod": "4.6.7"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

@@ -1,7 +1,11 @@
 import { randomBytes } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { loadConfig } from "@lorzsaas/config";
 import { createLogger } from "@lorzsaas/core";
 import type { DataApiConfig } from "@lorzsaas/data-api";
+import type { FunctionDefinition } from "@lorzsaas/functions";
 import { LogTransport } from "@lorzsaas/mail";
 import { buildApp, type LorzApp } from "@lorzsaas/server";
 import pg from "pg";
@@ -15,17 +19,27 @@ export interface TestContext {
   outbox: LogTransport["outbox"];
   dbUrl: string;
   prefix: string;
+  storageRoot: string;
   /** Superuser connection to the test database (for assertions and fixtures). */
   admin: pg.Pool;
   close(): Promise<void>;
 }
 
+export const TEST_MASTER_KEY = `test:${Buffer.alloc(32, 42).toString("base64")}`;
+
 export async function createTestApp(
-  opts: { dataApi?: DataApiConfig; setupSql?: (prefix: string) => string; env?: Record<string, string> } = {},
+  opts: {
+    dataApi?: DataApiConfig;
+    setupSql?: (prefix: string) => string;
+    env?: Record<string, string>;
+    functions?: FunctionDefinition[];
+    start?: boolean;
+  } = {},
 ): Promise<TestContext> {
   const id = randomBytes(5).toString("hex");
   const dbName = `lorz_test_${id}`;
   const prefix = `t${id}`;
+  const storageRoot = mkdtempSync(join(tmpdir(), "lorz-storage-"));
   const root = new pg.Client({ connectionString: ADMIN_URL });
   await root.connect();
   await root.query(`create database ${dbName}`);
@@ -45,7 +59,9 @@ export async function createTestApp(
       MAIL_TRANSPORT: "log",
       COMPAT_PUBLISHABLE_KEY: "sb_publishable_test_key_123456",
       LORZ_SETUP_TOKEN: "setup-token-for-tests-0123456789",
-      LORZ_MODULES: "auth,tenants,data-api,mail,supabase-compat",
+      LORZ_MODULES: "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime",
+      LORZ_MASTER_KEYS: TEST_MASTER_KEY,
+      STORAGE_LOCAL_ROOT: storageRoot,
       ...opts.env,
     },
   });
@@ -53,6 +69,7 @@ export async function createTestApp(
   await runBootstrap(cfg, logger);
   await runMigrations(cfg, logger);
   const admin = new pg.Pool({ connectionString: dbUrl, max: 2 });
+  admin.on("error", () => undefined); // connections are force-closed when the test database is dropped
   if (opts.setupSql) await admin.query(opts.setupSql(prefix));
   const transport = new LogTransport(logger, true, 500);
   const lorz = await buildApp(cfg, {
@@ -60,13 +77,16 @@ export async function createTestApp(
     mailTransport: transport,
     dataApi: opts.dataApi,
     disableAuthRateLimit: true,
+    ...(opts.functions ? { functions: opts.functions } : {}),
   });
   await lorz.app.ready();
+  if (opts.start) await lorz.start();
   return {
     lorz,
     outbox: transport.outbox,
     dbUrl,
     prefix,
+    storageRoot,
     admin,
     async close() {
       await lorz.close();
@@ -78,6 +98,7 @@ export async function createTestApp(
         await c.query(`drop role if exists ${prefix}_${r}`).catch(() => undefined);
       }
       await c.end();
+      rmSync(storageRoot, { recursive: true, force: true });
     },
   };
 }
@@ -88,6 +109,27 @@ export function cookieFrom(setCookie: string | string[] | undefined): string {
 }
 
 export const ORIGIN = { origin: "http://localhost:3000" };
+
+/** Creates the first platform admin via the setup endpoint and returns its cookie. */
+export async function createAdmin(t: TestContext): Promise<string> {
+  await t.lorz.app.inject({
+    method: "POST",
+    url: "/api/v1/setup",
+    payload: {
+      token: "setup-token-for-tests-0123456789",
+      email: "root@example.com",
+      name: "Root",
+      password: "Sup3r-Secret-Pw!",
+    },
+  });
+  const res = await t.lorz.app.inject({
+    method: "POST",
+    url: "/api/auth/sign-in/email",
+    headers: ORIGIN,
+    payload: { email: "root@example.com", password: "Sup3r-Secret-Pw!" },
+  });
+  return cookieFrom(res.headers["set-cookie"]);
+}
 
 /** Signs up, verifies the email via the link from the outbox and returns a session cookie. */
 export async function signUpVerified(t: TestContext, email: string, password = "Sup3r-Secret-Pw!") {
