@@ -9,12 +9,14 @@ export interface SessionRow {
   email_verified: boolean;
   role: string | null;
   banned: boolean | null;
+  mfa: boolean | null;
+  is_anonymous: boolean | null;
   created_at: string;
   updated_at: string;
 }
 
 const COLS = `s.id as session_id, s.token, s."userId" as user_id, u.email, u."emailVerified" as email_verified,
-  u.role, u.banned, u."createdAt" as created_at, u."updatedAt" as updated_at`;
+  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at`;
 
 /** Direct, indexed session lookups on the auth pool (immediate revocation semantics). */
 export class SessionStore {
@@ -51,5 +53,7 @@ export function principalFromSession(s: SessionRow): Principal {
     email: s.email,
     emailVerified: s.email_verified,
     platformRole: s.role === "admin" ? "admin" : "user",
+    mfa: Boolean(s.mfa),
+    anonymous: Boolean(s.is_anonymous),
   };
 }

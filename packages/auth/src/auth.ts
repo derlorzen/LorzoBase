@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { admin, bearer, twoFactor } from "better-auth/plugins";
+import { admin, anonymous, bearer, emailOTP, genericOAuth, magicLink, twoFactor } from "better-auth/plugins";
 import type pg from "pg";
 import { LoginLockout } from "./lockout";
 import { checkPassword, type PasswordPolicy } from "./password-policy";
@@ -25,6 +25,20 @@ export interface AuthSettings {
   lockoutThreshold: number;
   lockoutSeconds: number;
   google?: { clientId: string; clientSecret: string } | undefined;
+  magicLink?: boolean;
+  emailOtp?: boolean;
+  anonymous?: boolean;
+  oidcProviders?: {
+    id: string;
+    name?: string | undefined;
+    discoveryUrl?: string | undefined;
+    authorizationUrl?: string | undefined;
+    tokenUrl?: string | undefined;
+    userInfoUrl?: string | undefined;
+    clientId: string;
+    clientSecret?: string | undefined;
+    scopes: string[];
+  }[];
   /** Rate limiting is always on outside of tests. */
   rateLimit: boolean;
 }
@@ -42,6 +56,8 @@ export interface AuthDeps {
 export const CLIENT_IP_HEADER = "x-lorz-client-ip";
 
 const SIGN_IN_PATHS = new Set(["/sign-in/email"]);
+/** Link/code lifetime for passwordless sign-in. */
+const PASSWORDLESS_TTL_SECONDS = 600;
 const PASSWORD_SET_PATHS = new Set(["/sign-up/email", "/reset-password", "/change-password"]);
 
 function toApiError(err: LorzError): APIError {
@@ -135,6 +151,10 @@ export function buildAuthOptions(deps: AuthDeps) {
         "/request-password-reset": { window: 3600, max: 5 },
         "/send-verification-email": { window: 3600, max: 5 },
         "/two-factor/*": { window: 60, max: 10 },
+        "/sign-in/magic-link": { window: 3600, max: 5 },
+        "/email-otp/send-verification-otp": { window: 3600, max: 5 },
+        "/sign-in/email-otp": { window: 60, max: 10 },
+        "/sign-in/anonymous": { window: 3600, max: 20 },
       },
     },
     advanced: {
@@ -149,6 +169,60 @@ export function buildAuthOptions(deps: AuthDeps) {
       passkey({ rpID, rpName: settings.appName, schema: { passkey: { modelName: "passkeys" } } }),
       admin({ defaultRole: "user", adminRoles: ["admin"], impersonationSessionDuration: 60 * 30 }),
       bearer(),
+      ...(settings.magicLink
+        ? [
+            magicLink({
+              expiresIn: PASSWORDLESS_TTL_SECONDS,
+              disableSignUp: !settings.allowSignup,
+              storeToken: "hashed",
+              sendMagicLink: async ({ email, url }) => {
+                await mailer.sendTemplate("magic-link", email, {
+                  url,
+                  minutes: PASSWORDLESS_TTL_SECONDS / 60,
+                });
+              },
+            }),
+          ]
+        : []),
+      ...(settings.emailOtp
+        ? [
+            emailOTP({
+              otpLength: 6,
+              expiresIn: PASSWORDLESS_TTL_SECONDS,
+              allowedAttempts: 5,
+              disableSignUp: !settings.allowSignup,
+              storeOTP: "hashed",
+              sendVerificationOTP: async ({ email, otp }) => {
+                await mailer.sendTemplate("sign-in-code", email, {
+                  code: otp,
+                  minutes: PASSWORDLESS_TTL_SECONDS / 60,
+                });
+              },
+            }),
+          ]
+        : []),
+      ...(settings.anonymous
+        ? [anonymous({ emailDomainName: `anonymous.${rpID === "localhost" ? "invalid" : rpID}` })]
+        : []),
+      ...(settings.oidcProviders?.length
+        ? [
+            genericOAuth({
+              config: settings.oidcProviders.map((p) => ({
+                providerId: p.id,
+                ...(p.name ? { name: p.name } : {}),
+                ...(p.discoveryUrl ? { discoveryUrl: p.discoveryUrl } : {}),
+                ...(p.authorizationUrl ? { authorizationUrl: p.authorizationUrl } : {}),
+                ...(p.tokenUrl ? { tokenUrl: p.tokenUrl } : {}),
+                ...(p.userInfoUrl ? { userInfoUrl: p.userInfoUrl } : {}),
+                clientId: p.clientId,
+                ...(p.clientSecret ? { clientSecret: p.clientSecret } : {}),
+                scopes: p.scopes,
+                pkce: true,
+                disableImplicitSignUp: !settings.allowSignup,
+              })),
+            }),
+          ]
+        : []),
     ],
     databaseHooks: {
       user: {

@@ -3,6 +3,7 @@ import { type FormEvent, useState } from "react";
 import { Button, ErrorBanner, Input } from "../components/ui";
 import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { passkeysSupported, signInWithPasskey } from "../lib/passkey";
 
 export function Login({ onSignedIn }: { onSignedIn: () => void }) {
   const { t } = useI18n();
@@ -31,6 +32,19 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
           json: { code: String(f.get("code")) },
         });
       }
+      onSignedIn();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function passkey() {
+    setBusy(true);
+    setError(null);
+    try {
+      await signInWithPasskey();
       onSignedIn();
     } catch (err) {
       setError(err);
@@ -70,6 +84,11 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
             <Button type="submit" variant="primary" loading={busy}>
               {t("login.submit")}
             </Button>
+            {passkeysSupported() && (
+              <Button type="button" onClick={() => void passkey()} disabled={busy}>
+                {t("login.passkey")}
+              </Button>
+            )}
           </>
         ) : (
           <>

@@ -3,6 +3,7 @@ import { Badge, Button, Card, ErrorBanner, Input, PageHeader, Spinner } from "..
 import { api } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
+import { passkeysSupported, registerPasskey } from "../lib/passkey";
 import type { Overview } from "./Dashboard";
 import { uptime } from "./Dashboard";
 
@@ -26,6 +27,9 @@ export function Security({
 }) {
   const { t, fmtDate } = useI18n();
   const sessions = useQuery<SessionRow[]>("/api/auth/list-sessions");
+  const passkeys = useQuery<{ id: string; name?: string | null; createdAt: string; deviceType?: string }[]>(
+    "/api/auth/passkey/list-user-passkeys",
+  );
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [totp, setTotp] = useState<{ uri: string; backupCodes: string[] } | null>(null);
@@ -140,6 +144,56 @@ export function Security({
               </Button>
             </form>
           )}
+        </Card>
+        <Card title={t("security.passkeys")}>
+          <div className="grid gap-3">
+            <ul className="grid gap-2">
+              {(passkeys.data ?? []).map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate">{p.name || p.deviceType || "Passkey"}</div>
+                    <div className="text-xs text-fg-muted">{fmtDate(p.createdAt)}</div>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void call(async () => {
+                        await api("/api/auth/passkey/delete-passkey", { method: "POST", json: { id: p.id } });
+                        await passkeys.reload();
+                      })
+                    }
+                  >
+                    {t("security.revoke")}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {passkeysSupported() ? (
+              <form
+                className="flex flex-wrap items-end gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const name = String(new FormData(e.currentTarget).get("name") || "Passkey");
+                  void call(async () => {
+                    await registerPasskey(name);
+                    await passkeys.reload();
+                  });
+                }}
+              >
+                <div className="min-w-0 flex-1">
+                  <Input label={t("security.passkeyName")} name="name" maxLength={60} placeholder="MacBook" />
+                </div>
+                <Button type="submit" loading={busy}>
+                  {t("security.passkeyAdd")}
+                </Button>
+              </form>
+            ) : (
+              <p className="text-sm text-fg-muted">{t("security.passkeyUnsupported")}</p>
+            )}
+          </div>
         </Card>
         <Card
           title={t("security.sessions")}

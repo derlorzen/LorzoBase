@@ -41,6 +41,28 @@ const csv = (def: string) =>
 
 const secret = (min: number) => z.string().min(min, `must be at least ${min} characters`);
 
+const oidcProviders = z
+  .array(
+    z
+      .object({
+        id: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
+        name: z.string().max(60).optional(),
+        discoveryUrl: z.string().url().optional(),
+        authorizationUrl: z.string().url().optional(),
+        tokenUrl: z.string().url().optional(),
+        userInfoUrl: z.string().url().optional(),
+        clientId: z.string().min(1),
+        clientSecret: z.string().min(1).optional(),
+        scopes: z.array(z.string()).default(["openid", "email", "profile"]),
+      })
+      .refine(
+        (p) => p.discoveryUrl || (p.authorizationUrl && p.tokenUrl),
+        "discoveryUrl or authorizationUrl+tokenUrl required",
+      ),
+  )
+  .max(20);
+export type OidcProvider = z.output<typeof oidcProviders>[number];
+
 const baseSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   LORZ_APP_NAME: z.string().min(1).max(64).default("LorzoBase"),
@@ -94,6 +116,33 @@ const baseSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   LORZ_SETUP_TOKEN: secret(24).optional(),
+  /** Passwordless sign-in by link (mail). */
+  AUTH_MAGIC_LINK: bool.default(false),
+  /** Sign-in / verification by 6-digit code (mail). */
+  AUTH_EMAIL_OTP: bool.default(false),
+  /** Anonymous (guest) users that can later be linked to a real account. */
+  AUTH_ANONYMOUS: bool.default(false),
+  /** Platform admins must have two-factor authentication enabled. Default: on in production. */
+  AUTH_ADMIN_REQUIRE_2FA: bool.optional(),
+  /**
+   * Additional OpenID Connect / OAuth2 providers as JSON array:
+   * [{"id":"keycloak","discoveryUrl":"https://…/.well-known/openid-configuration","clientId":"…","clientSecret":"…","scopes":["openid","email","profile"]}]
+   */
+  AUTH_OIDC_PROVIDERS: z
+    .string()
+    .optional()
+    .transform((v, ctx) => {
+      if (!v) return [];
+      try {
+        return oidcProviders.parse(JSON.parse(v));
+      } catch (e) {
+        ctx.addIssue({
+          code: "custom",
+          message: `invalid AUTH_OIDC_PROVIDERS: ${(e as Error).message.slice(0, 200)}`,
+        });
+        return z.NEVER;
+      }
+    }),
 
   // --- Supabase compatibility ----------------------------------------------
   COMPAT_PUBLISHABLE_KEY: z.string().min(16).optional(),
@@ -155,6 +204,10 @@ const baseSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     ),
+  /** Prometheus endpoint GET /metrics. */
+  METRICS_ENABLED: bool.default(false),
+  /** Bearer token for /metrics; without it only loopback clients may scrape. */
+  METRICS_TOKEN: secret(16).optional(),
   REALTIME_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(2000),
   REALTIME_MAX_PER_PRINCIPAL: z.coerce.number().int().min(1).default(10),
   REALTIME_RETENTION_HOURS: z.coerce.number().int().min(1).default(24),
@@ -213,7 +266,9 @@ export const SECRET_KEYS = [
   "LORZ_DB_ROLE_SECRET",
   "AUTH_SECRET",
   "GOOGLE_CLIENT_SECRET",
+  "AUTH_OIDC_PROVIDERS",
   "LORZ_SETUP_TOKEN",
+  "METRICS_TOKEN",
   "SMTP_URL",
   "LORZ_MASTER_KEYS",
   "STORAGE_S3_SECRET_ACCESS_KEY",

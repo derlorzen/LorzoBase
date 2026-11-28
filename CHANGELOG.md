@@ -13,6 +13,11 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 - **Supabase-Migrator** (`lorz supabase:analyze|grants|cron|users|data`): read-only Analyse mit Kompatibilitätsbericht, Grant-Migration aus den Quellrechten, pg_cron-Jobs als Functions, Benutzerimport mit identischen IDs und bcrypt-Hashes, Datenkopie per `COPY` in Fremdschlüssel-Reihenfolge mit Zeilenzahl- und MD5-Prüfung, Datei-Import (`supabase:storage`, SHA-256-geprüft) und Vault-Import (`supabase:secrets`); wiederaufnehmbar, Quelle wird nie verändert. Optionales Werkzeug, vom Server nicht geladen.
 - Storage: administrativer Import (`importObject`, nur CLI) mit Audit-Aktion `storage.object.imported`.
 
+- **Auth-Erweiterungen** (abschaltbar, Standard aus): Magic Link, E-Mail-Code (6 Ziffern), anonyme Gäste, beliebige OIDC/OAuth2-Anbieter (`AUTH_OIDC_PROVIDERS`, PKCE); Supabase-kompatibel `signInWithOtp`/`verifyOtp`/`signInAnonymously`; `is_anonymous` im Token.
+- **2FA-Pflicht für Plattform-Admins** (`AUTH_ADMIN_REQUIRE_2FA`, in Produktion standardmäßig an) – Server und Admin-Oberfläche.
+- Admin: Passkeys registrieren/löschen und Anmeldung per Passkey.
+- **Prometheus-Metriken** unter `/metrics` (`METRICS_ENABLED`, `METRICS_TOKEN`).
+
 ### Geändert
 
 - Bucket-Namen, die Supabase-Storage-Pfadsegmente sind (`sign`, `list`, `public`, …), sind reserviert.

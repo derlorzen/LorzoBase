@@ -5,7 +5,12 @@ import type { LorzAuth } from "./auth";
 export async function sessionPrincipal(auth: LorzAuth, headers: Headers): Promise<Principal | null> {
   const result = await auth.api.getSession({ headers, query: { disableCookieCache: false } });
   if (!result) return null;
-  const user = result.user as typeof result.user & { role?: string | null; banned?: boolean | null };
+  const user = result.user as typeof result.user & {
+    role?: string | null;
+    banned?: boolean | null;
+    twoFactorEnabled?: boolean | null;
+    isAnonymous?: boolean | null;
+  };
   if (user.banned) return null;
   return {
     type: "user",
@@ -14,6 +19,8 @@ export async function sessionPrincipal(auth: LorzAuth, headers: Headers): Promis
     email: user.email,
     emailVerified: user.emailVerified,
     platformRole: user.role === "admin" ? "admin" : "user",
+    mfa: Boolean(user.twoFactorEnabled),
+    anonymous: Boolean(user.isAnonymous),
   };
 }
 

@@ -136,6 +136,7 @@ export function registerSetupRoutes(
 
   app.get("/api/v1/setup/status", { schema: { tags: ["setup"] } }, async () => ({
     required: await required(),
+    adminRequire2fa: appRaw.lorzPolicy?.adminRequire2fa ?? false,
   }));
 
   app.post(

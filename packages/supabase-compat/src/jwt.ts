@@ -8,7 +8,7 @@ export interface AccessClaims {
   role: "authenticated";
   aud: "authenticated";
   aal: "aal1" | "aal2";
-  is_anonymous: false;
+  is_anonymous: boolean;
 }
 
 /** HS256 access tokens shaped like Supabase/GoTrue tokens. The key is derived from AUTH_SECRET. */
@@ -29,6 +29,7 @@ export class AccessTokens {
     userId: string;
     email: string;
     sessionId: string;
+    anonymous?: boolean;
   }): Promise<{ token: string; expiresAt: number }> {
     const now = Math.floor(Date.now() / 1000);
     const expiresAt = now + this.ttlSeconds;
@@ -37,7 +38,7 @@ export class AccessTokens {
       session_id: c.sessionId,
       role: "authenticated",
       aal: "aal1",
-      is_anonymous: false,
+      is_anonymous: Boolean(c.anonymous),
     })
       .setProtectedHeader({ alg: "HS256", typ: "JWT" })
       .setSubject(c.userId)

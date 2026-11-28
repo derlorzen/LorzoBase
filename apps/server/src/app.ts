@@ -47,6 +47,7 @@ import {
 import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
+import { registerMetrics } from "./metrics";
 import { type AuthMethod, resolvePrincipal } from "./principal";
 import { type AppModule, moduleDataApi, resolveModules } from "./project";
 import { registerSecretRoutes } from "./secret-routes";
@@ -134,6 +135,10 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       cookieCacheSeconds: cfg.AUTH_SESSION_COOKIE_CACHE_SECONDS,
       lockoutThreshold: cfg.AUTH_LOCKOUT_THRESHOLD,
       lockoutSeconds: cfg.AUTH_LOCKOUT_SECONDS,
+      magicLink: cfg.AUTH_MAGIC_LINK,
+      emailOtp: cfg.AUTH_EMAIL_OTP,
+      anonymous: cfg.AUTH_ANONYMOUS,
+      oidcProviders: cfg.AUTH_OIDC_PROVIDERS,
       google:
         cfg.GOOGLE_CLIENT_ID && cfg.GOOGLE_CLIENT_SECRET
           ? { clientId: cfg.GOOGLE_CLIENT_ID, clientSecret: cfg.GOOGLE_CLIENT_SECRET }
@@ -365,6 +370,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       done(Object.assign(new Error("invalid JSON body"), { statusCode: 400 }), undefined);
     }
   });
+  app.decorate("lorzPolicy", { adminRequire2fa: cfg.AUTH_ADMIN_REQUIRE_2FA ?? cfg.isProduction });
   app.decorateRequest("principal", null as never);
   app.decorateRequest("authMethod", "none");
 
@@ -441,9 +447,23 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       }
     : null;
 
+  if (cfg.METRICS_ENABLED) {
+    registerMetrics(app, {
+      pools,
+      token: cfg.METRICS_TOKEN,
+      version: VERSION,
+      ...(realtime ? { realtimeConnections: () => realtime.connections } : {}),
+    });
+  }
+
   // Identity resolution for everything except Better Auth's own endpoints.
   app.addHook("onRequest", async (req, reply) => {
-    if (req.url.startsWith("/api/auth/") || req.url.startsWith("/health") || req.url.startsWith("/admin")) {
+    if (
+      req.url.startsWith("/api/auth/") ||
+      req.url.startsWith("/health") ||
+      req.url.startsWith("/admin") ||
+      req.url === "/metrics"
+    ) {
       req.principal = { type: "anonymous" };
       return;
     }
@@ -588,6 +608,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       engine,
       publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
       publicUrl: cfg.PUBLIC_URL,
+      features: { emailOtp: cfg.AUTH_EMAIL_OTP, anonymous: cfg.AUTH_ANONYMOUS },
       logger,
     });
   }

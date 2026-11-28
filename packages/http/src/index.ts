@@ -10,6 +10,10 @@ declare module "fastify" {
     /** Set by the authentication hook. Never derived from client-provided identity fields. */
     principal: Principal;
   }
+  interface FastifyInstance {
+    /** Platform security policy (set once by the server). */
+    lorzPolicy?: { adminRequire2fa: boolean };
+  }
 }
 
 export type ZodApp = FastifyInstance & ReturnType<FastifyInstance["withTypeProvider"]>;
@@ -30,6 +34,11 @@ export function requireAuthenticated(req: FastifyRequest): Exclude<Principal, { 
 export function requirePlatformAdmin(req: FastifyRequest) {
   const u = requireUser(req);
   if (u.platformRole !== "admin") throw new LorzError("FORBIDDEN", "platform administrator required");
+  if (req.server.lorzPolicy?.adminRequire2fa && !u.mfa) {
+    throw new LorzError("FORBIDDEN", "enable two-factor authentication to use the admin area", {
+      code: "two_factor_required",
+    });
+  }
   return u;
 }
 

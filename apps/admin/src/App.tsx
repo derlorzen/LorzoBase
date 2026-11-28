@@ -69,6 +69,7 @@ export function App() {
   const [route, setRoute] = useState<Route | "setup">(routeFromPath);
   const [session, setSession] = useState<SessionInfo | null | undefined>(undefined);
   const [setupRequired, setSetupRequired] = useState(false);
+  const [require2fa, setRequire2fa] = useState(false);
   const [theme, setTheme] = useState<Theme>(storedTheme);
 
   const navigate = (r: Route) => {
@@ -83,8 +84,9 @@ export function App() {
 
   const loadSession = useCallback(async () => {
     try {
-      const status = await api<{ required: boolean }>("/api/v1/setup/status");
+      const status = await api<{ required: boolean; adminRequire2fa?: boolean }>("/api/v1/setup/status");
       setSetupRequired(status.required);
+      setRequire2fa(Boolean(status.adminRequire2fa));
       setSession(await api<SessionInfo | null>("/api/auth/get-session"));
     } catch {
       setSession(null);
@@ -129,7 +131,9 @@ export function App() {
     setTheme(next);
   };
   const ThemeIcon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
-  const page = route === "setup" ? "dashboard" : route;
+  // With AUTH_ADMIN_REQUIRE_2FA the server rejects admin API calls until 2FA is on: only the security page works.
+  const locked = require2fa && !session.user.twoFactorEnabled;
+  const page = locked ? "security" : route === "setup" ? "dashboard" : route;
 
   return (
     <div className="min-h-dvh md:grid md:grid-cols-[232px_minmax(0,1fr)]">
@@ -177,7 +181,7 @@ export function App() {
           aria-label="Main"
           className="flex max-w-full gap-1 overflow-x-auto px-2 pb-2 md:grid md:overflow-visible md:pb-0"
         >
-          {NAV.map(({ route: r, icon: Icon, label }) => (
+          {NAV.filter((n) => !locked || n.route === "security").map(({ route: r, icon: Icon, label }) => (
             <a
               key={r}
               href={`/admin/${r === "dashboard" ? "" : r}`}
@@ -205,6 +209,11 @@ export function App() {
         </div>
       </aside>
       <main id="main" className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 md:px-8">
+        {locked && (
+          <div role="alert" className="mb-4 rounded-lg border border-warn bg-warn/10 p-3 text-sm">
+            {t("security.2faRequired")}
+          </div>
+        )}
         {page === "dashboard" && <Dashboard />}
         {page === "users" && <Users selfId={session.user.id} />}
         {page === "tenants" && <Tenants />}

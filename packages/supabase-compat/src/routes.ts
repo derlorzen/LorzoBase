@@ -13,6 +13,8 @@ export interface CompatDeps {
   publishableKey?: string | undefined;
   publicUrl: string;
   logger: Logger;
+  /** Enabled passwordless / guest features (mirrors the auth configuration). */
+  features?: { emailOtp?: boolean; anonymous?: boolean };
 }
 
 /** GoTrue-style error body: FridgeOS and supabase-js read error_code + msg. */
@@ -29,6 +31,9 @@ const BA_TO_GOTRUE: Record<string, [number, string]> = {
   PASSWORD_TOO_LONG: [422, "weak_password"],
   weak_password: [422, "weak_password"],
   INVALID_EMAIL: [400, "validation_failed"],
+  INVALID_OTP: [403, "otp_expired"],
+  OTP_EXPIRED: [403, "otp_expired"],
+  TOO_MANY_ATTEMPTS: [429, "over_request_rate_limit"],
   account_locked: [429, "over_request_rate_limit"],
   BANNED_USER: [403, "user_banned"],
   EMAIL_PASSWORD_SIGN_UP_DISABLED: [422, "signup_disabled"],
@@ -48,19 +53,22 @@ function mapAuthError(reply: FastifyReply, err: unknown, logger: Logger) {
   return gotrueError(reply, 500, "unexpected_failure", "unexpected failure");
 }
 
-function userJson(s: Pick<SessionRow, "user_id" | "email" | "email_verified" | "created_at" | "updated_at">) {
+function userJson(
+  s: Pick<SessionRow, "user_id" | "email" | "email_verified" | "created_at" | "updated_at" | "is_anonymous">,
+) {
+  const anonymous = Boolean(s.is_anonymous);
   return {
     id: s.user_id,
     aud: "authenticated",
     role: "authenticated",
-    email: s.email,
+    email: anonymous ? "" : s.email,
     email_confirmed_at: s.email_verified ? s.updated_at : null,
     created_at: s.created_at,
     updated_at: s.updated_at,
-    app_metadata: { provider: "email", providers: ["email"] },
+    app_metadata: anonymous ? {} : { provider: "email", providers: ["email"] },
     user_metadata: {},
     identities: [],
-    is_anonymous: false,
+    is_anonymous: anonymous,
   };
 }
 
@@ -80,6 +88,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       userId: s.user_id,
       email: s.email,
       sessionId: s.session_id,
+      anonymous: Boolean(s.is_anonymous),
     });
     return {
       access_token: token,
@@ -116,6 +125,25 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
 
     scope.post("/auth/v1/signup", { schema: { hide: true } }, async (req, reply) => {
       const body = (req.body ?? {}) as { email?: string; password?: string; data?: { name?: string } };
+      // supabase-js signInAnonymously(): POST /signup without credentials.
+      if (
+        body.email === undefined &&
+        body.password === undefined &&
+        (req.body as { phone?: unknown })?.phone === undefined
+      ) {
+        if (!deps.features?.anonymous)
+          return gotrueError(reply, 422, "anonymous_provider_disabled", "anonymous sign-ins are disabled");
+        try {
+          const res = (await auth.api.signInAnonymous({ headers: forwardHeaders(req) })) as {
+            token?: string;
+          } | null;
+          const s = res?.token ? await sessions.byToken(res.token) : null;
+          if (!s) return gotrueError(reply, 500, "unexpected_failure", "anonymous sign-in failed");
+          return reply.send(await sessionPayload(s));
+        } catch (err) {
+          return mapAuthError(reply, err, logger);
+        }
+      }
       if (typeof body.email !== "string" || typeof body.password !== "string") {
         return gotrueError(reply, 400, "validation_failed", "email and password are required");
       }
@@ -200,6 +228,48 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       const s = await bearerSession(req);
       if (!s) return gotrueError(reply, 401, "bad_jwt", "invalid JWT");
       return reply.send(userJson(s));
+    });
+
+    // supabase-js signInWithOtp({ email }): sends a 6-digit code (no magic link in the compat surface).
+    scope.post("/auth/v1/otp", { schema: { hide: true } }, async (req, reply) => {
+      if (!deps.features?.emailOtp)
+        return gotrueError(reply, 422, "otp_disabled", "email OTP sign-in is disabled");
+      const body = (req.body ?? {}) as { email?: string };
+      if (typeof body.email !== "string")
+        return gotrueError(reply, 400, "validation_failed", "email is required (phone OTP is not supported)");
+      try {
+        await auth.api.sendVerificationOTP({
+          body: { email: body.email.trim().toLowerCase(), type: "sign-in" },
+          headers: forwardHeaders(req),
+        });
+      } catch (err) {
+        const e = err as { statusCode?: number };
+        if (e?.statusCode === 429) return mapAuthError(reply, err, logger);
+        logger.warn({ err }, "otp request failed");
+      }
+      return reply.send({}); // identical response: no account enumeration
+    });
+
+    // supabase-js verifyOtp({ email, token, type: "email" }).
+    scope.post("/auth/v1/verify", { schema: { hide: true } }, async (req, reply) => {
+      if (!deps.features?.emailOtp)
+        return gotrueError(reply, 422, "otp_disabled", "email OTP sign-in is disabled");
+      const body = (req.body ?? {}) as { email?: string; token?: string; type?: string };
+      if (typeof body.email !== "string" || typeof body.token !== "string" || !/^\d{6}$/.test(body.token))
+        return gotrueError(reply, 400, "validation_failed", "email and a 6-digit token are required");
+      if (body.type && !["email", "magiclink", "signup"].includes(body.type))
+        return gotrueError(reply, 400, "validation_failed", `unsupported verification type "${body.type}"`);
+      try {
+        const res = (await auth.api.signInEmailOTP({
+          body: { email: body.email.trim().toLowerCase(), otp: body.token },
+          headers: forwardHeaders(req),
+        })) as { token?: string };
+        const s = res?.token ? await sessions.byToken(res.token) : null;
+        if (!s) return gotrueError(reply, 403, "otp_expired", "token has expired or is invalid");
+        return reply.send(await sessionPayload(s));
+      } catch (err) {
+        return mapAuthError(reply, err, logger);
+      }
     });
 
     scope.post("/auth/v1/recover", { schema: { hide: true } }, async (req, reply) => {

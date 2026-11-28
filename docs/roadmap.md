@@ -15,9 +15,8 @@ Storage (lokal, S3, FTP/FTPS, SFTP) · Secrets/Vault · Functions (HTTP, Webhook
 Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:*`, `gen:types`), Kompatibilität mit dem offiziellen `supabase-js`. Offen in dieser Stufe:
 
 1. ~~Supabase-Migrator~~ erledigt ([Doku](modules/supabase-migrator.md)): optionales CLI-Werkzeug für den einmaligen Umzug (Analyse, Grants, Cron, Benutzer, Daten, Dateien, Secrets, Runbook).
-2. Kompatibilitätssicht `vault.decrypted_secrets` (nur Service-Rolle) und `cron.schedule`-Übersetzung.
-3. Port der 13 FridgeOS-Edge-Functions als Beispiel- und Vertragstests.
-4. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.
+2. ~~Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI~~ erledigt.
+3. Nur bei Bedarf (Migrationsthema, kein Kern): Kompatibilitätssicht `vault.decrypted_secrets`, `cron.schedule`-Übersetzung, Port der FridgeOS-Edge-Functions (erst nach Freigabe für FridgeOS).
 
 ## Später / optional
 
@@ -27,7 +26,7 @@ Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:
 
 ## 0.4 – Betrieb und Auth-Erweiterungen
 
-Backups und Restore, `/metrics` für Prometheus, Request-/Fehlerlog-Ansicht, Magic Link bzw. E-Mail-OTP, anonyme Anmeldung, generische OAuth-Anbieter.
+Erledigt: `/metrics` für Prometheus ([Doku](operations/monitoring.md)), Magic Link, E-Mail-OTP, anonyme Anmeldung, generische OIDC/OAuth-Anbieter ([Doku](modules/auth.md)). Offen: Backups und Restore, Request-/Fehlerlog-Ansicht.
 
 ## (vormals 0.4) SaaS-Funktionalität – als optionales Paket
 

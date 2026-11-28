@@ -8,6 +8,10 @@ export type Principal =
       email: string;
       emailVerified: boolean;
       platformRole: "admin" | "user";
+      /** Two-factor authentication is enabled for the account. */
+      mfa?: boolean;
+      /** Guest account created by anonymous sign-in. */
+      anonymous?: boolean;
     }
   | {
       type: "api_key";
