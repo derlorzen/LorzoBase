@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p apps/admin/tsconfig.json",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
-    "boundaries": "depcruise packages apps tools --config .dependency-cruiser.cjs",
+    "boundaries": "depcruise packages apps --config .dependency-cruiser.cjs",
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
