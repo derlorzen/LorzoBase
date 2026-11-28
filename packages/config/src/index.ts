@@ -292,11 +292,50 @@ export const SECRET_KEYS = [
   "STORAGE_SFTP_URL",
 ] as const;
 
+export interface ConfigIssue {
+  /** Environment variable the issue belongs to ("(root)" if none). */
+  key: string;
+  message: string;
+}
+
 export class ConfigError extends Error {
-  constructor(readonly issues: string[]) {
+  readonly details: ConfigIssue[];
+  constructor(
+    readonly issues: string[],
+    details?: ConfigIssue[],
+  ) {
     super(`Invalid configuration:\n  - ${issues.join("\n  - ")}`);
     this.name = "ConfigError";
+    this.details = details ?? issues.map((i) => ({ key: i.split(":")[0] ?? "(root)", message: i }));
   }
+}
+
+/** Variables the setup assistant reports on (presence only – never values). */
+export const SETUP_KEYS = [
+  "DATABASE_URL",
+  "LORZ_DB_ROLE_SECRET",
+  "AUTH_SECRET",
+  "PUBLIC_URL",
+  "LORZ_MASTER_KEYS",
+  "LORZ_SETUP_TOKEN",
+  "MAIL_TRANSPORT",
+  "SMTP_URL",
+  "MAIL_FROM",
+  "AUTH_REQUIRE_EMAIL_VERIFICATION",
+  "TRUST_PROXY",
+  "CORS_ORIGINS",
+  "LORZ_MODULES",
+  "COMPAT_PUBLISHABLE_KEY",
+  "BACKUP_DRIVER",
+  "STORAGE_S3_ENDPOINT",
+  "GOOGLE_CLIENT_ID",
+] as const;
+
+/** Which setup-relevant variables are set (directly or via *_FILE). Values are never returned. */
+export function configPresence(env: NodeJS.ProcessEnv = process.env): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const k of SETUP_KEYS) out[k] = Boolean(env[k] || env[`${k}_FILE`]);
+  return out;
 }
 
 export interface LoadConfigOptions {
@@ -345,10 +384,24 @@ function defaultRolePrefix(databaseUrl: string): string {
 export function loadConfig(options: LoadConfigOptions = {}): LorzConfig {
   const env = options.env ?? process.env;
   const readFile = options.readFile ?? ((p: string) => readFileSync(p, "utf8"));
-  const resolved = resolveFileVariables(env, readFile);
+  let resolved: Record<string, string>;
+  try {
+    resolved = resolveFileVariables(env, readFile);
+  } catch (err) {
+    const msg = `a *_FILE variable could not be read: ${(err as Error).message.split("\n")[0]}`;
+    throw new ConfigError([msg], [{ key: "(files)", message: msg }]);
+  }
   const parsed = schema.safeParse(resolved);
   if (!parsed.success) {
-    throw new ConfigError(parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`));
+    const details = parsed.error.issues.map((i) => ({
+      key: String(i.path[0] ?? "(root)"),
+      // Messages describe the rule, never the value (zod does not echo input for these schemas).
+      message: i.message,
+    }));
+    throw new ConfigError(
+      details.map((d) => `${d.key}: ${d.message}`),
+      details,
+    );
   }
   const raw = parsed.data;
   const { LORZ_MODULES, TRUST_PROXY, LORZ_DB_ROLE_PREFIX, ...rest } = raw;

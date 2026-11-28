@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
 import { BackupService } from "@lorzobase/backups";
-import type { LorzConfig } from "@lorzobase/config";
+import { type LorzConfig, SETUP_KEYS } from "@lorzobase/config";
 import {
   createLogger,
   deriveKey,
@@ -55,6 +55,7 @@ import { type AuthMethod, resolvePrincipal } from "./principal";
 import { type AppModule, moduleDataApi, resolveModules } from "./project";
 import { RequestLog, registerRequestLogRoutes } from "./request-log";
 import { registerSecretRoutes } from "./secret-routes";
+import { setupChecks } from "./setup-checks";
 
 export { type AppModule, defineModule, type ModuleContext } from "./project";
 
@@ -617,6 +618,22 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     auth,
     setupToken,
     passwordCheck: (pw, email) => checkPassword(pw, passwordPolicy, { email }),
+    diagnostics: () => ({
+      config: {
+        ok: true,
+        issues: [],
+        production: cfg.isProduction,
+        present: Object.fromEntries(
+          SETUP_KEYS.map((k) => [
+            k,
+            k === "LORZ_MODULES" || Boolean((cfg as unknown as Record<string, unknown>)[k]),
+          ]),
+        ),
+      },
+      database: { ok: true },
+      checks: setupChecks(cfg),
+      modules: [...cfg.modules],
+    }),
   });
   if (backups) registerBackupRoutes(app, backups);
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
@@ -675,7 +692,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   // --- Admin UI (static SPA) -------------------------------------------------------------
-  const adminDir = cfg.LORZ_ADMIN_DIR ?? join(process.cwd(), "apps/admin/dist");
+  const adminDir = resolve(cfg.LORZ_ADMIN_DIR ?? join(process.cwd(), "apps/admin/dist"));
   if (cfg.modules.has("admin") && existsSync(join(adminDir, "index.html"))) {
     await app.register(import("@fastify/static"), {
       root: adminDir,

@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 - **Auth-Erweiterungen** (abschaltbar, Standard aus): Magic Link, E-Mail-Code (6 Ziffern), anonyme Gäste, beliebige OIDC/OAuth2-Anbieter (`AUTH_OIDC_PROVIDERS`, PKCE); Supabase-kompatibel `signInWithOtp`/`verifyOtp`/`signInAnonymously`; `is_anonymous` im Token.
 - **2FA-Pflicht für Plattform-Admins** (`AUTH_ADMIN_REQUIRE_2FA`, in Produktion standardmäßig an) – Server und Admin-Oberfläche.
 - Admin: Passkeys registrieren/löschen und Anmeldung per Passkey.
+- **Geführte Einrichtung** unter `/admin/setup` (neu oder Übernahme von Supabase): Status und Erklärung jeder Variable, fertige Konfiguration für Docker Compose/Coolify/`docker run` mit im Browser erzeugten Geheimnissen, Prüfungen, Datenbank-Diagnose, erster Admin. **Einrichtungsmodus**: Bei ungültiger Konfiguration oder nicht erreichbarer Datenbank startet LorzoBase trotzdem mit Assistent (ohne Werte preiszugeben) und wechselt nach erfolgreicher Datenbankverbindung automatisch in den Normalbetrieb. Docker Compose startet auch ohne `.env`.
 - **Migrations-Assistent im Admin** (Modul `migration`, opt-in): alle Schritte des Supabase-Migrators mit Live-Fortschritt; Zugangsdaten nur im Arbeitsspeicher, an den Admin gebunden, Ablauf nach 2 Stunden.
 - **Admin-Oberfläche überarbeitet**: gruppierte Navigation, Menü-Drawer auf dem Handy, leere Zustände mit Handlungshinweis, Formulare für Buckets und Secrets im Dialog (Secrets mit „Neue Version“), dezente Gefahr-Aktionen mit Bestätigung, Tabellen auf dem Handy mit allen Feldern, Übersicht mit Kennzahl-Leisten und Pool-Auslastung, Animationen mit Reduced-Motion-Fallback.
 - **Backups und Restore**: `pg_dump`-Backups über die Storage-Treiber (lokal, S3, FTP, SFTP), geprüft (`pg_restore --list`, SHA-256), verschlüsselt mit dem Master-Key, Zeitplan (`BACKUP_CRON`), Aufbewahrung, Admin-Ansicht, CLI `backup:create|list|verify|restore` (Restore nie in die laufende Datenbank ohne ausdrückliche Option). Docker-Image enthält den PostgreSQL-17-Client.
@@ -24,6 +25,8 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ### Geändert
 
+- `LORZ_ADMIN_DIR` darf ein relativer Pfad sein.
+- `scripts/init-env.sh` setzt zusätzlich `LORZ_SETUP_TOKEN`.
 - CPU-Anzeige im Admin auf die Kernzahl normiert (vorher über 100 % möglich).
 
 - Bucket-Namen, die Supabase-Storage-Pfadsegmente sind (`sign`, `list`, `public`, …), sind reserviert.

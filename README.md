@@ -17,11 +17,12 @@ LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Au
 ## Schnellstart
 
 ```bash
-./scripts/init-env.sh        # .env mit zufälligen Secrets
+./scripts/init-env.sh        # .env mit zufälligen Secrets und Setup-Token
 docker compose up -d
-docker compose logs app | grep setupToken
-open http://localhost:3000/admin
+open http://localhost:3000/admin/setup
 ```
+
+Der Einrichtungsassistent erklärt jede Einstellung, zeigt, was fehlt, und funktioniert auch, wenn LorzoBase noch nicht vollständig konfiguriert ist – wahlweise für eine neue Installation oder die Übernahme eines Supabase-Projekts ([Details](docs/operations/deployment.md#geführte-einrichtung)).
 
 ## Funktionen (0.2)
 

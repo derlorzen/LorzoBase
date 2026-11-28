@@ -1,18 +1,82 @@
-import { describeConfig, loadConfig } from "@lorzobase/config";
-import { createLogger } from "@lorzobase/core";
+import { ConfigError, describeConfig, type LorzConfig, loadConfig } from "@lorzobase/config";
+import { createLogger, type Logger } from "@lorzobase/core";
+import type { FastifyInstance } from "fastify";
+import pg from "pg";
 import { buildApp } from "./app";
 import { runBootstrap, runMigrations } from "./lifecycle";
 import { resolveModules } from "./project";
+import {
+  configDiagnostics,
+  diagnosticsFor,
+  type SetupDiagnostics,
+  safeDbError,
+  startSetupServer,
+} from "./setup-mode";
 
-const cfg = loadConfig();
-const logger = createLogger({ level: cfg.LOG_LEVEL });
+const RETRY_MS = 10_000;
+
+/** Database reachable, roles bootstrapped and migrations applied – or a diagnosis why not. */
+async function prepareDatabase(cfg: LorzConfig, logger: Logger): Promise<SetupDiagnostics["database"]> {
+  let stage: "connect" | "bootstrap" | "migrate" = "connect";
+  try {
+    const probe = new pg.Client({ connectionString: cfg.DATABASE_URL, connectionTimeoutMillis: 5000 });
+    await probe.connect();
+    await probe.end();
+    stage = "bootstrap";
+    if (cfg.LORZ_DB_AUTO_BOOTSTRAP) await runBootstrap(cfg, logger);
+    stage = "migrate";
+    if (cfg.LORZ_DB_AUTO_MIGRATE && cfg.LORZ_MODE !== "worker") {
+      const plan = await runMigrations(cfg, logger, false, await resolveModules(cfg));
+      logger.info({ applied: plan.pending.length }, "migrations up to date");
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, stage, error: safeDbError(err) };
+  }
+}
 
 async function main() {
+  const bootLogger = createLogger({ level: process.env.LOG_LEVEL === "silent" ? "silent" : "info" });
+  let cfg: LorzConfig;
+  try {
+    cfg = loadConfig();
+  } catch (err) {
+    if (!(err instanceof ConfigError) || process.env.LORZ_MODE === "worker") throw err;
+    // Invalid configuration: serve the setup assistant until the operator fixes it and restarts.
+    bootLogger.error({ issues: err.issues }, "invalid configuration – starting setup assistant");
+    const config = configDiagnostics(process.env, err.details);
+    await startSetupServer({
+      env: process.env,
+      logger: bootLogger,
+      diagnostics: () => diagnosticsFor(null, process.env, { config }),
+    });
+    return;
+  }
+  const logger = createLogger({ level: cfg.LOG_LEVEL });
   logger.info({ config: describeConfig(cfg) }, "starting LorzoBase");
-  if (cfg.LORZ_DB_AUTO_BOOTSTRAP) await runBootstrap(cfg, logger);
-  if (cfg.LORZ_DB_AUTO_MIGRATE && cfg.LORZ_MODE !== "worker") {
-    const plan = await runMigrations(cfg, logger, false, await resolveModules(cfg));
-    logger.info({ applied: plan.pending.length }, "migrations up to date");
+
+  let database = await prepareDatabase(cfg, logger);
+  let setupServer: FastifyInstance | null = null;
+  if (!database.ok) {
+    if (cfg.LORZ_MODE === "worker") throw new Error(`database not ready: ${database.error}`);
+    logger.error(
+      { stage: database.stage, error: database.error },
+      "database not ready – starting setup assistant",
+    );
+    setupServer = await startSetupServer({
+      env: process.env,
+      logger,
+      host: cfg.HOST,
+      port: cfg.PORT,
+      diagnostics: () => diagnosticsFor(cfg, process.env, { database }),
+    });
+    // Keep retrying: e.g. PostgreSQL is still starting or was just created.
+    while (!database.ok) {
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      database = await prepareDatabase(cfg, logger);
+    }
+    await setupServer.close();
+    logger.info("database ready – leaving setup mode");
   }
   const lorz = await buildApp(cfg, { logger });
   await lorz.start();
@@ -59,6 +123,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  logger.fatal({ err }, "startup failed");
+  console.error("startup failed:", err instanceof Error ? err.message : err);
   process.exit(1);
 });

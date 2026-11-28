@@ -127,7 +127,8 @@ describe("auth", () => {
 
   it("completes first-run setup exactly once with the setup token", async () => {
     const status = await t.lorz.app.inject({ method: "GET", url: "/api/v1/setup/status" });
-    expect(status.json()).toEqual({ required: true, adminRequire2fa: false });
+    expect(status.json()).toMatchObject({ mode: "normal", required: true, adminRequire2fa: false });
+    expect(status.json().diagnostics.database.ok).toBe(true);
     const bad = await t.lorz.app.inject({
       method: "POST",
       url: "/api/v1/setup",

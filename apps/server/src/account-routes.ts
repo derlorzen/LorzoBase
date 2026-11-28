@@ -127,6 +127,8 @@ export function registerSetupRoutes(
     auth: LorzAuth;
     setupToken: string;
     passwordCheck: (pw: string, email: string) => void;
+    /** Installation diagnostics, only exposed while no administrator exists. */
+    diagnostics?: () => unknown;
   },
 ): void {
   const app = typed(appRaw);
@@ -134,10 +136,16 @@ export function registerSetupRoutes(
   const required = async () =>
     ((await service().query("select 1 from auth.users where role = 'admin' limit 1")).rowCount ?? 0) === 0;
 
-  app.get("/api/v1/setup/status", { schema: { tags: ["setup"] } }, async () => ({
-    required: await required(),
-    adminRequire2fa: appRaw.lorzPolicy?.adminRequire2fa ?? false,
-  }));
+  app.get("/api/v1/setup/status", { schema: { tags: ["setup"] } }, async () => {
+    const req = await required();
+    return {
+      mode: "normal",
+      required: req,
+      adminRequire2fa: appRaw.lorzPolicy?.adminRequire2fa ?? false,
+      // Before the first admin exists the assistant needs to know what is still missing.
+      ...(req && deps.diagnostics ? { diagnostics: deps.diagnostics() } : {}),
+    };
+  });
 
   app.post(
     "/api/v1/setup",

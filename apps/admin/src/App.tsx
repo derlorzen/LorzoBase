@@ -23,10 +23,11 @@ import { api } from "./lib/api";
 import { saveTheme, storedTheme, type Theme, useI18n } from "./lib/i18n";
 import { Dashboard } from "./pages/Dashboard";
 import { Audit, Jobs, Tenants, Users } from "./pages/Lists";
-import { Login, Setup } from "./pages/Login";
+import { Login } from "./pages/Login";
 import { Migration } from "./pages/Migration";
 import { Functions, Secrets, Storage } from "./pages/Platform";
 import { Security, System } from "./pages/Security";
+import { SetupWizard } from "./pages/Setup";
 
 interface SessionInfo {
   user: { id: string; email: string; name: string; role?: string | null; twoFactorEnabled?: boolean | null };
@@ -139,11 +140,12 @@ export function App() {
   if (setupRequired || route === "setup") {
     if (setupRequired)
       return (
-        <Setup
-          onDone={() => {
-            history.replaceState(null, "", "/admin/");
+        <SetupWizard
+          onDone={(target) => {
+            const next: Route = target === "migration" ? "migration" : "dashboard";
+            history.replaceState(null, "", `/admin/${next === "dashboard" ? "" : next}`);
+            setRoute(next);
             void loadSession();
-            setRoute("dashboard");
           }}
         />
       );

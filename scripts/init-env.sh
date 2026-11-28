@@ -14,6 +14,8 @@ umask 077
   echo "AUTH_SECRET=$(rand)"
   echo "# Master key for secrets and encrypted storage. Keep a backup OUTSIDE the database backup!"
   echo "LORZ_MASTER_KEYS=k1:$(od -An -N32 -tx1 /dev/urandom | tr -dc '0-9a-f')"
+  echo "# One-time token for the first admin account (setup assistant at /admin/setup)."
+  echo "LORZ_SETUP_TOKEN=$(rand)"
   echo "PUBLIC_URL=http://localhost:3000"
   echo "# For real e-mail delivery: MAIL_TRANSPORT=smtp, SMTP_URL=smtp://user:pass@host:587,"
   echo "# then AUTH_REQUIRE_EMAIL_VERIFICATION=true."

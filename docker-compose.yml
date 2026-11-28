@@ -1,8 +1,8 @@
 # Minimal installation: application container + PostgreSQL + persistent volume.
 # 1. ./scripts/init-env.sh   (creates .env with random secrets)
 # 2. docker compose up -d
-# 3. open http://localhost:3000/admin and complete the setup
-#    (token: docker compose logs app | grep setupToken)
+# 3. open http://localhost:3000/admin/setup – the setup assistant explains every value
+#    and shows what is still missing (it also works before step 1).
 name: lorzobase
 
 services:
@@ -12,7 +12,7 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-lorzobase}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
     command:
       [
         "postgres",
@@ -38,16 +38,18 @@ services:
     image: ${LORZ_IMAGE:-ghcr.io/derlorzen/lorzobase:latest}
     build: .
     restart: unless-stopped
+    # service_started (not healthy): if .env is incomplete the app still comes up in
+    # setup mode and shows what is missing at http://localhost:3000/admin/setup.
     depends_on:
       postgres:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "${LORZ_PORT:-3000}:3000"
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzobase}
-      LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:?run scripts/init-env.sh first}
-      AUTH_SECRET: ${AUTH_SECRET:?run scripts/init-env.sh first}
-      LORZ_MASTER_KEYS: ${LORZ_MASTER_KEYS:?run scripts/init-env.sh first}
+      LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      LORZ_MASTER_KEYS: ${LORZ_MASTER_KEYS:-}
       STORAGE_LOCAL_ROOT: /data/storage
       STORAGE_TMP_DIR: /data/tmp
       LORZ_FUNCTIONS_DIR: ${LORZ_FUNCTIONS_DIR:-}
@@ -60,6 +62,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-LorzoBase <no-reply@localhost>}
       AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
       COMPAT_PUBLISHABLE_KEY: ${COMPAT_PUBLISHABLE_KEY:-}
+      LORZ_SETUP_TOKEN: ${LORZ_SETUP_TOKEN:-}
+      LORZ_MODULES: ${LORZ_MODULES:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     stop_grace_period: 30s
     mem_limit: 384m
