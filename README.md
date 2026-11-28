@@ -12,7 +12,7 @@ LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Au
 | Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
 | Lizenz          | AGPL-3.0                                           |
 
-> Status: **0.2.0**. Billing (Paddle), Entitlements, Backups, MCP und der Supabase-Migrator folgen laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
+> Status: **0.3.0**. Billing (Paddle), Entitlements, MCP und eine Datenbank-Ansicht im Admin folgen laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
 
 ## Schnellstart
 
@@ -24,7 +24,7 @@ open http://localhost:3000/admin/setup
 
 Der Einrichtungsassistent erklärt jede Einstellung, zeigt, was fehlt, und funktioniert auch, wenn LorzoBase noch nicht vollständig konfiguriert ist – wahlweise für eine neue Installation oder die Übernahme eines Supabase-Projekts ([Details](docs/operations/deployment.md#geführte-einrichtung)).
 
-## Funktionen (0.2)
+## Funktionen (0.3)
 
 - **Auth** (Better Auth): E-Mail/Passwort, Verifizierung, Passwort-Reset, Sessions (Cookie oder Bearer), Session-Übersicht und -Widerruf, TOTP-2FA (Pflicht für Admins), Passkeys, Google und beliebige OIDC-Anbieter, Magic Link, E-Mail-Code, anonyme Gäste, Sperren, Passwortregeln, Brute-Force-Schutz ([Doku](docs/modules/auth.md))
 - **Multi-Tenancy**: Mandanten beliebiger Art (Firma, Haushalt, Team …), Einladungen, Rollen Owner/Admin/Member/Guest plus eigene Rollen, granulare Rechte, Eigentümerwechsel, mandantenbezogene API- und Geräteschlüssel, RLS mit Eskalationsschutz

@@ -1,7 +1,7 @@
 {
   "name": "lorzobase",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "LorzoBase \u2013 Lightweight. Self-hosted. Modular. Scalable.",
   "license": "AGPL-3.0-only",
   "type": "module",

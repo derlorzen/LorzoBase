@@ -4,6 +4,8 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-11-28
+
 ### Hinzugefügt
 
 - **Projektordner** (`LORZ_PROJECT_DIR`) im Stil des `supabase/`-Ordners: Migrationen (auch Supabase-Zeitstempel), Functions, `data-api.json`, `lorz.config.mjs`.
