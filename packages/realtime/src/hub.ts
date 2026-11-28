@@ -76,25 +76,47 @@ export class RealtimeHub {
     this.timers.push(setInterval(() => void this.reauthorizeAll(), this.s.reauthorizeMs).unref());
   }
 
+  private reconnectAttempts = 0;
+
+  /** Reconnects with backoff (1 s … 10 s) until the database is back – never gives up. */
+  private scheduleReconnect(): void {
+    if (this.stopped) return;
+    const delay = Math.min(10_000, 1000 * 2 ** Math.min(this.reconnectAttempts, 4));
+    this.reconnectAttempts++;
+    setTimeout(() => void this.connectListener(), delay).unref();
+  }
+
   private async connectListener(): Promise<void> {
     if (this.stopped) return;
     const client = this.listenUrl();
-    client.on("notification", () => void this.drain());
-    client.on("error", (err) => {
+    let lost = false;
+    const onLost = (err: Error) => {
+      if (lost) return;
+      lost = true;
+      if (this.stopped) return; // regular shutdown
       this.logger.warn({ err: err.message }, "realtime listener lost, reconnecting");
-      this.listener = null;
+      if (this.listener === client) this.listener = null;
       client.end().catch(() => undefined);
-      setTimeout(
-        () =>
-          void this.connectListener().catch((e) =>
-            this.logger.error({ err: e }, "realtime reconnect failed"),
-          ),
-        2000,
-      ).unref();
-    });
-    await client.connect();
-    await client.query("listen lorz_realtime");
+      this.scheduleReconnect();
+    };
+    client.on("notification", () => void this.drain());
+    client.on("error", onLost);
+    client.on("end", () => onLost(new Error("connection ended")));
+    try {
+      await client.connect();
+      await client.query("listen lorz_realtime");
+    } catch (err) {
+      onLost(err as Error);
+      return;
+    }
+    if (this.stopped) {
+      lost = true;
+      await client.end().catch(() => undefined);
+      return;
+    }
     this.listener = client;
+    if (this.reconnectAttempts) this.logger.info("realtime listener reconnected");
+    this.reconnectAttempts = 0;
     void this.drain();
   }
 

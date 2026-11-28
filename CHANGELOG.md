@@ -25,6 +25,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ### Geändert
 
+- Realtime: Die LISTEN-Verbindung verbindet sich nach einem Datenbank-Ausfall mit Wiederholung (1–10 s) neu, auch wenn die ersten Versuche scheitern (vorher blieb sie nach einem fehlgeschlagenen Versuch getrennt; Zustellung lief dann nur über die 5-s-Sicherheitsabfrage). Regressionstest für Verbindungsabbrüche.
 - `LORZ_ADMIN_DIR` darf ein relativer Pfad sein.
 - `scripts/init-env.sh` setzt zusätzlich `LORZ_SETUP_TOKEN`.
 - CPU-Anzeige im Admin auf die Kernzahl normiert (vorher über 100 % möglich).

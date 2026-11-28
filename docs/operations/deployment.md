@@ -25,6 +25,27 @@ Beim Start passiert automatisch und idempotent: Bootstrap der Rollen → Migrati
 
 Für echten E-Mail-Versand setzt du in `.env` `MAIL_TRANSPORT=smtp`, `SMTP_URL=smtp://user:pass@host:587` und `AUTH_REQUIRE_EMAIL_VERIFICATION=true`.
 
+## Datenbank: Dauerhaftigkeit und Ausfälle
+
+**Daten bleiben erhalten.** In Docker Compose liegt PostgreSQL im benannten Volume `pgdata`, Dateien und Backups im Volume `appdata`. Neustarts von Containern, Server-Reboots und Image-Updates ändern daran nichts. Gelöscht werden die Daten nur durch `docker compose down -v` bzw. `docker volume rm` – diese Befehle im Live-Betrieb nie verwenden.
+
+**Automatischer Neustart.** Beide Container haben `restart: unless-stopped` und starten nach einem Absturz oder Reboot von selbst. Voraussetzung beim Reboot: Der Docker-Dienst selbst startet automatisch (`systemctl enable docker`).
+
+**Verhalten bei einem Datenbank-Ausfall** (getestet mit Neustart und 15 s Ausfall):
+
+| Situation                             | Verhalten                                                                                                                                           |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PostgreSQL startet neu                | Verbindungen werden neu aufgebaut, keine Aktion nötig; Anfragen laufen nach Millisekunden wieder                                                    |
+| PostgreSQL ist länger weg             | API antwortet mit Fehlern, `/health/ready` = 503, `/health/live` bleibt 200 (der App-Container wird also nicht sinnlos neu gestartet)               |
+| PostgreSQL ist zurück                 | Pools, Job-Queue und Realtime verbinden sich selbst wieder (Realtime mit Wiederholung alle 1–10 s, Ereignisse gehen über die Outbox nicht verloren) |
+| Datenbank beim Start nicht erreichbar | Einrichtungsmodus mit Diagnose, Wiederholung alle 10 s, danach automatisch Normalbetrieb                                                            |
+
+**Empfehlungen für den Live-Betrieb**
+
+- Backups auf ein _anderes_ System (`BACKUP_DRIVER=s3` oder `sftp`, `BACKUP_CRON`) und regelmäßig `lorz backup:verify` bzw. „Prüfen“ im Admin.
+- Für höhere Verfügbarkeit einen verwalteten PostgreSQL-Dienst oder eine Replikation (z. B. Patroni) verwenden – LorzoBase braucht dafür nur eine andere `DATABASE_URL`.
+- Monitoring auf `/health/ready` und `lorz_db_pool_connections{state="waiting"}` (siehe [Monitoring](monitoring.md)).
+
 ## Hinter Reverse Proxy / HTTPS (Caddy, Traefik, Coolify)
 
 - `PUBLIC_URL=https://app.example.com` setzen. Damit gelten: Secure-Cookies, HSTS und die Passkey-RP-ID.
