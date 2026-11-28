@@ -30,7 +30,7 @@ open http://localhost:3000/admin
 - **Data API**: nur explizit freigegebene Tabellen, Spalten und Funktionen; PostgREST-Syntax (Filter, `or/and`, Sortierung, Embeddings, Upsert, `count=exact`), Keyset-Pagination, RPC
 - **Supabase-Kompatibilität**: `/auth/v1`, `/rest/v1`, `/storage/v1`, `/functions/v1`, `auth.uid()`/`auth.jwt()`. Mit dem offiziellen `supabase-js` getestet; Clients ändern nur die URL
 - **Projekte & CLI**: Projektordner wie bei Supabase, Anwendungsmodule, `lorz gen:types` für supabase-js-Typen ([Doku](docs/modules/projects-cli.md))
-- **Betrieb**: Prometheus-Metriken, Health-Checks ([Doku](docs/operations/monitoring.md))
+- **Betrieb**: verschlüsselte, geprüfte Datenbank-Backups mit Zeitplan und Restore ([Doku](docs/operations/backups.md)), Prometheus-Metriken, Health-Checks ([Doku](docs/operations/monitoring.md))
 - **Supabase-Migrator** (optionales CLI-Werkzeug für den einmaligen Umzug): read-only Bericht, Grants, Cron, Benutzer mit Passwort-Hashes, verifizierte Daten-, Datei- und Secret-Übernahme ([Doku](docs/modules/supabase-migrator.md))
 - **Storage**: lokal, S3-kompatibel (AWS, R2, B2, MinIO), FTP/FTPS, SFTP. Verschlüsselung, Quotas, signierte Links, MIME-Prüfung, Malware-Scan ([Doku](docs/modules/storage.md))
 - **Secrets**: verschlüsselter Vault mit Versionen, Rotation, BYOK pro Mandant ([Doku](docs/modules/secrets.md))

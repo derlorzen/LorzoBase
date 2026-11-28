@@ -204,6 +204,20 @@ const baseSchema = z.object({
         .map((s) => s.trim())
         .filter(Boolean),
     ),
+  // --- Backups ----------------------------------------------------------------
+  /** Storage driver for database backups (local, s3, ftp, sftp). */
+  BACKUP_DRIVER: z
+    .string()
+    .regex(/^[a-z0-9]{2,16}$/)
+    .default("local"),
+  /** UTC cron expression for automatic backups, e.g. "15 3 * * *". Empty = manual only. */
+  BACKUP_CRON: z.string().optional(),
+  BACKUP_KEEP: z.coerce.number().int().min(1).max(365).default(7),
+  /** Encrypt backups with the master key (default: on when LORZ_MASTER_KEYS is set). */
+  BACKUP_ENCRYPT: bool.optional(),
+  BACKUP_TIMEOUT_SECONDS: z.coerce.number().int().min(60).default(3600),
+  PG_DUMP_PATH: z.string().default("pg_dump"),
+  PG_RESTORE_PATH: z.string().default("pg_restore"),
   /** Prometheus endpoint GET /metrics. */
   METRICS_ENABLED: bool.default(false),
   /** Bearer token for /metrics; without it only loopback clients may scrape. */

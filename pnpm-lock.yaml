@@ -156,6 +156,9 @@ importers:
       '@lorzobase/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@lorzobase/backups':
+        specifier: workspace:*
+        version: link:../../packages/backups
       '@lorzobase/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -268,6 +271,27 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+
+  packages/backups:
+    dependencies:
+      '@lorzobase/audit':
+        specifier: workspace:*
+        version: link:../audit
+      '@lorzobase/core':
+        specifier: workspace:*
+        version: link:../core
+      '@lorzobase/database':
+        specifier: workspace:*
+        version: link:../database
+      '@lorzobase/secrets':
+        specifier: workspace:*
+        version: link:../secrets
+      '@lorzobase/storage':
+        specifier: workspace:*
+        version: link:../storage
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/config:
     dependencies:

@@ -1,0 +1,18 @@
+{
+  "name": "@lorzobase/backups",
+  "version": "0.3.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lorzobase/audit": "workspace:*",
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
+    "@lorzobase/secrets": "workspace:*",
+    "@lorzobase/storage": "workspace:*",
+    "pg": "8.23.1"
+  }
+}

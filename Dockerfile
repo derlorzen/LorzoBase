@@ -3,6 +3,8 @@
 # Multi-arch: linux/amd64, linux/arm64 (e.g. Oracle Ampere A1).
 
 ARG NODE_IMAGE=node:22-alpine
+# pg_dump/pg_restore for backups; must be >= the PostgreSQL server major version.
+ARG PG_CLIENT=postgresql17-client
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /src
@@ -13,6 +15,8 @@ RUN pnpm install --frozen-lockfile \
  && node apps/server/build.mjs
 
 FROM ${NODE_IMAGE} AS runtime
+ARG PG_CLIENT
+RUN apk add --no-cache ${PG_CLIENT}
 ENV NODE_ENV=production \
     LORZ_MIGRATIONS_ROOT=/app/migrations \
     LORZ_ADMIN_DIR=/app/admin \
@@ -23,7 +27,7 @@ COPY --from=build --chown=node:node /src/apps/server/dist/ /app/
 COPY --from=build --chown=node:node /src/apps/admin/dist/ /app/admin/
 COPY --from=build /src/LICENSE /app/LICENSE
 # Writable data directory (mounted as volume): local storage and upload temp files.
-RUN mkdir -p /data/storage /data/tmp /app/functions && chown -R node:node /data
+RUN mkdir -p /data/storage /data/tmp /data/backups /app/functions && chown -R node:node /data
 USER node
 EXPOSE 3000
 STOPSIGNAL SIGTERM

@@ -37,6 +37,7 @@ const modules = {
   audit: "audit",
   mail: "mail",
   auth: "auth",
+  backups: "backups",
   tenants: "tenants",
   "supabase-compat": "supabase-compat",
   secrets: "secrets",

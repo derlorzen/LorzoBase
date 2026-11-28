@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { MIGRATIONS_DIR as AUDIT } from "@lorzobase/audit";
 import { MIGRATIONS_DIR as AUTH } from "@lorzobase/auth";
+import { MIGRATIONS_DIR as BACKUPS } from "@lorzobase/backups";
 import type { LorzConfig } from "@lorzobase/config";
 import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzobase/database";
 import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzobase/functions";
@@ -24,6 +25,7 @@ export function migrationSources(
     ["audit", AUDIT, true],
     ["mail", MAIL, true],
     ["auth", AUTH, true],
+    ["backups", BACKUPS, true],
     ["tenants", TENANTS, cfg.modules.has("tenants")],
     ["supabase-compat", COMPAT, cfg.modules.has("supabase-compat")],
     // The following modules reference lorz.tenants and therefore require the tenants module.

@@ -19,6 +19,7 @@
     "@fastify/static": "11.0.0",
     "@fastify/swagger": "9.9.5",
     "@lorzobase/audit": "workspace:*",
+    "@lorzobase/backups": "workspace:*",
     "@lorzobase/auth": "workspace:*",
     "@lorzobase/config": "workspace:*",
     "@lorzobase/core": "workspace:*",

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
+import { BackupService } from "@lorzobase/backups";
 import type { LorzConfig } from "@lorzobase/config";
 import {
   createLogger,
@@ -47,6 +48,7 @@ import {
 import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
+import { registerBackupRoutes } from "./backup-routes";
 import { registerMetrics } from "./metrics";
 import { type AuthMethod, resolvePrincipal } from "./principal";
 import { type AppModule, moduleDataApi, resolveModules } from "./project";
@@ -81,6 +83,7 @@ export interface LorzApp {
   setupToken: string;
   secrets: SecretStore | null;
   storage: StorageService | null;
+  backups: BackupService | null;
   functions: FunctionRuntime | null;
   realtime: RealtimeHub | null;
   start(): Promise<void>;
@@ -204,39 +207,40 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   // --- Storage ----------------------------------------------------------------------
+  // Drivers are shared by storage and backups.
+  const drivers = new Map<string, StorageDriver>([["local", new LocalDriver(cfg.STORAGE_LOCAL_ROOT)]]);
+  if (
+    cfg.STORAGE_S3_ENDPOINT &&
+    cfg.STORAGE_S3_BUCKET &&
+    cfg.STORAGE_S3_ACCESS_KEY_ID &&
+    cfg.STORAGE_S3_SECRET_ACCESS_KEY
+  ) {
+    drivers.set(
+      "s3",
+      new S3Driver({
+        endpoint: cfg.STORAGE_S3_ENDPOINT,
+        region: cfg.STORAGE_S3_REGION,
+        bucket: cfg.STORAGE_S3_BUCKET,
+        accessKeyId: cfg.STORAGE_S3_ACCESS_KEY_ID,
+        secretAccessKey: cfg.STORAGE_S3_SECRET_ACCESS_KEY,
+        forcePathStyle: cfg.STORAGE_S3_FORCE_PATH_STYLE,
+        prefix: cfg.STORAGE_S3_PREFIX,
+      }),
+    );
+  }
+  if (cfg.STORAGE_FTP_URL) drivers.set("ftp", new FtpDriver(new URL(cfg.STORAGE_FTP_URL)));
+  if (cfg.STORAGE_SFTP_URL) {
+    drivers.set(
+      "sftp",
+      new SftpDriver({
+        url: new URL(cfg.STORAGE_SFTP_URL),
+        privateKeyPath: cfg.STORAGE_SFTP_PRIVATE_KEY_PATH,
+        hostFingerprint: cfg.STORAGE_SFTP_HOST_FINGERPRINT,
+      }),
+    );
+  }
   let storage: StorageService | null = null;
   if (cfg.modules.has("storage")) {
-    const drivers = new Map<string, StorageDriver>([["local", new LocalDriver(cfg.STORAGE_LOCAL_ROOT)]]);
-    if (
-      cfg.STORAGE_S3_ENDPOINT &&
-      cfg.STORAGE_S3_BUCKET &&
-      cfg.STORAGE_S3_ACCESS_KEY_ID &&
-      cfg.STORAGE_S3_SECRET_ACCESS_KEY
-    ) {
-      drivers.set(
-        "s3",
-        new S3Driver({
-          endpoint: cfg.STORAGE_S3_ENDPOINT,
-          region: cfg.STORAGE_S3_REGION,
-          bucket: cfg.STORAGE_S3_BUCKET,
-          accessKeyId: cfg.STORAGE_S3_ACCESS_KEY_ID,
-          secretAccessKey: cfg.STORAGE_S3_SECRET_ACCESS_KEY,
-          forcePathStyle: cfg.STORAGE_S3_FORCE_PATH_STYLE,
-          prefix: cfg.STORAGE_S3_PREFIX,
-        }),
-      );
-    }
-    if (cfg.STORAGE_FTP_URL) drivers.set("ftp", new FtpDriver(new URL(cfg.STORAGE_FTP_URL)));
-    if (cfg.STORAGE_SFTP_URL) {
-      drivers.set(
-        "sftp",
-        new SftpDriver({
-          url: new URL(cfg.STORAGE_SFTP_URL),
-          privateKeyPath: cfg.STORAGE_SFTP_PRIVATE_KEY_PATH,
-          hostFingerprint: cfg.STORAGE_SFTP_HOST_FINGERPRINT,
-        }),
-      );
-    }
     storage = new StorageService(
       pools,
       drivers,
@@ -308,6 +312,40 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
           ]);
       },
     });
+  }
+
+  // --- Backups ------------------------------------------------------------------------
+  let backups: BackupService | null = null;
+  if (drivers.has(cfg.BACKUP_DRIVER)) {
+    backups = new BackupService(
+      pools.get("service"),
+      drivers,
+      keyring,
+      {
+        databaseUrl: cfg.DATABASE_URL,
+        driver: cfg.BACKUP_DRIVER,
+        keep: cfg.BACKUP_KEEP,
+        encrypt: cfg.BACKUP_ENCRYPT ?? keyring !== null,
+        pgDump: cfg.PG_DUMP_PATH,
+        pgRestore: cfg.PG_RESTORE_PATH,
+        tmpDir: cfg.STORAGE_TMP_DIR,
+        timeoutMs: cfg.BACKUP_TIMEOUT_SECONDS * 1000,
+      },
+      logger,
+    );
+    if (jobs && cfg.BACKUP_CRON) {
+      const svc = backups;
+      jobs.define({
+        name: "maintenance.backup",
+        cron: cfg.BACKUP_CRON,
+        options: { concurrency: 1, retryLimit: 1 },
+        handler: async () => {
+          await svc.create("schedule");
+        },
+      });
+    }
+  } else {
+    logger.warn({ driver: cfg.BACKUP_DRIVER }, "backup driver not configured – backups disabled");
   }
 
   // --- Functions ---------------------------------------------------------------------
@@ -571,6 +609,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     setupToken,
     passwordCheck: (pw, email) => checkPassword(pw, passwordPolicy, { email }),
   });
+  if (backups) registerBackupRoutes(app, backups);
   registerAdminRoutes(app, {
     pools,
     auth,
@@ -662,6 +701,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     setupToken,
     secrets,
     storage,
+    backups,
     functions,
     realtime,
     async start() {

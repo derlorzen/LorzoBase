@@ -55,6 +55,13 @@ supabase migration (the source is only ever opened read-only)
   supabase:secrets --source URL --confirm-secret-values
                                  re-encrypt Vault secrets into LorzoBase secrets (values are never printed)
 
+backups (pg_dump/pg_restore, stored via BACKUP_DRIVER)
+  backup:create                  create, verify and store a database backup
+  backup:list                    list backups
+  backup:verify <id>             download, check checksum, decrypt and list the archive
+  backup:restore <id> --target URL [--clean] [--overwrite-current]
+                                 restore into a database (the live one only with --overwrite-current)
+
 secrets
   secrets:generate-key           print a new master key entry for LORZ_MASTER_KEYS
   secrets:rewrap                 re-encrypt all data keys with the active master key (after rotation)`;
@@ -185,6 +192,51 @@ async function main() {
         }
       } finally {
         await client.end();
+      }
+      break;
+    }
+    case "backup:create":
+    case "backup:list":
+    case "backup:verify":
+    case "backup:restore": {
+      const lorz = await buildApp(cfg, { logger: createLogger({ level: "warn" }) });
+      try {
+        if (!lorz.backups) throw new Error(`backup driver "${cfg.BACKUP_DRIVER}" is not configured`);
+        if (command === "backup:create") {
+          const b = await lorz.backups.create("cli");
+          console.log(`ok ${b.id} ${b.size} bytes, ${b.entries} entries${b.encryption ? ", encrypted" : ""}`);
+        } else if (command === "backup:list") {
+          for (const b of await lorz.backups.list(100)) {
+            console.log(
+              `${b.id}  ${b.status.padEnd(7)} ${b.started_at.toISOString()}  ${b.size ?? "-"} B  ${b.trigger}${b.error ? `  ${b.error}` : ""}`,
+            );
+          }
+        } else {
+          const { values, positionals } = parseArgs({
+            args: rest,
+            allowPositionals: true,
+            options: {
+              target: { type: "string" },
+              clean: { type: "boolean" },
+              "overwrite-current": { type: "boolean" },
+            },
+          });
+          const id = positionals[0];
+          if (!id) throw new Error(`usage: lorz ${command} <id>`);
+          if (command === "backup:verify") {
+            const r = await lorz.backups.verify(id);
+            console.log(`verified: ${r.entries} entries, checksum ok`);
+          } else {
+            if (!values.target) throw new Error("--target <postgres url> is required");
+            await lorz.backups.restore(id, values.target, {
+              clean: values.clean,
+              allowCurrent: values["overwrite-current"],
+            });
+            console.log("restored");
+          }
+        }
+      } finally {
+        await lorz.close();
       }
       break;
     }

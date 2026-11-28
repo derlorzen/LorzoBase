@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Badge, Button, Card, ErrorBanner, Input, PageHeader, Spinner } from "../components/ui";
-import { api } from "../lib/api";
+import { api, formatBytes } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { passkeysSupported, registerPasskey } from "../lib/passkey";
@@ -251,6 +251,100 @@ export function Security({
   );
 }
 
+interface BackupItem {
+  id: string;
+  status: "running" | "ok" | "failed";
+  trigger: string;
+  driver: string;
+  size: number | null;
+  encrypted: boolean;
+  error: string | null;
+  startedAt: string;
+  verifiedAt: string | null;
+}
+
+function Backups() {
+  const { t, fmtDate } = useI18n();
+  const list = useQuery<{ items: BackupItem[] }>("/api/v1/admin/backups");
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+      await list.reload();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (list.error && (list.error as { status?: number }).status === 404) return null; // backups disabled
+  return (
+    <Card
+      title={t("system.backups")}
+      actions={
+        <Button
+          size="sm"
+          loading={busy}
+          onClick={() =>
+            void run(async () => {
+              await api("/api/v1/admin/backups", { method: "POST", json: {} });
+              await new Promise((r) => setTimeout(r, 1500));
+            })
+          }
+        >
+          {t("system.backupNow")}
+        </Button>
+      }
+    >
+      <ErrorBanner error={error} />
+      {list.loading && !list.data ? (
+        <Spinner />
+      ) : (list.data?.items ?? []).length === 0 ? (
+        <p className="text-sm text-fg-muted">{t("system.noBackups")}</p>
+      ) : (
+        <ul className="grid gap-2">
+          {(list.data?.items ?? []).slice(0, 10).map((b) => (
+            <li
+              key={b.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border p-3 text-sm"
+            >
+              <div className="min-w-0">
+                <div className="tabular-nums">{fmtDate(b.startedAt)}</div>
+                <div className="text-xs text-fg-muted">
+                  {b.driver} · {b.size === null ? "–" : formatBytes(b.size)} · {b.trigger}
+                  {b.encrypted ? " · 🔒" : ""}
+                  {b.error ? ` · ${b.error}` : ""}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge tone={b.status === "ok" ? "ok" : b.status === "failed" ? "danger" : "warn"}>
+                  {b.status}
+                </Badge>
+                {b.status === "ok" && (
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void run(() =>
+                        api(`/api/v1/admin/backups/${b.id}/verify`, { method: "POST", json: {} }),
+                      )
+                    }
+                  >
+                    {t("system.verify")}
+                  </Button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-fg-muted">{t("system.restoreHint")}</p>
+    </Card>
+  );
+}
+
 export function System() {
   const { t } = useI18n();
   const { data, error, loading, reload } = useQuery<Overview>("/api/v1/admin/overview");
@@ -284,6 +378,7 @@ export function System() {
             </dd>
           </dl>
         </Card>
+        <Backups />
         <Card title={t("system.modules")}>
           <div className="flex flex-wrap gap-2">
             {data.modules.map((m) => (
