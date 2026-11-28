@@ -52,6 +52,7 @@ import { registerBackupRoutes } from "./backup-routes";
 import { registerMetrics } from "./metrics";
 import { type AuthMethod, resolvePrincipal } from "./principal";
 import { type AppModule, moduleDataApi, resolveModules } from "./project";
+import { RequestLog, registerRequestLogRoutes } from "./request-log";
 import { registerSecretRoutes } from "./secret-routes";
 
 export { type AppModule, defineModule, type ModuleContext } from "./project";
@@ -562,6 +563,13 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     req.log.error({ err, url: req.url }, "unhandled error");
     return reply.status(500).send(new LorzError("INTERNAL", "internal server error").toJSON());
   });
+
+  app.addHook("onRequest", async (req, reply) => {
+    reply.header("x-request-id", req.id);
+  });
+  const requestLog = new RequestLog();
+  requestLog.register(app);
+  registerRequestLogRoutes(app, requestLog);
 
   app.addHook("onResponse", async (req, reply) => {
     if (reply.statusCode >= 500 || reply.elapsedTime > 1000) {

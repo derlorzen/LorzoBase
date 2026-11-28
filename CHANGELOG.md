@@ -17,6 +17,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 - **2FA-Pflicht für Plattform-Admins** (`AUTH_ADMIN_REQUIRE_2FA`, in Produktion standardmäßig an) – Server und Admin-Oberfläche.
 - Admin: Passkeys registrieren/löschen und Anmeldung per Passkey.
 - **Backups und Restore**: `pg_dump`-Backups über die Storage-Treiber (lokal, S3, FTP, SFTP), geprüft (`pg_restore --list`, SHA-256), verschlüsselt mit dem Master-Key, Zeitplan (`BACKUP_CRON`), Aufbewahrung, Admin-Ansicht, CLI `backup:create|list|verify|restore` (Restore nie in die laufende Datenbank ohne ausdrückliche Option). Docker-Image enthält den PostgreSQL-17-Client.
+- Admin: Anfrageprotokoll fehlerhafter und langsamer Anfragen (im Speicher, ohne personenbezogene Daten).
 - **Prometheus-Metriken** unter `/metrics` (`METRICS_ENABLED`, `METRICS_TOKEN`).
 
 ### Geändert

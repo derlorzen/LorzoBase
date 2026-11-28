@@ -345,6 +345,77 @@ function Backups() {
   );
 }
 
+interface RequestItem {
+  at: string;
+  requestId: string;
+  method: string;
+  route: string;
+  status: number;
+  ms: number;
+  error: string | null;
+}
+
+function RequestLog() {
+  const { t, fmtDate } = useI18n();
+  const [onlyErrors, setOnlyErrors] = useState(false);
+  const q = useQuery<{ items: RequestItem[]; stats: { total: number; errors: number; slow: number } }>(
+    `/api/v1/admin/requests?limit=100${onlyErrors ? "&minStatus=500" : ""}`,
+  );
+  return (
+    <Card
+      title={t("system.requests")}
+      actions={
+        <div className="flex items-center gap-2">
+          <label className="flex items-center gap-1 text-xs">
+            <input type="checkbox" checked={onlyErrors} onChange={(e) => setOnlyErrors(e.target.checked)} />
+            5xx
+          </label>
+          <Button size="sm" onClick={() => void q.reload()}>
+            {t("system.refresh")}
+          </Button>
+        </div>
+      }
+    >
+      {q.error ? (
+        <ErrorBanner error={q.error} onRetry={q.reload} />
+      ) : !q.data ? (
+        <Spinner />
+      ) : (
+        <>
+          <p className="mb-2 text-xs text-fg-muted tabular-nums">
+            Σ {q.data.stats.total} · 5xx {q.data.stats.errors} · &gt;1 s {q.data.stats.slow}
+          </p>
+          {q.data.items.length === 0 ? (
+            <p className="text-sm text-fg-muted">{t("system.noRequests")}</p>
+          ) : (
+            <div className="max-h-96 overflow-auto">
+              <table className="w-full text-left text-xs">
+                <tbody>
+                  {q.data.items.map((r) => (
+                    <tr key={`${r.requestId}-${r.at}`} className="border-t border-border align-top">
+                      <td className="py-1 pr-2 whitespace-nowrap text-fg-muted">{fmtDate(r.at)}</td>
+                      <td className="py-1 pr-2">
+                        <Badge tone={r.status >= 500 ? "danger" : r.status >= 400 ? "warn" : "neutral"}>
+                          {r.status}
+                        </Badge>
+                      </td>
+                      <td className="py-1 pr-2 font-mono break-all">
+                        {r.method} {r.route}
+                        {r.error ? <span className="break-normal text-fg-muted"> · {r.error}</span> : null}
+                      </td>
+                      <td className="py-1 text-right whitespace-nowrap tabular-nums">{r.ms} ms</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 export function System() {
   const { t } = useI18n();
   const { data, error, loading, reload } = useQuery<Overview>("/api/v1/admin/overview");
@@ -379,6 +450,9 @@ export function System() {
           </dl>
         </Card>
         <Backups />
+        <div className="md:col-span-2">
+          <RequestLog />
+        </div>
         <Card title={t("system.modules")}>
           <div className="flex flex-wrap gap-2">
             {data.modules.map((m) => (

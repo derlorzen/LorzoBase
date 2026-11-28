@@ -20,3 +20,7 @@ scrape_configs:
 ```
 
 Sinnvolle Alarme: Anteil `status="5xx"` > 1 %, `lorz_db_pool_connections{state="waiting"} > 0` über mehrere Minuten, p95 von `lorz_http_request_duration_seconds` > 1 s.
+
+## Anfrageprotokoll im Admin
+
+Admin → System zeigt die letzten 500 fehlerhaften (Status ≥ 400) und langsamen (≥ 1 s) Anfragen **dieser Instanz** (`GET /api/v1/admin/requests`). Gespeichert werden nur Zeit, Request-ID, Methode, **Routen-Vorlage**, Status, Dauer, Fehlercode und Art des Aufrufers – keine URLs mit IDs, keine Query-Parameter, keine Fehlermeldungen und keine Benutzerdaten. Der Puffer liegt im Speicher und ist nach einem Neustart leer; für dauerhafte Logs stdout (JSON, pino) an Loki/ELK o. Ä. weiterleiten. Die Request-ID steht auch im Antwort-Header `x-request-id` und in den Serverlogs.

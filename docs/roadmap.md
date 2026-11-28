@@ -26,7 +26,7 @@ Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:
 
 ## 0.4 – Betrieb und Auth-Erweiterungen
 
-Erledigt: `/metrics` für Prometheus ([Doku](operations/monitoring.md)), Magic Link, E-Mail-OTP, anonyme Anmeldung, generische OIDC/OAuth-Anbieter ([Doku](modules/auth.md)). Backups und Restore ([Doku](operations/backups.md)). Offen: Request-/Fehlerlog-Ansicht.
+Erledigt: `/metrics` für Prometheus ([Doku](operations/monitoring.md)), Magic Link, E-Mail-OTP, anonyme Anmeldung, generische OIDC/OAuth-Anbieter ([Doku](modules/auth.md)). Backups und Restore ([Doku](operations/backups.md)), Anfrageprotokoll im Admin. Damit ist 0.4 abgeschlossen.
 
 ## (vormals 0.4) SaaS-Funktionalität – als optionales Paket
 
