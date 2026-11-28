@@ -81,7 +81,12 @@ export function registerMetrics(app: FastifyInstance, deps: MetricsDeps): Regist
     const auth = req.headers.authorization;
     const allowed = deps.token
       ? typeof auth === "string" && auth.startsWith("Bearer ") && safeEqual(auth.slice(7), deps.token)
-      : LOOPBACK.has(req.socket.remoteAddress ?? "");
+      : // Loopback only for direct scrapes: a reverse proxy on the same host also connects via
+        // 127.0.0.1, so any forwarding header means "external client" and is refused.
+        LOOPBACK.has(req.socket.remoteAddress ?? "") &&
+        !req.headers["x-forwarded-for"] &&
+        !req.headers.forwarded &&
+        !req.headers["x-real-ip"];
     if (!allowed)
       return reply
         .status(deps.token ? 401 : 403)

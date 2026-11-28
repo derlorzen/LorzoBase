@@ -154,6 +154,14 @@ describe("anonymous sign-in", () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json().user.isAnonymous).toBe(true);
+    // guests cannot create tenants (and therefore no API keys): email verification required
+    const tenant = await t.lorz.app.inject({
+      method: "POST",
+      url: "/api/v1/tenants",
+      headers: { cookie: cookieFrom(res.headers["set-cookie"]), ...ORIGIN },
+      payload: { name: "Guest Co", slug: "guest-co" },
+    });
+    expect(tenant.statusCode).toBe(403);
 
     const sb = createClient(base, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await sb.auth.signInAnonymously();

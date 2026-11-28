@@ -8,7 +8,7 @@
 
 `METRICS_ENABLED=true` aktiviert `GET /metrics` (Bibliothek [prom-client](https://github.com/siimon/prom-client), Apache-2.0).
 
-- Zugriff nur mit `Authorization: Bearer $METRICS_TOKEN`; ohne Token nur von `127.0.0.1`/`::1` (z. B. Sidecar).
+- Zugriff nur mit `Authorization: Bearer $METRICS_TOKEN`; ohne Token nur direkt von `127.0.0.1`/`::1` (z. B. Sidecar) – Anfragen mit Proxy-Headern (`X-Forwarded-For`, `Forwarded`, `X-Real-IP`) werden dann abgelehnt, damit ein Reverse Proxy auf demselben Host die Metriken nicht versehentlich veröffentlicht. In Produktion immer einen Token setzen.
 - Metriken: Prozess/Node-Laufzeit (`lorz_process_*`, `lorz_nodejs_*`), `lorz_http_requests_total` und `lorz_http_request_duration_seconds` je Methode und **Routen-Vorlage** (z. B. `/rest/v1/:table`; unbekannte URLs werden als `unmatched` zusammengefasst, damit die Kardinalität begrenzt bleibt), `lorz_db_pool_connections` je Pool und Zustand, `lorz_realtime_connections`, `lorz_build_info`.
 - Es werden keine Benutzerdaten, IDs oder Rohpfade exportiert.
 

@@ -13,6 +13,21 @@ afterAll(async () => {
   await t?.close();
 });
 
+describe("prometheus metrics without token", () => {
+  it("allows direct loopback scrapes but not proxied requests", async () => {
+    const t2 = await createTestApp({ env: { METRICS_ENABLED: "true" } });
+    try {
+      await t2.lorz.app.listen({ port: 0, host: "127.0.0.1" });
+      const url = `http://127.0.0.1:${(t2.lorz.app.server.address() as { port: number }).port}/metrics`;
+      expect((await fetch(url)).status).toBe(200);
+      expect((await fetch(url, { headers: { "x-forwarded-for": "203.0.113.9" } })).status).toBe(403);
+      expect((await fetch(url, { headers: { forwarded: "for=203.0.113.9" } })).status).toBe(403);
+    } finally {
+      await t2.close();
+    }
+  });
+});
+
 describe("prometheus metrics", () => {
   it("requires the bearer token", async () => {
     expect((await fetch(`${base}/metrics`)).status).toBe(401);
