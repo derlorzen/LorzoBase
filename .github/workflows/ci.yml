@@ -45,7 +45,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm boundaries
       - name: PostgreSQL 17 client for backup tests (pg_dump must match the server major version)
-        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends postgresql-client-17
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
       - run: pnpm test
         env:
           PG_DUMP_PATH: /usr/lib/postgresql/17/bin/pg_dump
