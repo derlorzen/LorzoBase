@@ -200,6 +200,7 @@ export function Security({
 export function System() {
   const { t } = useI18n();
   const { data, error, loading, reload } = useQuery<Overview>("/api/v1/admin/overview");
+  const rt = useQuery<{ connections: number }>("/api/v1/admin/realtime");
   if (loading && !data) return <Spinner />;
   if (error) return <ErrorBanner error={error} onRetry={reload} />;
   if (!data) return null;
@@ -219,6 +220,8 @@ export function System() {
             <dd>{data.database.version}</dd>
             <dt className="text-fg-muted">{t("dash.uptime")}</dt>
             <dd>{uptime(data.uptimeSeconds)}</dd>
+            <dt className="text-fg-muted">{t("system.realtime")}</dt>
+            <dd className="tabular-nums">{rt.data ? rt.data.connections : "–"}</dd>
             <dt className="text-fg-muted">{t("system.openapi")}</dt>
             <dd>
               <a className="underline" href="/api/openapi.json" target="_blank" rel="noreferrer">

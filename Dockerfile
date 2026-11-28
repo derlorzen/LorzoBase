@@ -22,6 +22,8 @@ WORKDIR /app
 COPY --from=build --chown=node:node /src/apps/server/dist/ /app/
 COPY --from=build --chown=node:node /src/apps/admin/dist/ /app/admin/
 COPY --from=build /src/LICENSE /app/LICENSE
+# Writable data directory (mounted as volume): local storage and upload temp files.
+RUN mkdir -p /data/storage /data/tmp /app/functions && chown -R node:node /data
 USER node
 EXPOSE 3000
 STOPSIGNAL SIGTERM

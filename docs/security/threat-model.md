@@ -51,6 +51,20 @@ TB1 Internet → API · TB2 API → Datenbank (Rollenwechsel pro Transaktion) ·
 | T18 | T      | Supply Chain                                      | Lockfile, `--frozen-lockfile`, Actions auf Commit-SHA gepinnt, Dependabot, `pnpm audit`, gitleaks, zizmor; Laufzeit-Image ohne Paketmanager, non-root, read-only FS, `cap_drop: ALL` | CI                                                      |
 | T19 | I      | Personenbezogene Daten im Log                     | Mail-Log speichert nur Hash + Domain; Audit-IP nur als Hash; Löschung pseudonymisiert Audit-Akteure                                                                                  | `tenants.test.ts`                                       |
 
+### Ergänzungen 0.2 (Storage, Secrets, Functions, Realtime)
+
+| #   | STRIDE | Bedrohung                                  | Gegenmaßnahme (implementiert)                                                                                                  | Test                                         |
+| --- | ------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| T20 | T/I    | Path Traversal über Dateipfade             | physische Schlüssel sind UUIDs; strenge Pfadvalidierung; Treiber prüfen Schlüsselformat                                        | `storage.test.ts`, `storage-drivers.test.ts` |
+| T21 | E      | Stored XSS über Uploads (HTML/SVG)         | Magic-Byte-Sniffing, gefährliche Typen blockiert, `nosniff`, `CSP: sandbox`, riskante Typen als `attachment`                   | `storage.test.ts`                            |
+| T22 | I      | Mandantenübergreifender Dateizugriff       | RLS auf `storage_objects` + Rechte `storage.*`; Vorabprüfung vor Upload                                                        | `storage.test.ts`                            |
+| T23 | D      | Speicher-Erschöpfung                       | Größenlimits je Bucket und global, Quotas pro Mandant (serialisiert), temporäre Dateien werden immer gelöscht                  | `storage.test.ts`                            |
+| T24 | I      | Gefälschte oder abgelaufene Download-Links | HMAC-signierte Tokens mit Ablaufzeit, Prüfung der Rechte beim Erstellen                                                        | `storage.test.ts`                            |
+| T25 | I      | Secret-Leck über API, Logs oder DB-Dump    | keine Lese-API; Envelope-Verschlüsselung mit Master-Key außerhalb der DB; Functions lesen nur deklarierte Secrets              | `secrets.test.ts`, `functions.test.ts`       |
+| T26 | T      | SSRF aus Functions                         | `ctx.fetch` löst DNS auf und blockiert private, Loopback-, Link-local- und Metadaten-Adressen; Redirects werden erneut geprüft | `functions.test.ts`                          |
+| T27 | S      | Gefälschte Webhooks                        | HMAC über den Roh-Body, konstante Vergleichszeit                                                                               | `functions.test.ts`                          |
+| T28 | I      | Datenleck über Realtime                    | Kanalrechte bei Abo und minütlich; Row-Change-Events enthalten nur IDs                                                         | `realtime.test.ts`                           |
+
 ## 5. Bekannte Restrisiken / offene Punkte
 
 | Risiko                                                               | Bewertung                         | Geplante Maßnahme                                                                     |

@@ -22,10 +22,12 @@ await build({
   minify: true,
   sourcemap: "linked",
   legalComments: "linked",
-  // pg-native is optional and never used; keep it out of the bundle.
-  external: ["pg-native"],
+  // Optional native add-ons (pg-native, ssh2 crypto accelerators) are loaded in try/catch by
+  // their packages; the pure-JS fallbacks are used in the bundle.
+  external: ["pg-native", "cpu-features", "*.node"],
   banner: {
-    js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);",
+    // CommonJS globals for bundled CJS dependencies (e.g. ssh2 uses __dirname).
+    js: "import { createRequire as __cr } from 'node:module'; import { fileURLToPath as __fu } from 'node:url'; import { dirname as __dn } from 'node:path'; const require = __cr(import.meta.url); const __filename = __fu(import.meta.url); const __dirname = __dn(__filename);",
   },
   logLevel: "warning",
 });

@@ -123,7 +123,7 @@ describe("secrets", () => {
   });
 
   it("re-wraps all data keys after master key rotation", async () => {
-    const newKey = `next:${Buffer.alloc(32, 7).toString("base64")}`;
+    const newKey = `next:${Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 53 + 3) % 256)).toString("base64")}`;
     const rotated = new SecretStore(t.lorz.pools.get("service"), new KeyRing(`${newKey},${TEST_MASTER_KEY}`));
     expect(await rotated.rewrapAll()).toBe(3);
     const onlyNew = new SecretStore(t.lorz.pools.get("service"), new KeyRing(newKey));

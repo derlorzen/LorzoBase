@@ -12,7 +12,7 @@ LorzSaaS ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Aut
 | Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
 | Lizenz          | AGPL-3.0                                           |
 
-> Status: **0.1.0 – MVP**. Storage, Functions, Secrets, Realtime, Billing (Paddle) und Backups folgen laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
+> Status: **0.2.0**. Billing (Paddle), Entitlements, Backups, MCP und der Supabase-Migrator folgen laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
 
 ## Schnellstart
 
@@ -23,12 +23,16 @@ docker compose logs app | grep setupToken
 open http://localhost:3000/admin
 ```
 
-## Funktionen (0.1)
+## Funktionen (0.2)
 
 - **Auth** (Better Auth): E-Mail/Passwort, Verifizierung, Passwort-Reset, Sessions (Cookie oder Bearer), Session-Übersicht und -Widerruf, TOTP-2FA, Passkeys, Google-Login, Sperren, Passwortregeln, Brute-Force-Schutz
 - **Multi-Tenancy**: Mandanten beliebiger Art (Firma, Haushalt, Team …), Einladungen, Rollen Owner/Admin/Member/Guest plus eigene Rollen, granulare Rechte, Eigentümerwechsel, mandantenbezogene API- und Geräteschlüssel, RLS mit Eskalationsschutz
 - **Data API**: nur explizit freigegebene Tabellen, Spalten und Funktionen; PostgREST-Syntax (Filter, `or/and`, Sortierung, Embeddings, Upsert, `count=exact`), Keyset-Pagination, RPC
 - **Supabase-Kompatibilität**: `/auth/v1`, `/rest/v1`, `auth.uid()`/`auth.jwt()`. Bestehende Supabase-Clients müssen nur die URL ändern
+- **Storage**: lokal, S3-kompatibel (AWS, R2, B2, MinIO), FTP/FTPS, SFTP. Verschlüsselung, Quotas, signierte Links, MIME-Prüfung, Malware-Scan ([Doku](docs/modules/storage.md))
+- **Secrets**: verschlüsselter Vault mit Versionen, Rotation, BYOK pro Mandant ([Doku](docs/modules/secrets.md))
+- **Functions**: Serverfunktionen für HTTP, Webhooks, Cron, Hintergrund und Events, mit SSRF-Schutz ([Doku](docs/modules/functions.md))
+- **Realtime**: Server-Sent Events mit persistenter Outbox und Replay ([Doku](docs/modules/realtime.md))
 - **Jobs** (pg-boss), **Mail** (SMTP, DE/EN), **Audit-Log** (partitioniert), **DSGVO** (Export, Löschung mit Pseudonymisierung)
 - **Admin-Dashboard** (DE/EN, Dark Mode, mobil) und **SDK** (`@lorzsaas/sdk`)
 
@@ -71,7 +75,8 @@ pnpm dev:admin        # Admin-UI mit Vite (Proxy auf :3000)
 apps/server      Fastify-Komposition, CLI, Bundle
 apps/admin       Admin-Dashboard (React, Vite, Tailwind)
 packages/        config · core · database · http · auth · tenants · permissions · audit
-                 mail · jobs · data-api · supabase-compat · sdk
+                 mail · jobs · data-api · supabase-compat · secrets · storage
+                 functions · realtime · sdk
 tests/           Integrationstests gegen PostgreSQL
 benchmarks/      Seed- und Lasttests
 docs/            Analyse, ADRs, Threat Model, Roadmap, Betrieb

@@ -25,7 +25,7 @@ export interface TestContext {
   close(): Promise<void>;
 }
 
-export const TEST_MASTER_KEY = `test:${Buffer.alloc(32, 42).toString("base64")}`;
+export const TEST_MASTER_KEY = `test:${Buffer.from(Array.from({ length: 32 }, (_, i) => (i * 37 + 11) % 256)).toString("base64")}`;
 
 export async function createTestApp(
   opts: {

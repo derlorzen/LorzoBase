@@ -32,6 +32,8 @@ export class KeyRing {
       if (!/^[A-Za-z0-9_-]{1,32}$/.test(id)) throw new Error(`invalid master key id "${id}"`);
       const key = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, "hex") : Buffer.from(raw, "base64");
       if (key.length !== 32) throw new Error(`master key "${id}" must be 32 bytes (base64 or hex)`);
+      if (key.every((b) => b === key[0]))
+        throw new Error(`master key "${id}" is not random – generate one with secrets:generate-key`);
       if (this.keys.has(id)) throw new Error(`duplicate master key id "${id}"`);
       this.keys.set(id, key);
     }

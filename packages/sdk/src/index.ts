@@ -1,7 +1,30 @@
 import { Http, LorzClientError, memoryStore, type TokenStore } from "./http";
 import { QueryBuilder } from "./query";
+import { type RealtimeMessage, type Subscription, subscribe } from "./realtime";
 
-export { LorzClientError, memoryStore, QueryBuilder, type TokenStore };
+export {
+  LorzClientError,
+  memoryStore,
+  QueryBuilder,
+  type RealtimeMessage,
+  type Subscription,
+  type TokenStore,
+};
+
+export interface StoredObject {
+  id: string;
+  path: string;
+  tenantId: string | null;
+  size: number;
+  mimeType: string;
+  checksumSha256: string;
+  metadata: Record<string, unknown>;
+  encrypted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
 export interface ClientOptions {
   url: string;
@@ -149,7 +172,83 @@ export function createClient(options: ClientOptions) {
       send<T>("POST", `/api/v1/rpc/${encodeURIComponent(fn)}`, args),
   };
 
-  return { auth, tenants, database, from: database.from, rpc: database.rpc };
+  const storage = {
+    async upload(
+      bucket: string,
+      path: string,
+      body: Blob | ArrayBuffer | Uint8Array | string,
+      opts: { contentType?: string; upsert?: boolean } = {},
+    ): Promise<StoredObject> {
+      const res = await http.raw(
+        "PUT",
+        `/api/v1/storage/${bucket}/object/${encPath(path)}${opts.upsert ? "?upsert=true" : ""}`,
+        {
+          body: body as RequestInit["body"],
+          headers: {
+            "content-type":
+              opts.contentType ??
+              (typeof Blob !== "undefined" && body instanceof Blob && body.type
+                ? body.type
+                : "application/octet-stream"),
+          },
+        },
+      );
+      return (await res.json()) as StoredObject;
+    },
+    /** Returns the raw Response (stream it, or call .blob()/.arrayBuffer()). */
+    download: (bucket: string, path: string, opts: { range?: [number, number] } = {}) =>
+      http.raw(
+        "GET",
+        `/api/v1/storage/${bucket}/object/${encPath(path)}`,
+        opts.range ? { headers: { range: `bytes=${opts.range[0]}-${opts.range[1]}` } } : {},
+      ),
+    remove: (bucket: string, path: string) =>
+      http.raw("DELETE", `/api/v1/storage/${bucket}/object/${encPath(path)}`).then(() => undefined),
+    list: (bucket: string, opts: { prefix?: string; cursor?: string; limit?: number } = {}) =>
+      get<{ items: StoredObject[]; nextCursor: string | null }>(`/api/v1/storage/${bucket}/list`, opts),
+    async createSignedUrl(bucket: string, path: string, expiresIn = 3600, download = false): Promise<string> {
+      const r = await send<{ url: string }>("POST", `/api/v1/storage/${bucket}/sign`, {
+        path,
+        expiresIn,
+        download,
+      });
+      return new URL(r.url, options.url).toString();
+    },
+    /** URL of an object in a public bucket (tenantId null for non-tenant buckets). */
+    publicUrl: (bucket: string, path: string, tenantId: string | null = null) =>
+      new URL(`/api/v1/storage/public/${bucket}/${tenantId ?? "_"}/${encPath(path)}`, options.url).toString(),
+    usage: (tenantId: string) =>
+      get<{ bytes: number; objects: number; quota: number }>(`/api/v1/tenants/${tenantId}/storage/usage`),
+  };
+
+  const functions = {
+    invoke: <T = unknown>(name: string, input: unknown = {}, opts: { method?: "GET" | "POST" } = {}) =>
+      opts.method === "GET"
+        ? get<T>(`/api/v1/functions/${encodeURIComponent(name)}`, input as Record<string, string>)
+        : send<T>("POST", `/api/v1/functions/${encodeURIComponent(name)}`, input),
+    /** Runs the function as background job (if the function allows it); returns the job id. */
+    invokeAsync: (name: string, input: unknown = {}) =>
+      http
+        .request<{ jobId: string }>("POST", `/api/v1/functions/${encodeURIComponent(name)}`, {
+          body: input,
+          headers: { prefer: "respond-async" },
+        })
+        .then((r) => r.data),
+  };
+
+  const realtime = {
+    subscribe: (
+      channels: string[],
+      onMessage: (m: RealtimeMessage) => void,
+      opts?: Parameters<typeof subscribe>[3],
+    ) => subscribe(http, channels, onMessage, opts),
+    publish: (channel: string, event: string, payload?: unknown) =>
+      send<{ id: string }>("POST", "/api/v1/realtime/publish", { channel, event, payload }),
+    tenantChannel: (tenantId: string, topic: string) => `tenant:${tenantId}:${topic}`,
+    userChannel: (userId: string, topic: string) => `user:${userId}:${topic}`,
+  };
+
+  return { auth, tenants, database, storage, functions, realtime, from: database.from, rpc: database.rpc };
 }
 
 export type LorzClient = ReturnType<typeof createClient>;

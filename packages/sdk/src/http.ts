@@ -33,6 +33,42 @@ export interface HttpOptions {
 export class Http {
   constructor(readonly o: HttpOptions) {}
 
+  /** Low-level request returning the raw Response (uploads, downloads, streams). */
+  async raw(
+    method: string,
+    path: string,
+    init: { body?: RequestInit["body"]; headers?: Record<string, string>; signal?: AbortSignal } = {},
+  ): Promise<Response> {
+    const url = new URL(path, this.o.url);
+    const headers = new Headers(init.headers);
+    const bearer = this.o.apiKey ?? (this.o.authMode === "token" ? this.o.tokens.get() : null);
+    if (bearer) headers.set("authorization", `Bearer ${bearer}`);
+    const tenant = this.o.tenantId();
+    if (tenant) headers.set("x-lorz-tenant", tenant);
+    const res = await this.o.fetch(url, {
+      method,
+      headers,
+      ...(init.body !== undefined ? { body: init.body } : {}),
+      ...(init.signal ? { signal: init.signal } : {}),
+      credentials: this.o.authMode === "cookie" ? "include" : "omit",
+    });
+    if (!res.ok) {
+      let e: { error?: { code?: string; message?: string; details?: unknown } } = {};
+      try {
+        e = (await res.json()) as typeof e;
+      } catch {
+        // non-JSON error body
+      }
+      throw new LorzClientError(
+        res.status,
+        e.error?.code ?? `HTTP_${res.status}`,
+        e.error?.message ?? res.statusText,
+        e.error?.details,
+      );
+    }
+    return res;
+  }
+
   async request<T>(
     method: string,
     path: string,

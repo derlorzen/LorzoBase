@@ -47,6 +47,10 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzsaas}
       LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:?run scripts/init-env.sh first}
       AUTH_SECRET: ${AUTH_SECRET:?run scripts/init-env.sh first}
+      LORZ_MASTER_KEYS: ${LORZ_MASTER_KEYS:?run scripts/init-env.sh first}
+      STORAGE_LOCAL_ROOT: /data/storage
+      STORAGE_TMP_DIR: /data/tmp
+      LORZ_FUNCTIONS_DIR: ${LORZ_FUNCTIONS_DIR:-}
       LORZ_DB_AUTO_BOOTSTRAP: "true"
       LORZ_DB_AUTO_MIGRATE: "true"
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
@@ -60,6 +64,10 @@ services:
     stop_grace_period: 30s
     mem_limit: 384m
     read_only: true
+    volumes:
+      - appdata:/data
+      # Optional: trusted function modules
+      # - ./functions:/app/functions:ro
     tmpfs:
       - /tmp
     security_opt:
@@ -69,3 +77,4 @@ services:
 
 volumes:
   pgdata:
+  appdata:

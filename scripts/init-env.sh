@@ -12,6 +12,8 @@ umask 077
   echo "POSTGRES_PASSWORD=$(rand)"
   echo "LORZ_DB_ROLE_SECRET=$(rand)"
   echo "AUTH_SECRET=$(rand)"
+  echo "# Master key for secrets and encrypted storage. Keep a backup OUTSIDE the database backup!"
+  echo "LORZ_MASTER_KEYS=k1:$(od -An -N32 -tx1 /dev/urandom | tr -dc '0-9a-f')"
   echo "PUBLIC_URL=http://localhost:3000"
   echo "# For real e-mail delivery: MAIL_TRANSPORT=smtp, SMTP_URL=smtp://user:pass@host:587,"
   echo "# then AUTH_REQUIRE_EMAIL_VERIFICATION=true."

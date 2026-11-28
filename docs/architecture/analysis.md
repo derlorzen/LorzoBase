@@ -115,4 +115,11 @@ Messwerte: [benchmarks/README.md](../../benchmarks/README.md).
 
 ## 8. Bewusste Lücken (nicht als Platzhalter ausgeliefert)
 
-Storage, Functions, Realtime, Secrets/Vault, Billing (Paddle), Entitlements, Backups, MCP und Migrator-Ausführung sind **noch nicht enthalten**. Es gibt dafür weder Routen noch Attrappen. Reihenfolge und Begründung: [Roadmap](../roadmap.md).
+Billing (Paddle/Stripe), Entitlements, Backups, MCP-Server und der Supabase-Migrator sind **noch nicht enthalten**. Es gibt dafür weder Routen noch Attrappen. Reihenfolge und Begründung: [Roadmap](../roadmap.md).
+
+## 9. Module ab 0.2
+
+- [Storage](../modules/storage.md): Treiber-Schnittstelle mit lokal, S3, FTP/FTPS und SFTP; Metadaten und Rechte in PostgreSQL.
+- [Secrets](../modules/secrets.md): Envelope-Verschlüsselung, Master-Key außerhalb der Datenbank.
+- [Functions](../modules/functions.md): vertrauenswürdiger TypeScript-Code im Prozess, mit Timeouts, Rate-Limits und SSRF-Schutz.
+- [Realtime](../modules/realtime.md): SSE, Outbox, LISTEN/NOTIFY nur als Weckruf.

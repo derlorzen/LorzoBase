@@ -38,7 +38,10 @@
         "noConsole": {
           "level": "error",
           "options": {
-            "allow": ["error", "warn"]
+            "allow": [
+              "error",
+              "warn"
+            ]
           }
         }
       },
@@ -53,7 +56,14 @@
   },
   "overrides": [
     {
-      "includes": ["benchmarks/**", "tools/**", "apps/server/src/cli.ts", "scripts/**", "**/scripts/**"],
+      "includes": [
+        "benchmarks/**",
+        "tools/**",
+        "apps/server/src/cli.ts",
+        "scripts/**",
+        "**/scripts/**",
+        "**/build.mjs"
+      ],
       "linter": {
         "rules": {
           "suspicious": {

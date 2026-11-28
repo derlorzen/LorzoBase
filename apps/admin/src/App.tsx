@@ -1,6 +1,8 @@
 import {
   Activity,
   Building2,
+  HardDrive,
+  KeyRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -9,6 +11,7 @@ import {
   ScrollText,
   Settings2,
   ShieldCheck,
+  SquareFunction,
   Sun,
   Users as UsersIcon,
 } from "lucide-react";
@@ -19,6 +22,7 @@ import { saveTheme, storedTheme, type Theme, useI18n } from "./lib/i18n";
 import { Dashboard } from "./pages/Dashboard";
 import { Audit, Jobs, Tenants, Users } from "./pages/Lists";
 import { Login, Setup } from "./pages/Login";
+import { Functions, Secrets, Storage } from "./pages/Platform";
 import { Security, System } from "./pages/Security";
 
 interface SessionInfo {
@@ -26,7 +30,17 @@ interface SessionInfo {
   session: { id: string };
 }
 
-type Route = "dashboard" | "users" | "tenants" | "jobs" | "audit" | "security" | "system";
+type Route =
+  | "dashboard"
+  | "users"
+  | "tenants"
+  | "storage"
+  | "functions"
+  | "secrets"
+  | "jobs"
+  | "audit"
+  | "security"
+  | "system";
 const NAV: {
   route: Route;
   icon: ComponentType<{ className?: string }>;
@@ -35,6 +49,9 @@ const NAV: {
   { route: "dashboard", icon: LayoutDashboard, label: "nav.dashboard" },
   { route: "users", icon: UsersIcon, label: "nav.users" },
   { route: "tenants", icon: Building2, label: "nav.tenants" },
+  { route: "storage", icon: HardDrive, label: "nav.storage" },
+  { route: "functions", icon: SquareFunction, label: "nav.functions" },
+  { route: "secrets", icon: KeyRound, label: "nav.secrets" },
   { route: "jobs", icon: ListChecks, label: "nav.jobs" },
   { route: "audit", icon: ScrollText, label: "nav.audit" },
   { route: "security", icon: ShieldCheck, label: "nav.security" },
@@ -191,6 +208,9 @@ export function App() {
         {page === "dashboard" && <Dashboard />}
         {page === "users" && <Users selfId={session.user.id} />}
         {page === "tenants" && <Tenants />}
+        {page === "storage" && <Storage />}
+        {page === "functions" && <Functions />}
+        {page === "secrets" && <Secrets />}
         {page === "jobs" && <Jobs />}
         {page === "audit" && <Audit />}
         {page === "security" && (

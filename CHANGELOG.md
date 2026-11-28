@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-11-28
+
+### Hinzugefügt
+
+- **Secrets (Vault-Ersatz)**: Envelope-Verschlüsselung (AES-256-GCM, Datenschlüssel pro Version, Master-Keys nur aus Env/Docker-Secret), Versionen und Rotation, Master-Key-Rotation mit `secrets:rewrap`, globale und mandantenbezogene Secrets (BYOK, Recht `secret.manage`), Fallback auf `LORZ_SECRET_<NAME>`, Audit; keine API gibt Werte zurück.
+- **Storage**: Treiber für lokales Dateisystem, S3-kompatible Speicher (AWS S3, Cloudflare R2, Backblaze B2, MinIO), FTP/FTPS und SFTP; Buckets mit Treiberwahl, öffentlich/privat, mandantenbezogen oder persönlich, Verschlüsselung at rest, MIME-Prüfung per Magic Bytes, Blockade gefährlicher Typen, Größenlimits, Quotas pro Mandant, optionaler ClamAV-Scan, signierte Links, Range-Requests, ETags, Aufbewahrungsfristen, transaktionale Blob-Garbage-Collection, Supabase-`/storage/v1`-Kompatibilität.
+- **Functions**: typisierte Serverfunktionen (public/user/tenant/admin/webhook/internal) mit Zod-Validierung, Timeouts, Rate-Limits, Secret-Allowlist, HMAC-Webhooks über den Roh-Body, SSRF-geschütztem `fetch`, Cron- und Hintergrundausführung, Event-Handlern, Aufrufprotokoll; Laden aus `LORZ_FUNCTIONS_DIR`; `/functions/v1`-Kompatibilität.
+- **Realtime**: Server-Sent Events mit persistenter Outbox, LISTEN/NOTIFY als Weckruf über dedizierte Verbindung, Replay per `Last-Event-ID` (geordnet, ohne Duplikate), Kanalrechte mit periodischer Neuprüfung, Row-Change-Trigger (nur IDs), Publish-API.
+- **SDK**: `client.storage`, `client.functions`, `client.realtime` (Fetch-Streaming mit Reconnect).
+- **Admin**: Seiten Storage, Secrets und Functions; Realtime-Verbindungen im System-Bereich.
+- Neue Berechtigungen `storage.read`, `storage.write`, `secret.manage`, `function.invoke`, `realtime.subscribe` (Migration für bestehende Rollen).
+- CLI: `secrets:generate-key`, `secrets:rewrap`. Compose: Daten-Volume, Master-Key-Generierung.
+
+### Geändert
+
+- Server-Bundle stellt `__dirname`/`__filename` für gebündelte CommonJS-Abhängigkeiten bereit; optionale native Add-ons bleiben extern.
+
+### Sicherheit
+
+- Uploads über dem Limit enden mit sauberem 413 (Rest wird verworfen, Verbindung danach geschlossen) statt mit Verbindungsabbruch.
+- Gleichförmige Master-Keys (z. B. lauter Nullen) werden abgelehnt; Beispielkonfiguration enthält keinen gültigen Schlüssel mehr.
+
 ## [0.1.0] – 2026-11-28
 
 Erste lauffähige MVP-Version (Phase 1 sowie Teile von Phase 2, 3 und 5).

@@ -35,6 +35,9 @@ importers:
       '@lorzsaas/realtime':
         specifier: workspace:*
         version: link:packages/realtime
+      '@lorzsaas/sdk':
+        specifier: workspace:*
+        version: link:packages/sdk
       '@lorzsaas/secrets':
         specifier: workspace:*
         version: link:packages/secrets

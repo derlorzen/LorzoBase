@@ -316,22 +316,20 @@ export class FunctionRuntime {
   }
 
   async stats(hours = 24) {
-    const { rows } = await this.deps.pools
-      .get("service")
-      .query<{
-        function_name: string;
-        calls: string;
-        errors: string;
-        p50: number;
-        p95: number;
-        last: Date | null;
-      }>(
-        `select function_name, count(*) as calls, count(*) filter (where status <> 'ok') as errors,
+    const { rows } = await this.deps.pools.get("service").query<{
+      function_name: string;
+      calls: string;
+      errors: string;
+      p50: number;
+      p95: number;
+      last: Date | null;
+    }>(
+      `select function_name, count(*) as calls, count(*) filter (where status <> 'ok') as errors,
               percentile_cont(0.5) within group (order by duration_ms) as p50,
               percentile_cont(0.95) within group (order by duration_ms) as p95, max(created_at) as last
        from lorz.function_invocations where created_at > now() - make_interval(hours => $1) group by function_name`,
-        [hours],
-      );
+      [hours],
+    );
     return new Map(rows.map((r) => [r.function_name, r]));
   }
 

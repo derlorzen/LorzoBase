@@ -50,7 +50,7 @@ import { registerAdminRoutes } from "./admin-routes";
 import { type AuthMethod, resolvePrincipal } from "./principal";
 import { registerSecretRoutes } from "./secret-routes";
 
-export const VERSION = "0.1.0";
+export const VERSION = "0.2.0";
 
 export interface BuildOptions {
   logger?: Logger;

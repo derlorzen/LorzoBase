@@ -6,24 +6,26 @@ Priorisierung nach **Nutzen für das Referenzprojekt FridgeOS** × Risiko × Auf
 
 Monorepo mit erzwungenen Grenzen · Konfiguration · Rollenmodell/Bootstrap/Migrationen · Better Auth (E-Mail/Passwort, Verifizierung, Reset, 2FA, Passkeys serverseitig, Google, Bann, Bearer, Sperre, Passwortregeln) · Mandanten/Rollen/Einladungen/API- & Geräteschlüssel/Eigentümerwechsel · RLS · Audit (partitioniert) · Mail (SMTP, DE/EN) · Jobs (pg-boss) · Data API (Allowlist, PostgREST-Syntax, Embeddings, Upsert, Cursor, RPC) · Supabase-Kompatibilität (`/auth/v1`, `/rest/v1`, `auth.uid()`) · DSGVO-Export/Löschung · Admin-Dashboard · SDK · Docker/Compose · CI/Release · Benchmarks
 
-## 0.2 – FridgeOS-Lücken schließen (höchste Priorität)
+## ✅ 0.2 – Plattform-Module (dieser Stand)
 
-1. **Storage-Modul** (lokal + S3-kompatibel; private Buckets, signierte URLs, MIME-/Größenprüfung, Pfad-Normalisierung, Quotas) und `/storage/v1/object`-Kompatibilität – FridgeOS lädt Bon- und Kamerabilder hoch.
-2. **Functions-Modul** – registrierte TypeScript-Handler (HTTP, Webhook, Cron, Event) mit Zod-Validierung, Timeouts, Rate-Limits, Secret-Zugriff; `/functions/v1/<name>`-Kompatibilität. Ziel: die 13 FridgeOS-Edge-Functions als Module.
-3. **Secrets/Vault** – Envelope-Verschlüsselung (AES-256-GCM), Master-Key nur aus Env/Docker-Secret, Versionierung, Rotation, BYOK pro Mandant, Audit; SQL-Kompatibilitätsview für `vault.decrypted_secrets` nur für die Service-Rolle.
-4. **Cron-Kompatibilität** – `cron.schedule`-Aufgaben als pg-boss-Schedules.
-5. **Supabase-Migrator** (Analyse read-only → Bericht; dann Schema/Daten/Benutzer inkl. bcrypt-Hashes) – Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
-6. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.
+Storage (lokal, S3, FTP/FTPS, SFTP) · Secrets/Vault · Functions (HTTP, Webhook, Cron, Hintergrund, Events) · Realtime (SSE + Outbox) · Supabase-Kompatibilität für `/storage/v1` und `/functions/v1` · Admin-Seiten · SDK.
 
-## 0.3 – SaaS-Funktionalität
+## 0.3 – FridgeOS-Migration (höchste Priorität)
+
+1. **Supabase-Migrator**: zuerst read-only Analyse mit Bericht; danach Schema, Grants, Daten, Benutzer inkl. bcrypt-Hashes, Storage-Objekte und Vault-Secrets; wiederaufnehmbar, mit Prüfsummen. Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
+2. Kompatibilitätssicht `vault.decrypted_secrets` (nur Service-Rolle) und `cron.schedule`-Übersetzung.
+3. Port der 13 FridgeOS-Edge-Functions als Beispiel- und Vertragstests.
+4. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.
+
+## 0.4 – SaaS-Funktionalität
 
 Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturprüfung, Idempotenz, Replay-Schutz, DLQ, Reconciliation) mit **Paddle** als erstem Adapter → Entitlements (Feature-Flags, Hard/Soft Limits, Zähler, Credits, Overrides, Kulanzzeiträume) → Stripe-Adapter → Mail-Queue für nicht-sensible Mails.
 
-## 0.4 – Backend-Plattform
+## 0.5 – Komfort
 
-Realtime (SSE zuerst; LISTEN/NOTIFY nur als Wake-up über eine dedizierte Verbindung; persistente Outbox als Wahrheitsquelle) · React-Hooks im SDK · Admin-Bereiche Datenbank, Storage, Functions, E-Mail, Secrets.
+React-Hooks im SDK · WebSockets/Presence (bei Bedarf) · Admin-Bereiche Datenbank und E-Mail · Bildtransformationen (optional).
 
-## 0.5 – Betrieb
+## 0.6 – Betrieb
 
 Backups (pg_dump verschlüsselt, Storage-Snapshot mit Konsistenzmarke, externe Ziele, Restore-Test im Job), PITR-Doku, MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen), erweitertes Monitoring (Prometheus-Endpunkt optional), Setup-Assistent für SMTP/Domain.
 
