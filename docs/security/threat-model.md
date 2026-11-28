@@ -1,0 +1,70 @@
+# Threat Model (initial)
+
+Version 0.1.0 · Methode: STRIDE je Vertrauensgrenze · Status: lebendes Dokument (bei jeder Moduländerung prüfen)
+
+## 1. Schützenswerte Güter
+
+| Gut                                                              | Schutzziel                                                    |
+| ---------------------------------------------------------------- | ------------------------------------------------------------- |
+| Mandantendaten (Anwendungstabellen)                              | Vertraulichkeit, Integrität, **Isolation zwischen Mandanten** |
+| Zugangsdaten (Passwort-Hashes, Sessions, API-Keys, TOTP-Secrets) | Vertraulichkeit                                               |
+| Rollen und Berechtigungen                                        | Integrität (keine Rechteausweitung)                           |
+| Audit-Log                                                        | Integrität, Nachvollziehbarkeit                               |
+| Secrets (`AUTH_SECRET`, `LORZ_DB_ROLE_SECRET`, SMTP)             | Vertraulichkeit                                               |
+| Verfügbarkeit von API und Datenbank                              | Verfügbarkeit                                                 |
+
+## 2. Akteure
+
+Anonyme Internetnutzer · registrierte Benutzer · Mandanten-Admins/Owner · Inhaber von API-/Geräteschlüsseln (z. B. Kitchen-Hub) · Plattform-Administratoren · Betreiber mit Datenbankzugriff · kompromittierte Abhängigkeit (Supply Chain).
+
+## 3. Vertrauensgrenzen
+
+```text
+[Browser/App/Gerät] --TLS--> [Reverse Proxy] --> [LorzSaaS-Prozess] --rollenbasiert--> [PostgreSQL]
+                                                      │
+                                                      └--> [SMTP] [Google OAuth]
+```
+
+TB1 Internet → API · TB2 API → Datenbank (Rollenwechsel pro Transaktion) · TB3 Mandant ↔ Mandant · TB4 Plattform-Admin ↔ Mandant · TB5 Build/CI → Image.
+
+## 4. Bedrohungen und Gegenmaßnahmen
+
+| #   | STRIDE | Bedrohung                                         | Gegenmaßnahme (implementiert)                                                                                                                                                        | Test                                                    |
+| --- | ------ | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| T1  | S      | Credential Stuffing / Brute Force                 | Better-Auth-Rate-Limit (DB-gestützt, instanzübergreifend), Konto-Sperre nach N Fehlversuchen (auch für unbekannte E-Mails, kein Enumeration-Orakel), Sperr-Mail                      | `auth.test.ts`                                          |
+| T2  | S      | Session-Hijacking                                 | HttpOnly, SameSite=Lax, `Secure` bei HTTPS, `__Secure-`-Präfix; Sessions in DB, sofort widerrufbar; Passwort-Reset widerruft alle Sessions                                           | `auth.test.ts`                                          |
+| T3  | S      | Gefälschte Kompat-JWTs                            | HS256 mit aus `AUTH_SECRET` abgeleitetem Schlüssel, `iss`/`aud`/`exp` geprüft, **Session-Existenz pro Request geprüft** (Logout wirkt sofort), nur `HS256` erlaubt (kein `alg=none`) | `data-api.test.ts`                                      |
+| T4  | T/E    | **Tenant-Ausbruch (IDOR/BOLA)**                   | Tenant-ID nie ungeprüft: `tenant_permissions()` in derselben Transaktion; RLS auf allen Tabellen; API-Role ohne eigene Rechte                                                        | `tenants.test.ts` (Service-Layer **und** direktes SQL)  |
+| T5  | I      | Kontext-Leck über Connection-Pool                 | ausschließlich `set_config(…, true)`; kaputte Clients werden verworfen                                                                                                               | `tenants.test.ts`                                       |
+| T6  | E      | Rechteausweitung innerhalb eines Mandanten        | Trigger `guard_membership`/`guard_grants`: Owner-Rolle nur per `transfer_ownership`, Rollen/Einladungen/Keys nie mächtiger als der Ausführende, `*` nur Owner                        | `tenants.test.ts`                                       |
+| T7  | T      | SQL-Injection über Data API                       | Identifier nur aus introspektiertem Katalog + Allowlist und `quoteIdent` mit strenger Regex; Werte immer parametrisiert; RPC-Argumente über `json_to_record` mit Katalogtypen        | `parser.test.ts`, `builder.test.ts`, `data-api.test.ts` |
+| T8  | I      | Versehentliche Datenfreigabe                      | Nichts ist öffentlich ohne Exposure; Spalten-Allowlist (lesen/schreiben getrennt); anonym nur mit `anonymous: true`; Funktionen ohne Default-`EXECUTE`                               | `data-api.test.ts`                                      |
+| T9  | T      | Massen-Updates/-Deletes                           | Update/Delete ohne Filter verboten (opt-in)                                                                                                                                          | `data-api.test.ts`                                      |
+| T10 | S      | CSRF                                              | Cookie-authentifizierte Schreibzugriffe nur von vertrauenswürdigen Origins; Better Auth prüft `trustedOrigins`                                                                       | `auth.test.ts`                                          |
+| T11 | I      | XSS im Admin                                      | React-Escaping, `noDangerouslySetInnerHtml` per Lint verboten, CSP `script-src 'self'`, `frame-ancestors 'none'`                                                                     | `auth.test.ts` (Header)                                 |
+| T12 | I      | Secret-Leck in Logs                               | pino-Redaction (Authorization, Cookies, Passwörter, Tokens, Keys); Config-Ausgabe maskiert; Mail-Bodies nur im Dev-Log                                                               | `config.test.ts`                                        |
+| T13 | I      | API-Key-Diebstahl aus DB-Dump                     | nur SHA-256-Hash (256-Bit-Zufall) gespeichert; Key nur einmal ausgegeben; Spalte `key_hash` für `authenticated` nicht lesbar                                                         | `tenants.test.ts`                                       |
+| T14 | D      | Ressourcenerschöpfung                             | Body-Limit, globales Rate-Limit, `statement_timeout`, `idle_in_transaction_session_timeout`, max. 1.000 `in`-Werte, Embedding-Tiefe 3, Zeilenlimits pro Ressource, begrenzte Pools   | –                                                       |
+| T15 | E      | Kompromittierter Mandanten-Admin sperrt Plattform | Mandantenstatus nur durch Plattform-Admins änderbar (Trigger)                                                                                                                        | –                                                       |
+| T16 | R      | Abstreitbarkeit                                   | Audit-Einträge transaktional mit der Änderung; Akteur aus Request-Kontext abgeleitet (nicht übergebbar)                                                                              | `tenants.test.ts`                                       |
+| T17 | I      | Cross-App-Zugriff bei Shared Infrastructure       | `REVOKE CONNECT FROM PUBLIC`, Rollen pro App-Präfix                                                                                                                                  | –                                                       |
+| T18 | T      | Supply Chain                                      | Lockfile, `--frozen-lockfile`, Actions auf Commit-SHA gepinnt, Dependabot, `pnpm audit`, gitleaks, zizmor; Laufzeit-Image ohne Paketmanager, non-root, read-only FS, `cap_drop: ALL` | CI                                                      |
+| T19 | I      | Personenbezogene Daten im Log                     | Mail-Log speichert nur Hash + Domain; Audit-IP nur als Hash; Löschung pseudonymisiert Audit-Akteure                                                                                  | `tenants.test.ts`                                       |
+
+## 5. Bekannte Restrisiken / offene Punkte
+
+| Risiko                                                               | Bewertung                         | Geplante Maßnahme                                                                     |
+| -------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
+| Plattform-Admins ohne erzwungene 2FA                                 | mittel                            | Konfigurationsoption `ADMIN_REQUIRE_2FA` (Phase 1.x)                                  |
+| `list-sessions` (Better Auth) liefert Session-Tokens an Browser-JS   | niedrig (CSP mindert XSS)         | Upstream-Option prüfen / Proxy-Endpunkt ohne Token                                    |
+| Sign-up kann existierende E-Mails offenlegen (`USER_ALREADY_EXISTS`) | niedrig–mittel                    | Verhalten von Better Auth mit Verifizierungspflicht prüfen; ggf. einheitliche Antwort |
+| Rate-Limit der Kompat-Auth-Endpunkte nur pro Instanz                 | niedrig (DB-Sperre greift global) | gemeinsamer Store über PostgreSQL                                                     |
+| `SECURITY DEFINER`-Funktionen der Anwendung (z. B. FridgeOS)         | anwendungsabhängig                | Migrator prüft `search_path` und Berechtigungsprüfungen (Phase 5)                     |
+| OpenAPI-Spezifikation öffentlich                                     | niedrig                           | optional abschaltbar machen                                                           |
+| Setup-Endpunkt: theoretische Race bei paralleler Einrichtung         | sehr niedrig (Token nötig)        | Advisory-Lock                                                                         |
+
+## 6. Sicherheitsprüfungen
+
+- Automatisiert in CI: Typen, Lint (`noExplicitAny`, `noDangerouslySetInnerHtml`), Modulgrenzen, Unit- und Integrationstests (62 Tests, davon Sicherheitsfälle s. o.), `pnpm audit`, gitleaks, zizmor.
+- Manuell: Review anhand der Trail-of-Bits-Skills `sharp-edges` und `insecure-defaults` (Konfiguration schlägt bei unsicheren Werten fehl: kurze Secrets, `MAIL_TRANSPORT=log` in Produktion mit Verifizierungspflicht, halb gesetzte OAuth-Daten).
+- Penetrationstests (z. B. Strix) ausschließlich gegen eigene, isolierte Testumgebungen. Noch nicht durchgeführt.

@@ -1,0 +1,71 @@
+# Minimal installation: application container + PostgreSQL + persistent volume.
+# 1. ./scripts/init-env.sh   (creates .env with random secrets)
+# 2. docker compose up -d
+# 3. open http://localhost:3000/admin and complete the setup
+#    (token: docker compose logs app | grep setupToken)
+name: lorzsaas
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-lorzsaas}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
+    command:
+      [
+        "postgres",
+        "-c",
+        "shared_buffers=128MB",
+        "-c",
+        "max_connections=60",
+        "-c",
+        "work_mem=4MB",
+        "-c",
+        "wal_compression=on",
+      ]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+  app:
+    image: ${LORZ_IMAGE:-ghcr.io/derlorzen/lorzsaas:latest}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${LORZ_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzsaas}
+      LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:?run scripts/init-env.sh first}
+      AUTH_SECRET: ${AUTH_SECRET:?run scripts/init-env.sh first}
+      LORZ_DB_AUTO_BOOTSTRAP: "true"
+      LORZ_DB_AUTO_MIGRATE: "true"
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-log}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-LorzSaaS <no-reply@localhost>}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
+      COMPAT_PUBLISHABLE_KEY: ${COMPAT_PUBLISHABLE_KEY:-}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    stop_grace_period: 30s
+    mem_limit: 384m
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  pgdata:

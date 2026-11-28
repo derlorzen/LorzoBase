@@ -1,0 +1,82 @@
+# LorzSaaS
+
+**Lightweight. Self-hosted. Modular. Scalable.**
+
+LorzSaaS ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Authentifizierung, Mandanten, Rollen, Row Level Security, eine PostgREST-kompatible Data API, Jobs, E-Mail, Audit und ein Admin-Dashboard. Alles läuft in **einem Container** neben PostgreSQL.
+
+|                 |                                                    |
+| --------------- | -------------------------------------------------- |
+| Minimalbetrieb  | 1 App-Container + PostgreSQL + Volume              |
+| RAM im Leerlauf | ~40 MiB Container-Speicher, ~105 MB RSS (gemessen) |
+| Start           | < 1 s inkl. Migrationsprüfung                      |
+| Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
+| Lizenz          | AGPL-3.0                                           |
+
+> Status: **0.1.0 – MVP**. Storage, Functions, Secrets, Realtime, Billing (Paddle) und Backups folgen laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
+
+## Schnellstart
+
+```bash
+./scripts/init-env.sh        # .env mit zufälligen Secrets
+docker compose up -d
+docker compose logs app | grep setupToken
+open http://localhost:3000/admin
+```
+
+## Funktionen (0.1)
+
+- **Auth** (Better Auth): E-Mail/Passwort, Verifizierung, Passwort-Reset, Sessions (Cookie oder Bearer), Session-Übersicht und -Widerruf, TOTP-2FA, Passkeys, Google-Login, Sperren, Passwortregeln, Brute-Force-Schutz
+- **Multi-Tenancy**: Mandanten beliebiger Art (Firma, Haushalt, Team …), Einladungen, Rollen Owner/Admin/Member/Guest plus eigene Rollen, granulare Rechte, Eigentümerwechsel, mandantenbezogene API- und Geräteschlüssel, RLS mit Eskalationsschutz
+- **Data API**: nur explizit freigegebene Tabellen, Spalten und Funktionen; PostgREST-Syntax (Filter, `or/and`, Sortierung, Embeddings, Upsert, `count=exact`), Keyset-Pagination, RPC
+- **Supabase-Kompatibilität**: `/auth/v1`, `/rest/v1`, `auth.uid()`/`auth.jwt()`. Bestehende Supabase-Clients müssen nur die URL ändern
+- **Jobs** (pg-boss), **Mail** (SMTP, DE/EN), **Audit-Log** (partitioniert), **DSGVO** (Export, Löschung mit Pseudonymisierung)
+- **Admin-Dashboard** (DE/EN, Dark Mode, mobil) und **SDK** (`@lorzsaas/sdk`)
+
+```ts
+import { createClient } from "@lorzsaas/sdk";
+
+const client = createClient({ url: "https://api.example.com" });
+await client.auth.signIn({ email, password });
+const [household] = await client.tenants.list();
+client.tenants.switch(household.id);
+const batches = await client
+  .from("inventory_batches")
+  .select("id,quantity,product:products(name)")
+  .gt("quantity", 0)
+  .order("expiry_date", { nullsFirst: false })
+  .limit(50);
+```
+
+## Entwicklung
+
+```bash
+pnpm install
+pnpm check            # Lint, Typen, Modulgrenzen, Tests (benötigt PostgreSQL, TEST_DATABASE_URL)
+pnpm dev              # Server mit tsx (Env siehe .env.example)
+pnpm dev:admin        # Admin-UI mit Vite (Proxy auf :3000)
+```
+
+## Dokumentation
+
+- [Architektur- und Technologieanalyse](docs/architecture/analysis.md) · [Open-Source-Komponenten](docs/architecture/open-source-components.md) · [ADRs](docs/adr)
+- [Threat Model](docs/security/threat-model.md) · [SECURITY.md](SECURITY.md)
+- [Roadmap](docs/roadmap.md) · [CHANGELOG](CHANGELOG.md)
+- [Betrieb und Deployment](docs/operations/deployment.md) · [Benchmarks](benchmarks/README.md)
+- [Fehlercodes](docs/api/error-codes.md) · OpenAPI: `GET /api/openapi.json`
+- [FridgeOS-Migrationsplan](docs/fridgeos-migration.md)
+
+## Struktur
+
+```text
+apps/server      Fastify-Komposition, CLI, Bundle
+apps/admin       Admin-Dashboard (React, Vite, Tailwind)
+packages/        config · core · database · http · auth · tenants · permissions · audit
+                 mail · jobs · data-api · supabase-compat · sdk
+tests/           Integrationstests gegen PostgreSQL
+benchmarks/      Seed- und Lasttests
+docs/            Analyse, ADRs, Threat Model, Roadmap, Betrieb
+```
+
+## Lizenz
+
+[AGPL-3.0](LICENSE). Wer LorzSaaS verändert und als Netzwerkdienst anbietet, muss den Quellcode der Änderungen bereitstellen.

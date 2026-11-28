@@ -1,0 +1,31 @@
+# syntax=docker/dockerfile:1.7
+# LorzSaaS – single application container (API, workers, admin UI).
+# Multi-arch: linux/amd64, linux/arm64 (e.g. Oracle Ampere A1).
+
+ARG NODE_IMAGE=node:22-alpine
+
+FROM ${NODE_IMAGE} AS build
+WORKDIR /src
+RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
+COPY . .
+RUN pnpm install --frozen-lockfile \
+ && pnpm --filter @lorzsaas/admin build \
+ && node apps/server/build.mjs
+
+FROM ${NODE_IMAGE} AS runtime
+ENV NODE_ENV=production \
+    LORZ_MIGRATIONS_ROOT=/app/migrations \
+    LORZ_ADMIN_DIR=/app/admin \
+    PORT=3000
+WORKDIR /app
+# The bundle contains all JavaScript dependencies – no node_modules, no package manager at runtime.
+COPY --from=build --chown=node:node /src/apps/server/dist/ /app/
+COPY --from=build --chown=node:node /src/apps/admin/dist/ /app/admin/
+COPY --from=build /src/LICENSE /app/LICENSE
+USER node
+EXPOSE 3000
+STOPSIGNAL SIGTERM
+HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+# Keep the V8 heap bounded so the container stays inside small memory limits.
+CMD ["node", "--max-old-space-size=192", "main.mjs"]

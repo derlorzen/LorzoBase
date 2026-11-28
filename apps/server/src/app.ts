@@ -212,13 +212,16 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     exposedHeaders: ["content-range", "x-next-cursor", "x-request-id"],
     maxAge: 600,
   });
-  await app.register(import("@fastify/rate-limit"), {
-    global: true,
-    max: 600,
-    timeWindow: "1 minute",
-    keyGenerator: (req) => req.ip,
-    allowList: (req) => req.url.startsWith("/health"),
-  });
+  if (cfg.RATE_LIMIT_PER_MINUTE > 0) {
+    await app.register(import("@fastify/rate-limit"), {
+      global: true,
+      max: cfg.RATE_LIMIT_PER_MINUTE,
+      timeWindow: "1 minute",
+      keyGenerator: (req) => req.ip,
+      allowList: (req) => req.url.startsWith("/health"),
+    });
+  }
+
   await app.register(import("@fastify/swagger"), {
     openapi: {
       info: {

@@ -108,9 +108,14 @@ export class DataEngine {
     }
   }
 
+  /** Tenant proven for this request: API key tenant or verified X-Lorz-Tenant. */
+  private scope(input: RequestInput): string | null {
+    return input.principal.type === "api_key" ? input.principal.tenantId : (input.tenantId ?? null);
+  }
+
   async select(resource: string, input: RequestInput): Promise<DataResult> {
     const q = parseQuery(input.query);
-    const built = buildSelect(this.catalog, resource, q);
+    const built = buildSelect(this.catalog, resource, q, this.scope(input));
     this.checkAnonymous(input.principal, built);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string; k?: string }>(built.text, built.values);
@@ -123,7 +128,7 @@ export class DataEngine {
         if (rows.length > limit && last?.k) headers["x-next-cursor"] = encodeCursor(JSON.parse(last.k));
       }
       if (input.prefer.count) {
-        const c = buildCount(this.catalog, resource, q);
+        const c = buildCount(this.catalog, resource, q, this.scope(input));
         const n = (await db.query<{ n: string }>(c.text, c.values)).rows[0]?.n ?? "0";
         const from = q.offset ?? 0;
         headers["content-range"] = page.length ? `${from}-${from + page.length - 1}/${n}` : `*/${n}`;
@@ -149,7 +154,14 @@ export class DataEngine {
 
   async update(resource: string, input: RequestInput): Promise<DataResult> {
     const q = parseQuery(input.query);
-    const built = buildUpdate(this.catalog, resource, q, input.body, input.prefer.returnRepresentation);
+    const built = buildUpdate(
+      this.catalog,
+      resource,
+      q,
+      input.body,
+      input.prefer.returnRepresentation,
+      this.scope(input),
+    );
     this.checkAnonymous(input.principal, built);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);
@@ -161,7 +173,13 @@ export class DataEngine {
 
   async delete(resource: string, input: RequestInput): Promise<DataResult> {
     const q = parseQuery(input.query);
-    const built = buildDelete(this.catalog, resource, q, input.prefer.returnRepresentation);
+    const built = buildDelete(
+      this.catalog,
+      resource,
+      q,
+      input.prefer.returnRepresentation,
+      this.scope(input),
+    );
     this.checkAnonymous(input.principal, built);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);

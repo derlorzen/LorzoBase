@@ -19,6 +19,12 @@ export interface TableExposure {
   allowUnfilteredWrites?: boolean;
   /** Allow `Prefer: count=exact`. Default true. */
   allowCount?: boolean;
+  /**
+   * Column holding the tenant id. When the request carries a verified tenant (API key or
+   * X-Lorz-Tenant), an explicit `column = tenant` predicate is added. RLS still applies; the
+   * predicate lets PostgreSQL use composite (tenant, …) indexes for sorting – ~50x faster on large tables.
+   */
+  tenantColumn?: string;
 }
 
 export interface RpcExposure {

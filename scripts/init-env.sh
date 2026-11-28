@@ -1,0 +1,21 @@
+#!/usr/bin/env sh
+# Creates a .env file with strong random secrets for docker compose.
+# Never overwrites an existing file.
+set -eu
+if [ -f .env ]; then
+  echo ".env already exists - leaving it untouched." >&2
+  exit 0
+fi
+rand() { od -An -N36 -tx1 /dev/urandom | tr -dc '0-9a-f'; }
+umask 077
+{
+  echo "POSTGRES_PASSWORD=$(rand)"
+  echo "LORZ_DB_ROLE_SECRET=$(rand)"
+  echo "AUTH_SECRET=$(rand)"
+  echo "PUBLIC_URL=http://localhost:3000"
+  echo "# For real e-mail delivery: MAIL_TRANSPORT=smtp, SMTP_URL=smtp://user:pass@host:587,"
+  echo "# then AUTH_REQUIRE_EMAIL_VERIFICATION=true."
+  echo "MAIL_TRANSPORT=log"
+  echo "AUTH_REQUIRE_EMAIL_VERIFICATION=false"
+} > .env
+echo "wrote .env (mode 600)"

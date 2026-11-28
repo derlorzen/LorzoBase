@@ -34,7 +34,7 @@ export async function loadCatalog(db: Queryable, config: DataApiConfig): Promise
     const columns = new Map(rows.map((r) => [r.name, r]));
     const readable = new Set(exp.columns ?? rows.map((r) => r.name));
     const writable = new Set(exp.writableColumns ?? [...readable]);
-    for (const c of [...readable, ...writable]) {
+    for (const c of [...readable, ...writable, ...(exp.tenantColumn ? [exp.tenantColumn] : [])]) {
       if (!columns.has(c)) throw new Error(`data-api: column ${schema}.${exp.table}.${c} not found`);
     }
     const pk = await db.query<{ name: string }>(

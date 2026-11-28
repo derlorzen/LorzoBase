@@ -37,113 +37,113 @@ const csv = (def: string) =>
 
 const secret = (min: number) => z.string().min(min, `must be at least ${min} characters`);
 
-const schema = z
-  .object({
-    NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
-    LORZ_APP_NAME: z.string().min(1).max(64).default("LorzSaaS"),
-    LORZ_MODE: z.enum(["all", "api", "worker"]).default("all"),
-    LORZ_MODULES: csv(MODULE_IDS.join(",")),
-    HOST: z.string().default("0.0.0.0"),
-    PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-    PUBLIC_URL: z.url().default("http://localhost:3000"),
-    TRUST_PROXY: z.string().default("false"),
-    LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
-    CORS_ORIGINS: csv(""),
-    BODY_LIMIT_BYTES: z.coerce.number().int().positive().default(1_048_576),
+const baseSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
+  LORZ_APP_NAME: z.string().min(1).max(64).default("LorzSaaS"),
+  LORZ_MODE: z.enum(["all", "api", "worker"]).default("all"),
+  LORZ_MODULES: csv(MODULE_IDS.join(",")),
+  HOST: z.string().default("0.0.0.0"),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  PUBLIC_URL: z.url().default("http://localhost:3000"),
+  TRUST_PROXY: z.string().default("false"),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+  CORS_ORIGINS: csv(""),
+  /** Global per-IP request limit; 0 disables it (e.g. behind a rate-limiting proxy or for benchmarks). */
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(0).default(600),
+  BODY_LIMIT_BYTES: z.coerce.number().int().positive().default(1_048_576),
 
-    // --- Database -----------------------------------------------------------
-    /** Connection used for bootstrap and migrations (owner / admin). */
-    DATABASE_URL: z.string().min(1),
-    /** Optional explicit runtime connections. If missing they are derived from DATABASE_URL + LORZ_DB_ROLE_SECRET. */
-    DATABASE_API_URL: z.string().optional(),
-    DATABASE_AUTH_URL: z.string().optional(),
-    DATABASE_SERVICE_URL: z.string().optional(),
-    LORZ_DB_ROLE_SECRET: secret(32).optional(),
-    LORZ_DB_ROLE_PREFIX: z
-      .string()
-      .regex(/^[a-z][a-z0-9_]{0,30}$/, "lowercase letters, digits and underscore; max 31 chars")
-      .optional(),
-    LORZ_DB_AUTO_BOOTSTRAP: bool.default(false),
-    LORZ_DB_AUTO_MIGRATE: bool.default(true),
-    DB_POOL_MAX: z.coerce.number().int().min(1).max(500).default(10),
-    DB_AUTH_POOL_MAX: z.coerce.number().int().min(1).max(100).default(3),
-    DB_SERVICE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(3),
-    DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
-    DB_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
-    DB_SSL: z.enum(["disable", "require", "verify-full"]).default("disable"),
+  // --- Database -----------------------------------------------------------
+  /** Connection used for bootstrap and migrations (owner / admin). */
+  DATABASE_URL: z.string().min(1),
+  /** Optional explicit runtime connections. If missing they are derived from DATABASE_URL + LORZ_DB_ROLE_SECRET. */
+  DATABASE_API_URL: z.string().optional(),
+  DATABASE_AUTH_URL: z.string().optional(),
+  DATABASE_SERVICE_URL: z.string().optional(),
+  LORZ_DB_ROLE_SECRET: secret(32).optional(),
+  LORZ_DB_ROLE_PREFIX: z
+    .string()
+    .regex(/^[a-z][a-z0-9_]{0,30}$/, "lowercase letters, digits and underscore; max 31 chars")
+    .optional(),
+  LORZ_DB_AUTO_BOOTSTRAP: bool.default(false),
+  LORZ_DB_AUTO_MIGRATE: bool.default(true),
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(500).default(10),
+  DB_AUTH_POOL_MAX: z.coerce.number().int().min(1).max(100).default(3),
+  DB_SERVICE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(3),
+  DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
+  DB_IDLE_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
+  DB_SSL: z.enum(["disable", "require", "verify-full"]).default("disable"),
 
-    // --- Auth -----------------------------------------------------------------
-    AUTH_SECRET: secret(32),
-    AUTH_REQUIRE_EMAIL_VERIFICATION: bool.default(true),
-    AUTH_ALLOW_SIGNUP: bool.default(true),
-    AUTH_PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(128).default(10),
-    AUTH_PASSWORD_REQUIRE_CLASSES: z.coerce.number().int().min(0).max(4).default(2),
-    AUTH_SESSION_TTL_SECONDS: z.coerce
-      .number()
-      .int()
-      .min(300)
-      .default(60 * 60 * 24 * 14),
-    AUTH_SESSION_COOKIE_CACHE_SECONDS: z.coerce.number().int().min(0).max(600).default(0),
-    AUTH_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(100).default(8),
-    AUTH_LOCKOUT_SECONDS: z.coerce.number().int().min(30).default(900),
-    GOOGLE_CLIENT_ID: z.string().optional(),
-    GOOGLE_CLIENT_SECRET: z.string().optional(),
-    LORZ_SETUP_TOKEN: secret(24).optional(),
+  // --- Auth -----------------------------------------------------------------
+  AUTH_SECRET: secret(32),
+  AUTH_REQUIRE_EMAIL_VERIFICATION: bool.default(true),
+  AUTH_ALLOW_SIGNUP: bool.default(true),
+  AUTH_PASSWORD_MIN_LENGTH: z.coerce.number().int().min(8).max(128).default(10),
+  AUTH_PASSWORD_REQUIRE_CLASSES: z.coerce.number().int().min(0).max(4).default(2),
+  AUTH_SESSION_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(300)
+    .default(60 * 60 * 24 * 14),
+  AUTH_SESSION_COOKIE_CACHE_SECONDS: z.coerce.number().int().min(0).max(600).default(0),
+  AUTH_LOCKOUT_THRESHOLD: z.coerce.number().int().min(3).max(100).default(8),
+  AUTH_LOCKOUT_SECONDS: z.coerce.number().int().min(30).default(900),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  LORZ_SETUP_TOKEN: secret(24).optional(),
 
-    // --- Supabase compatibility ----------------------------------------------
-    COMPAT_PUBLISHABLE_KEY: z.string().min(16).optional(),
-    LORZ_DATA_API_CONFIG: z.string().optional(),
-    LORZ_ADMIN_DIR: z.string().optional(),
-    LORZ_MIGRATIONS_ROOT: z.string().optional(),
-    COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+  // --- Supabase compatibility ----------------------------------------------
+  COMPAT_PUBLISHABLE_KEY: z.string().min(16).optional(),
+  LORZ_DATA_API_CONFIG: z.string().optional(),
+  LORZ_ADMIN_DIR: z.string().optional(),
+  LORZ_MIGRATIONS_ROOT: z.string().optional(),
+  COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
 
-    // --- Mail -------------------------------------------------------------------
-    MAIL_TRANSPORT: z.enum(["smtp", "log"]).default("log"),
-    MAIL_FROM: z.string().default("LorzSaaS <no-reply@localhost>"),
-    SMTP_URL: z.string().optional(),
-    MAIL_DEFAULT_LOCALE: z.enum(["de", "en"]).default("de"),
+  // --- Mail -------------------------------------------------------------------
+  MAIL_TRANSPORT: z.enum(["smtp", "log"]).default("log"),
+  MAIL_FROM: z.string().default("LorzSaaS <no-reply@localhost>"),
+  SMTP_URL: z.string().optional(),
+  MAIL_DEFAULT_LOCALE: z.enum(["de", "en"]).default("de"),
 
-    // --- Jobs -------------------------------------------------------------------
-    JOBS_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
-    JOBS_POOL_MAX: z.coerce.number().int().min(1).max(50).default(2),
-    AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).default(365),
-  })
-  .superRefine((cfg, ctx) => {
-    if (!cfg.DATABASE_API_URL && !cfg.LORZ_DB_ROLE_SECRET) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["LORZ_DB_ROLE_SECRET"],
-        message:
-          "Either DATABASE_API_URL/DATABASE_AUTH_URL/DATABASE_SERVICE_URL or LORZ_DB_ROLE_SECRET must be set",
-      });
+  // --- Jobs -------------------------------------------------------------------
+  JOBS_CONCURRENCY: z.coerce.number().int().min(1).max(100).default(2),
+  JOBS_POOL_MAX: z.coerce.number().int().min(1).max(50).default(2),
+  AUDIT_RETENTION_DAYS: z.coerce.number().int().min(1).default(365),
+});
+
+const KNOWN_KEYS = new Set(Object.keys(baseSchema.shape));
+
+const schema = baseSchema.superRefine((cfg, ctx) => {
+  if (!cfg.DATABASE_API_URL && !cfg.LORZ_DB_ROLE_SECRET) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["LORZ_DB_ROLE_SECRET"],
+      message:
+        "Either DATABASE_API_URL/DATABASE_AUTH_URL/DATABASE_SERVICE_URL or LORZ_DB_ROLE_SECRET must be set",
+    });
+  }
+  if (cfg.MAIL_TRANSPORT === "smtp" && !cfg.SMTP_URL) {
+    ctx.addIssue({ code: "custom", path: ["SMTP_URL"], message: "required when MAIL_TRANSPORT=smtp" });
+  }
+  if (cfg.NODE_ENV === "production" && cfg.MAIL_TRANSPORT === "log" && cfg.AUTH_REQUIRE_EMAIL_VERIFICATION) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["MAIL_TRANSPORT"],
+      message: "production with email verification needs MAIL_TRANSPORT=smtp",
+    });
+  }
+  if (Boolean(cfg.GOOGLE_CLIENT_ID) !== Boolean(cfg.GOOGLE_CLIENT_SECRET)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["GOOGLE_CLIENT_ID"],
+      message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together",
+    });
+  }
+  for (const m of cfg.LORZ_MODULES) {
+    if (!(MODULE_IDS as readonly string[]).includes(m)) {
+      ctx.addIssue({ code: "custom", path: ["LORZ_MODULES"], message: `unknown module "${m}"` });
     }
-    if (cfg.MAIL_TRANSPORT === "smtp" && !cfg.SMTP_URL) {
-      ctx.addIssue({ code: "custom", path: ["SMTP_URL"], message: "required when MAIL_TRANSPORT=smtp" });
-    }
-    if (
-      cfg.NODE_ENV === "production" &&
-      cfg.MAIL_TRANSPORT === "log" &&
-      cfg.AUTH_REQUIRE_EMAIL_VERIFICATION
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["MAIL_TRANSPORT"],
-        message: "production with email verification needs MAIL_TRANSPORT=smtp",
-      });
-    }
-    if (Boolean(cfg.GOOGLE_CLIENT_ID) !== Boolean(cfg.GOOGLE_CLIENT_SECRET)) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["GOOGLE_CLIENT_ID"],
-        message: "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together",
-      });
-    }
-    for (const m of cfg.LORZ_MODULES) {
-      if (!(MODULE_IDS as readonly string[]).includes(m)) {
-        ctx.addIssue({ code: "custom", path: ["LORZ_MODULES"], message: `unknown module "${m}"` });
-      }
-    }
-  });
+  }
+});
 
 export type RawConfig = z.output<typeof schema>;
 
@@ -186,12 +186,13 @@ function resolveFileVariables(
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(env)) {
     if (value === undefined || value === "") continue;
-    if (key.endsWith("_FILE")) {
+    // Only our own keys are considered; unrelated *_FILE variables of the host are ignored.
+    if (key.endsWith("_FILE") && KNOWN_KEYS.has(key.slice(0, -5))) {
       const base = key.slice(0, -5);
       if (env[base] === undefined || env[base] === "") out[base] = readFile(value).trim();
       continue;
     }
-    out[key] = value;
+    if (KNOWN_KEYS.has(key)) out[key] = value;
   }
   return out;
 }

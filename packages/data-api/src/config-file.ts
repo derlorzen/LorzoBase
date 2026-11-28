@@ -17,6 +17,7 @@ const schema = z.object({
         anonymous: z.boolean().optional(),
         allowUnfilteredWrites: z.boolean().optional(),
         allowCount: z.boolean().optional(),
+        tenantColumn: ident.optional(),
       }),
     )
     .optional(),

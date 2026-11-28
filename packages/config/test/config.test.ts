@@ -28,6 +28,16 @@ describe("config", () => {
     expect(c.AUTH_SECRET).toBe("z".repeat(40));
   });
 
+  it("ignores unrelated *_FILE variables of the host environment", () => {
+    const c = loadConfig({
+      env: { ...base, NODE_ENV: "development", SOME_TOOL_FILE: "1" },
+      readFile: () => {
+        throw new Error("must not read");
+      },
+    });
+    expect(c.PORT).toBe(3000);
+  });
+
   it("rejects insecure or inconsistent configuration", () => {
     expect(() => loadConfig({ env: { ...base, AUTH_SECRET: "short" } })).toThrow(ConfigError);
     expect(() => loadConfig({ env: { ...base, LORZ_MODULES: "auth,nope" } })).toThrow(/unknown module/);

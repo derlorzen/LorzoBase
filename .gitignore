@@ -10,3 +10,5 @@ benchmarks/results/*.raw.json
 playwright-report
 test-results
 .DS_Store
+benchmarks/results/keys.json
+benchmarks/data-api.bench.json

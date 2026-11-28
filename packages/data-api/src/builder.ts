@@ -108,6 +108,18 @@ class SelectBuilder {
   }
 }
 
+/** Adds the verified-tenant predicate (see TableExposure.tenantColumn). */
+function tenantScope(
+  t: TableInfo,
+  alias: string,
+  params: Params,
+  tenantId: string | null | undefined,
+): string {
+  const col = t.exposure.tenantColumn;
+  if (!col || !tenantId) return "";
+  return ` and ${alias}.${qi(col)} = ${params.add(tenantId)}`;
+}
+
 export function buildWhere(t: TableInfo, nodes: FilterNode[], alias: string, params: Params): string {
   const one = (n: FilterNode): string => {
     if (n.kind === "logic") {
@@ -172,14 +184,19 @@ export function resolveTable(
   return t;
 }
 
-export function buildSelect(catalog: Catalog, resource: string, q: ParsedQuery): BuiltQuery {
+export function buildSelect(
+  catalog: Catalog,
+  resource: string,
+  q: ParsedQuery,
+  tenantId?: string | null,
+): BuiltQuery {
   const t = resolveTable(catalog, resource, "select");
   const params = new Params();
   const sb = new SelectBuilder(catalog);
   const list = sb.list(t, q.select, "t0", 0);
   const max = t.exposure.maxRows ?? 1000;
   const limit = Math.min(q.limit ?? max, max);
-  const where = buildWhere(t, q.filters, "t0", params);
+  const where = buildWhere(t, q.filters, "t0", params) + tenantScope(t, "t0", params, tenantId);
 
   if (q.cursor !== undefined) {
     // Keyset pagination: uniform direction, primary key appended as tie breaker.
@@ -212,12 +229,17 @@ export function buildSelect(catalog: Catalog, resource: string, q: ParsedQuery):
   return { text, values: params.values, resources: sb.resources };
 }
 
-export function buildCount(catalog: Catalog, resource: string, q: ParsedQuery): BuiltQuery {
+export function buildCount(
+  catalog: Catalog,
+  resource: string,
+  q: ParsedQuery,
+  tenantId?: string | null,
+): BuiltQuery {
   const t = resolveTable(catalog, resource, "select");
   if (t.exposure.allowCount === false)
     throw new DataApiError(400, "PGRST102", "count is disabled for this resource");
   const params = new Params();
-  const where = buildWhere(t, q.filters, "t0", params);
+  const where = buildWhere(t, q.filters, "t0", params) + tenantScope(t, "t0", params, tenantId);
   return {
     text: `select count(*)::bigint as n from ${table(t)} t0 where ${where}`,
     values: params.values,
@@ -225,14 +247,7 @@ export function buildCount(catalog: Catalog, resource: string, q: ParsedQuery): 
   };
 }
 
-function returning(
-  catalog: Catalog,
-  t: TableInfo,
-  q: ParsedQuery,
-  params: Params,
-  cte: string,
-  returnRows: boolean,
-) {
+function returning(catalog: Catalog, t: TableInfo, q: ParsedQuery, cte: string, returnRows: boolean) {
   if (!returnRows) return { tail: `select null::text as j from _m`, resources: new Set([t.resource]) };
   const sb = new SelectBuilder(catalog);
   const list = sb.list(t, q.select, "t0", 0);
@@ -286,7 +301,7 @@ export function buildInsert(
         ? ` on conflict (${target.map(qi).join(", ")}) do nothing`
         : ` on conflict (${target.map(qi).join(", ")}) do update set ${updates.map((c) => `${qi(c)} = excluded.${qi(c)}`).join(", ")}`;
   }
-  const ret = returning(catalog, t, q, params, "_m", opts.returnRows);
+  const ret = returning(catalog, t, q, "_m", opts.returnRows);
   const text = `with _m as (insert into ${table(t)} (${colList}) select ${colList} from json_populate_recordset(null::${table(t)}, ${p}::json)${conflict} returning *) ${ret.tail}`;
   return { text, values: params.values, resources: ret.resources };
 }
@@ -297,6 +312,7 @@ export function buildUpdate(
   q: ParsedQuery,
   body: unknown,
   returnRows: boolean,
+  tenantId?: string | null,
 ): BuiltQuery {
   const t = resolveTable(catalog, resource, "update");
   if (typeof body !== "object" || body === null || Array.isArray(body))
@@ -307,8 +323,8 @@ export function buildUpdate(
   const cols = bodyColumns(t, [body as Record<string, unknown>]);
   const params = new Params();
   const p = params.add(JSON.stringify(body));
-  const where = buildWhere(t, q.filters, "t0", params);
-  const ret = returning(catalog, t, q, params, "_m", returnRows);
+  const where = buildWhere(t, q.filters, "t0", params) + tenantScope(t, "t0", params, tenantId);
+  const ret = returning(catalog, t, q, "_m", returnRows);
   const text = `with _m as (update ${table(t)} t0 set ${cols.map((c) => `${qi(c)} = _v.${qi(c)}`).join(", ")} from json_populate_record(null::${table(t)}, ${p}::json) _v where ${where} returning t0.*) ${ret.tail}`;
   return { text, values: params.values, resources: ret.resources };
 }
@@ -318,14 +334,15 @@ export function buildDelete(
   resource: string,
   q: ParsedQuery,
   returnRows: boolean,
+  tenantId?: string | null,
 ): BuiltQuery {
   const t = resolveTable(catalog, resource, "delete");
   if (!q.filters.length && !t.exposure.allowUnfilteredWrites) {
     throw new DataApiError(400, "PGRST106", "delete without filters is not allowed");
   }
   const params = new Params();
-  const where = buildWhere(t, q.filters, "t0", params);
-  const ret = returning(catalog, t, q, params, "_m", returnRows);
+  const where = buildWhere(t, q.filters, "t0", params) + tenantScope(t, "t0", params, tenantId);
+  const ret = returning(catalog, t, q, "_m", returnRows);
   return {
     text: `with _m as (delete from ${table(t)} t0 where ${where} returning t0.*) ${ret.tail}`,
     values: params.values,

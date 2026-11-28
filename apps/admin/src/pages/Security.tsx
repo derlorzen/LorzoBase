@@ -1,0 +1,242 @@
+import { type FormEvent, useState } from "react";
+import { Badge, Button, Card, ErrorBanner, Input, PageHeader, Spinner } from "../components/ui";
+import { api } from "../lib/api";
+import { useQuery } from "../lib/hooks";
+import { useI18n } from "../lib/i18n";
+import type { Overview } from "./Dashboard";
+import { uptime } from "./Dashboard";
+
+interface SessionRow {
+  id: string;
+  token: string;
+  createdAt: string;
+  updatedAt: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+export function Security({
+  currentSessionId,
+  twoFactorEnabled,
+  onChanged,
+}: {
+  currentSessionId: string;
+  twoFactorEnabled: boolean;
+  onChanged: () => void;
+}) {
+  const { t, fmtDate } = useI18n();
+  const sessions = useQuery<SessionRow[]>("/api/auth/list-sessions");
+  const [error, setError] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [totp, setTotp] = useState<{ uri: string; backupCodes: string[] } | null>(null);
+
+  const call = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  async function enable2fa(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const password = String(new FormData(e.currentTarget).get("password"));
+    await call(async () => {
+      const res = await api<{ totpURI: string; backupCodes: string[] }>("/api/auth/two-factor/enable", {
+        method: "POST",
+        json: { password },
+      });
+      setTotp({ uri: res.totpURI, backupCodes: res.backupCodes });
+    });
+  }
+  async function verify2fa(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const code = String(new FormData(e.currentTarget).get("code"));
+    await call(async () => {
+      await api("/api/auth/two-factor/verify-totp", { method: "POST", json: { code } });
+      setTotp(null);
+      onChanged();
+    });
+  }
+  async function disable2fa(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const password = String(new FormData(e.currentTarget).get("password"));
+    await call(async () => {
+      await api("/api/auth/two-factor/disable", { method: "POST", json: { password } });
+      onChanged();
+    });
+  }
+
+  const secret = totp ? new URL(totp.uri).searchParams.get("secret") : null;
+
+  return (
+    <>
+      <PageHeader title={t("security.title")} />
+      <ErrorBanner error={error} />
+      <div className="mt-3 grid gap-4 lg:grid-cols-2">
+        <Card
+          title={t("security.2fa")}
+          actions={
+            <Badge tone={twoFactorEnabled ? "ok" : "warn"}>
+              {twoFactorEnabled ? t("security.2faOn") : "off"}
+            </Badge>
+          }
+        >
+          {!twoFactorEnabled && !totp && (
+            <form className="grid gap-3" onSubmit={enable2fa}>
+              <p className="text-sm text-fg-muted">{t("security.2faOff")}</p>
+              <Input
+                label={t("security.passwordConfirm")}
+                type="password"
+                name="password"
+                required
+                autoComplete="current-password"
+              />
+              <Button type="submit" variant="primary" loading={busy}>
+                {t("security.2faEnable")}
+              </Button>
+            </form>
+          )}
+          {totp && (
+            <form className="grid gap-3" onSubmit={verify2fa}>
+              <p className="text-sm text-fg-muted">{t("security.2faScan")}</p>
+              <code className="rounded-lg bg-muted p-3 font-mono text-sm break-all select-all">{secret}</code>
+              <details className="text-sm">
+                <summary className="cursor-pointer">{t("security.backupCodes")}</summary>
+                <ul className="mt-2 grid grid-cols-2 gap-1 font-mono text-xs">
+                  {totp.backupCodes.map((c) => (
+                    <li key={c}>{c}</li>
+                  ))}
+                </ul>
+              </details>
+              <Input
+                label={t("login.otp")}
+                name="code"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                autoComplete="one-time-code"
+                required
+              />
+              <Button type="submit" variant="primary" loading={busy}>
+                {t("login.verify")}
+              </Button>
+            </form>
+          )}
+          {twoFactorEnabled && (
+            <form className="grid gap-3" onSubmit={disable2fa}>
+              <Input
+                label={t("security.passwordConfirm")}
+                type="password"
+                name="password"
+                required
+                autoComplete="current-password"
+              />
+              <Button type="submit" variant="danger" loading={busy}>
+                {t("security.2faDisable")}
+              </Button>
+            </form>
+          )}
+        </Card>
+        <Card
+          title={t("security.sessions")}
+          actions={
+            <Button
+              size="sm"
+              onClick={() =>
+                void call(async () => {
+                  await api("/api/auth/revoke-other-sessions", { method: "POST", json: {} });
+                  await sessions.reload();
+                })
+              }
+            >
+              {t("security.revokeOthers")}
+            </Button>
+          }
+        >
+          {sessions.loading && !sessions.data ? (
+            <Spinner />
+          ) : (
+            <ul className="grid gap-2">
+              {(sessions.data ?? []).map((s) => (
+                <li
+                  key={s.id}
+                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate">{s.userAgent ?? "–"}</div>
+                    <div className="text-xs text-fg-muted">
+                      {s.ipAddress ?? "–"} · {fmtDate(s.updatedAt)}
+                    </div>
+                  </div>
+                  {s.id === currentSessionId ? (
+                    <Badge tone="ok">{t("security.current")}</Badge>
+                  ) : (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void call(async () => {
+                          await api("/api/auth/revoke-session", { method: "POST", json: { token: s.token } });
+                          await sessions.reload();
+                        })
+                      }
+                    >
+                      {t("security.revoke")}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
+
+export function System() {
+  const { t } = useI18n();
+  const { data, error, loading, reload } = useQuery<Overview>("/api/v1/admin/overview");
+  if (loading && !data) return <Spinner />;
+  if (error) return <ErrorBanner error={error} onRetry={reload} />;
+  if (!data) return null;
+  return (
+    <>
+      <PageHeader title={t("system.title")} />
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card title={t("system.title")}>
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <dt className="text-fg-muted">{t("system.version")}</dt>
+            <dd>{data.version}</dd>
+            <dt className="text-fg-muted">{t("system.node")}</dt>
+            <dd>
+              {data.process.node} ({data.process.arch})
+            </dd>
+            <dt className="text-fg-muted">{t("system.postgres")}</dt>
+            <dd>{data.database.version}</dd>
+            <dt className="text-fg-muted">{t("dash.uptime")}</dt>
+            <dd>{uptime(data.uptimeSeconds)}</dd>
+            <dt className="text-fg-muted">{t("system.openapi")}</dt>
+            <dd>
+              <a className="underline" href="/api/openapi.json" target="_blank" rel="noreferrer">
+                /api/openapi.json
+              </a>
+            </dd>
+          </dl>
+        </Card>
+        <Card title={t("system.modules")}>
+          <div className="flex flex-wrap gap-2">
+            {data.modules.map((m) => (
+              <Badge key={m} tone="ok">
+                {m}
+              </Badge>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}

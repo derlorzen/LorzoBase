@@ -1,0 +1,85 @@
+# FridgeOS → LorzSaaS: Analyse und Migrationsplan
+
+Status: **nur Analyse**. Am produktiven FridgeOS-Projekt und an seiner Datenbank wurde nichts verändert. Grundlage ist das Repository `derlorzen/FridgeOS` (Stand v0.4.5). Die Live-Datenbank (`ulgdwmryyxnhjkfkwemr`) war für den verbundenen Supabase-MCP nicht freigegeben (andere Organisation). Der Abgleich mit der Live-Instanz steht deshalb aus (Schritt M0).
+
+## 1. Ist-Analyse
+
+| Bereich            | Befund im Repository                                                                                                                                                                  | Bedeutung für die Migration                                                                     |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Frontend-Client    | eigener Client `apps/web/src/lib/backend/supabase-backend.client.ts`, **kein supabase-js**; spricht `/auth/v1`, `/rest/v1`, `/functions/v1`, `/storage/v1` direkt per `fetch`         | Austausch der Basis-URL genügt für Auth und REST (bereits kompatibel)                           |
+| Auth               | Passwort-Login, Sign-up, Refresh, Logout; Fehlercodes `invalid_credentials`, `email_not_confirmed`, `user_already_exists`, `weak_password`, …                                         | `/auth/v1` von LorzSaaS liefert identische Felder und Codes (getestet)                          |
+| Datenzugriff       | **29 RPC-Aufrufe**, wenige Tabellenzugriffe (`select` mit Embeddings bis 3 Ebenen, `eq/neq/gt`, `order … nullslast`, `insert/update/remove`)                                          | Data API deckt die genutzte Syntax ab (getestet mit FridgeOS-ähnlichem Schema)                  |
+| SQL                | 34 Migrationen, ~7.200 Zeilen, ~30 Tabellen (+ Schema `private`), **85 SECURITY-DEFINER-Funktionen**, 38 Policies                                                                     | laufen weitgehend unverändert; `auth.uid()`, `auth.jwt()` sind vorhanden                        |
+| `auth.*`-Bezüge    | `auth.uid()` 58×, `auth.jwt()` 18× (meist `->>'role' = 'service_role'`), `auth.users` 18× (FKs)                                                                                       | `auth.users(id uuid)` existiert in LorzSaaS (Better Auth, UUID-IDs)                             |
+| Erweiterungen      | `pgcrypto` (`digest`, `gen_random_bytes`), `pg_cron`, `pg_net`                                                                                                                        | pgcrypto: verfügbar; pg_cron und pg_net → durch Jobs-Modul ersetzen                             |
+| Vault              | `vault.create_secret`, `vault.decrypted_secrets` (BYOK-KI-Schlüssel, VAPID, Cron-Secrets)                                                                                             | **Secrets-Modul (Roadmap 0.2) nötig**                                                           |
+| Cronjobs           | `fridgeos-v2-push-dispatch` (10 min), `fridgeos-v4-camera-retention` (stündlich) → `net.http_post` an Edge Functions                                                                  | als pg-boss-Schedules, die Function-Handler direkt aufrufen (kein HTTP-Umweg, kein Cron-Secret) |
+| Edge Functions     | 13 (Deno): ai-gateway, receipt-analyze, product-lookup, push-dispatch, recipe-share, ai-credential-test, device-api, location-qr, camera-event/-snapshot/-compare/-control/-retention | **Functions-Modul (Roadmap 0.2) nötig**; Logik ist überwiegend Fetch + RPC und damit portierbar |
+| Storage            | Buckets u. a. `analysis-images`, `cameras` (privat), Uploads per `/storage/v1/object`                                                                                                 | **Storage-Modul (Roadmap 0.2) nötig**                                                           |
+| Multi-Tenancy      | eigene `households`/`household_members` mit Rollen OWNER/ADMIN/MEMBER/RESTRICTED/GUEST                                                                                                | bleibt als **Anwendungsschema** bestehen (siehe Entscheidung unten)                             |
+| Geräte-Tokens      | eigene Tabellen `device_tokens`, `device_pairing_requests` + Gateway-RPCs                                                                                                             | bleibt; optional später auf LorzSaaS-Geräteschlüssel (`lorz_dk_…`) umstellen                    |
+| Offline-Mutationen | Client-Queue für 4 RPCs (`apply_inventory_delta`, …) mit Versionsprüfung                                                                                                              | unverändert lauffähig (RPC-Semantik identisch, Optimistic Locking getestet)                     |
+
+## 2. Kompatibilitätsbericht (Kategorisierung)
+
+| Komponente                                                               | Kategorie                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| Auth (Passwort, Sign-up, Refresh, Logout, Fehlercodes)                   | ✅ automatisch migrierbar                                                                   |
+| Benutzer inkl. Passwörter (bcrypt aus `auth.users.encrypted_password`)   | ✅ automatisch (bcrypt-Verifikation ist eingebaut; Import-Skript folgt mit dem Migrator)    |
+| Tabellen, Constraints, Indizes, Trigger, Views, Funktionen, RLS-Policies | ✅ automatisch, **plus** explizite Grants (siehe 3.2)                                       |
+| REST-Tabellenzugriffe und RPCs                                           | ✅ mit Adapter (Data-API-Exposure-Datei)                                                    |
+| `auth.jwt()->>'role' = 'service_role'`-Prüfungen                         | ✅ mit Adapter (Service-Kontext setzt `role=service_role` in den Claims)                    |
+| pgcrypto                                                                 | ✅ automatisch                                                                              |
+| Vault                                                                    | 🟡 mit Adapter (nach Secrets-Modul)                                                         |
+| pg_cron + pg_net                                                         | 🟡 mit Adapter (Jobs-Modul; `net.http_post` entfällt)                                       |
+| Edge Functions                                                           | 🟠 manuelle Anpassung (Deno → Node-Handler; APIs weitgehend identisch: `fetch`, Web Crypto) |
+| Storage-Objekte                                                          | 🟡 mit Adapter (nach Storage-Modul)                                                         |
+| Supabase Realtime                                                        | – nicht genutzt                                                                             |
+
+## 3. Migrationsplan
+
+### M0 – Live-Abgleich (read-only)
+
+Zugriff auf die FridgeOS-Organisation im Supabase-MCP freigeben oder einen read-only Connection-String bereitstellen. Danach werden folgende Daten erhoben: Tabellen und Zeilenzahlen, tatsächliche Grants, aktive Cronjobs, Bucket-Größen, Anzahl der Benutzer nach Provider sowie Abweichungen zwischen Migrationen und Live-Schema (Drift).
+
+### M1 – Zielsystem vorbereiten (LorzSaaS ≥ 0.2)
+
+1. LorzSaaS-Instanz mit eigener Datenbank `fridgeos` (Standalone oder Shared Infrastructure).
+2. Module: `auth,tenants,data-api,jobs,mail,supabase-compat,admin` (+ storage, functions, secrets ab 0.2).
+3. `COMPAT_PUBLISHABLE_KEY` = bisheriger Publishable Key. Das Frontend bleibt so unverändert, nur `VITE_SUPABASE_URL` zeigt auf LorzSaaS.
+
+### M2 – Schema übernehmen
+
+1. Die FridgeOS-Migrationen als **Anwendungsmigrationen** einspielen, als Owner-Rolle (der Migrator setzt `SET ROLE <prefix>_owner`).
+2. **Grants ergänzen.** Supabase vergibt standardmäßig `EXECUTE` für alle Funktionen und Rechte auf alle Tabellen an `anon` und `authenticated`. LorzSaaS vergibt bewusst nichts automatisch. Der Migrator erzeugt eine Grant-Migration nur für die tatsächlich genutzten Ressourcen: 29 RPCs, die per REST genutzten Tabellen und Hilfsfunktionen wie `is_household_member`. Der Integrationstest `data-api.test.ts` zeigt dieses Verhalten.
+3. `pg_cron`-/`pg_net`-Aufrufe aus den Migrationen werden durch Jobs-Definitionen ersetzt (eigene Migration, die `cron.*` nicht mehr referenziert).
+4. Data-API-Exposure-Datei `fridgeos.data-api.json` erzeugen: alle 29 RPCs, die Tabellen `shopping_lists`, `shopping_items`, `purchases`, `household_products`, `inventory_batches`, `recipes`, `leftovers`, `storage_locations`, `devices`, `notifications` usw. mit Spalten-Allowlists sowie `tenantColumn: "household_id"` für indexfreundliche Abfragen.
+
+### M3 – Daten und Benutzer
+
+1. Dry run: Zeilenzahlen und Prüfsummen (`md5(string_agg(…))` je Tabelle) auf Quelle und Ziel.
+2. `auth.users` → `auth.users`/`auth.accounts` (Provider `credential`, Passwort-Hash bcrypt unverändert; `email_confirmed_at` → `emailVerified`). Benutzer-IDs bleiben identisch, damit alle Fremdschlüssel gültig bleiben.
+3. Anwendungsdaten per `COPY` in Abhängigkeitsreihenfolge; Trigger während des Imports deaktiviert und danach validiert.
+4. Storage-Objekte mit SHA-256-Prüfsumme kopieren (wiederaufnehmbar über eine Fortschrittstabelle).
+5. Vault-Secrets: Export über die Service-Rolle → Import in das LorzSaaS-Secrets-Modul (neu verschlüsselt).
+
+### M4 – Funktionen
+
+Die 13 Edge Functions als LorzSaaS-Functions portieren. Reihenfolge nach Kritikalität: `device-api`, `product-lookup`, `receipt-analyze`, `ai-gateway`, danach Kamera und Push. Für jede Funktion gibt es einen Vertragstest (Request/Response-Fixture aus Produktion, anonymisiert).
+
+### M5 – Abnahme und Umschaltung
+
+- Abnahmebericht: Zeilenzahlen und Prüfsummen identisch, RLS-Testmatrix (Haushalt A ↔ B, alle 5 Rollen) grün, alle RPCs über einen Smoke-Test, E2E-Tests von FridgeOS gegen LorzSaaS grün.
+- Umschalten per Konfiguration (`VITE_SUPABASE_URL`). Supabase bleibt **unverändert** als Rollback-Ziel bestehen. Der Migrator löscht oder verändert die Quelle nicht.
+- Rollback: Frontend-URL zurücksetzen; Delta-Daten seit der Umschaltung per Export zurückspielen (Runbook folgt mit dem Migrator).
+
+### Entscheidung: Haushalte bleiben Anwendungsschema
+
+FridgeOS hat ein ausgereiftes, eigenes Haushalts- und Rollenmodell (fünf Rollen, Geräteberechtigungen). Eine sofortige Umstellung auf `lorz.tenants` würde ~85 Funktionen berühren, ohne Nutzen für die Migration. Deshalb laufen Haushalte zunächst unverändert als Anwendungsschema. Die LorzSaaS-Mandanten können später zusätzlich genutzt werden, etwa für Billing pro Haushalt. Ein Mapping `households.id = lorz.tenants.id` ist dafür vorgesehen.
+
+## 4. Was FridgeOS für LorzSaaS lehrt (eingeflossen)
+
+- RPC-zentrierte APIs sind wichtiger als generische Tabellen-APIs → RPC mit benannten Argumenten, GET für STABLE-Funktionen.
+- Geräte brauchen eigene, widerrufbare, mandantengebundene Schlüssel → `lorz_dk_…`-Geräteschlüssel mit `subject_id`.
+- Offline-Clients brauchen Optimistic Locking → Version-Spalten und `VERSION_CONFLICT`-Fehlercode.
+- Defense in Depth mit RLS **und** Gateway-Funktionen → Prüfung in Service-Layer **und** Datenbank.
