@@ -52,6 +52,7 @@
     "@lorzobase/secrets": "workspace:*",
     "@lorzobase/storage": "workspace:*",
     "@lorzobase/realtime": "workspace:*",
+    "@lorzobase/supabase-migrator": "workspace:*",
     "aws4fetch": "1.0.20",
     "zod": "4.6.7",
     "@lorzobase/sdk": "workspace:*",

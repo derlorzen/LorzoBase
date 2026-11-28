@@ -44,7 +44,7 @@ Fazit: Die Migration ist technisch unkritisch, weil wenige Daten vorhanden sind 
 | Komponente                                                               | Kategorie                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | Auth (Passwort, Sign-up, Refresh, Logout, Fehlercodes)                   | ✅ automatisch migrierbar                                                                   |
-| Benutzer inkl. Passwörter (bcrypt aus `auth.users.encrypted_password`)   | ✅ automatisch (bcrypt-Verifikation ist eingebaut; Import-Skript folgt mit dem Migrator)    |
+| Benutzer inkl. Passwörter (bcrypt aus `auth.users.encrypted_password`)   | ✅ automatisch (`lorz supabase:users`)                                                      |
 | Tabellen, Constraints, Indizes, Trigger, Views, Funktionen, RLS-Policies | ✅ automatisch, **plus** explizite Grants (siehe 3.2)                                       |
 | REST-Tabellenzugriffe und RPCs                                           | ✅ mit Adapter (Data-API-Exposure-Datei)                                                    |
 | `auth.jwt()->>'role' = 'service_role'`-Prüfungen                         | ✅ mit Adapter (Service-Kontext setzt `role=service_role` in den Claims)                    |
@@ -70,13 +70,13 @@ Zugriff auf die FridgeOS-Organisation im Supabase-MCP freigeben oder einen read-
 ### M2 – Schema übernehmen
 
 1. Die FridgeOS-Migrationen als **Anwendungsmigrationen** einspielen, als Owner-Rolle (der Migrator setzt `SET ROLE <prefix>_owner`).
-2. **Grants ergänzen.** Supabase vergibt standardmäßig `EXECUTE` für alle Funktionen und Rechte auf alle Tabellen an `anon` und `authenticated`. LorzoBase vergibt bewusst nichts automatisch. Der Migrator erzeugt eine Grant-Migration nur für die tatsächlich genutzten Ressourcen: 29 RPCs, die per REST genutzten Tabellen und Hilfsfunktionen wie `is_household_member`. Der Integrationstest `data-api.test.ts` zeigt dieses Verhalten.
+2. **Grants ergänzen.** Supabase vergibt standardmäßig `EXECUTE` für alle Funktionen und Rechte auf alle Tabellen an `anon` und `authenticated`. LorzoBase vergibt bewusst nichts automatisch. `lorz supabase:grants` erzeugt eine Grant-Migration aus den tatsächlichen Quellrechten; danach auf die genutzten Ressourcen kürzen (29 RPCs, die per REST genutzten Tabellen, Hilfsfunktionen wie `is_household_member`). Der Integrationstest `data-api.test.ts` zeigt dieses Verhalten.
 3. `pg_cron`-/`pg_net`-Aufrufe aus den Migrationen werden durch Jobs-Definitionen ersetzt (eigene Migration, die `cron.*` nicht mehr referenziert).
 4. Data-API-Exposure-Datei `fridgeos.data-api.json` erzeugen: alle 29 RPCs, die Tabellen `shopping_lists`, `shopping_items`, `purchases`, `household_products`, `inventory_batches`, `recipes`, `leftovers`, `storage_locations`, `devices`, `notifications` usw. mit Spalten-Allowlists sowie `tenantColumn: "household_id"` für indexfreundliche Abfragen.
 
 ### M3 – Daten und Benutzer
 
-1. Dry run: Zeilenzahlen und Prüfsummen (`md5(string_agg(…))` je Tabelle) auf Quelle und Ziel.
+1. `lorz supabase:users --dry-run`, danach `lorz supabase:users` und `lorz supabase:data` (Zeilenzahlen und MD5 je Tabelle auf Quelle und Ziel).
 2. `auth.users` → `auth.users`/`auth.accounts` (Provider `credential`, Passwort-Hash bcrypt unverändert; `email_confirmed_at` → `emailVerified`). Benutzer-IDs bleiben identisch, damit alle Fremdschlüssel gültig bleiben.
 3. Anwendungsdaten per `COPY` in Abhängigkeitsreihenfolge; Trigger während des Imports deaktiviert und danach validiert.
 4. Storage-Objekte mit SHA-256-Prüfsumme kopieren (wiederaufnehmbar über eine Fortschrittstabelle).

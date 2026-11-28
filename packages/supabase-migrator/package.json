@@ -1,0 +1,17 @@
+{
+  "name": "@lorzobase/supabase-migrator",
+  "version": "0.3.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "pg": "8.23.1",
+    "pg-copy-streams": "7.0.0"
+  },
+  "devDependencies": {
+    "@types/pg-copy-streams": "1.2.5"
+  }
+}

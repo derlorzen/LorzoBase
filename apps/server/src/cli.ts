@@ -5,6 +5,15 @@ import { ConfigError, loadConfig } from "@lorzobase/config";
 import { createLogger } from "@lorzobase/core";
 import { Pools } from "@lorzobase/database";
 import { KeyRing, SecretStore } from "@lorzobase/secrets";
+import {
+  analyze,
+  connectSource,
+  copyData,
+  generateCronFunctions,
+  generateGrants,
+  importUsers,
+  renderReport,
+} from "@lorzobase/supabase-migrator";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
 import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
@@ -24,6 +33,18 @@ database
   db:bootstrap                   create roles, lock down privileges (idempotent)
   db:migrate [--dry-run]         apply pending platform and project migrations
   db:status                      list applied / pending migrations
+
+supabase migration (the source is only ever opened read-only)
+  supabase:analyze --source URL [--src DIR] [--functions DIR] [--out report.md] [--json]
+                                 compatibility report: automatic / adapter / manual / unsupported
+  supabase:grants --source URL [--schema public]... [--out file.sql]
+                                 migration replicating anon/authenticated privileges
+  supabase:cron --source URL [--out-dir DIR]
+                                 function modules for pg_cron jobs (default $LORZ_PROJECT_DIR/functions)
+  supabase:users --source URL [--dry-run] [--allow-conflicts]
+                                 import auth.users with ids and password hashes into DATABASE_URL
+  supabase:data --source URL [--schema public]... [--exclude table]... [--truncate]
+                                 copy table data in FK order, verified by row count and checksum
 
 secrets
   secrets:generate-key           print a new master key entry for LORZ_MASTER_KEYS
@@ -103,6 +124,10 @@ async function main() {
     console.log(`created ${target}`);
     return;
   }
+  if (command?.startsWith("supabase:")) {
+    await supabase(command);
+    return;
+  }
   if (!command || command === "help" || command === "--help") {
     console.log(usage);
     return;
@@ -168,6 +193,105 @@ async function main() {
     default:
       console.log(usage);
       process.exit(1);
+  }
+}
+
+async function supabase(cmd: string): Promise<void> {
+  const { values } = parseArgs({
+    args: rest,
+    options: {
+      source: { type: "string" },
+      src: { type: "string" },
+      functions: { type: "string" },
+      out: { type: "string" },
+      "out-dir": { type: "string" },
+      json: { type: "boolean" },
+      schema: { type: "string", multiple: true },
+      exclude: { type: "string", multiple: true },
+      truncate: { type: "boolean" },
+      "dry-run": { type: "boolean" },
+      "allow-conflicts": { type: "boolean" },
+    },
+  });
+  const url = values.source ?? process.env.SUPABASE_DB_URL;
+  if (!url) throw new Error("--source <postgres url> (or SUPABASE_DB_URL) is required");
+  const schemas = values.schema ?? ["public"];
+  const source = await connectSource(url);
+  let target: pg.Client | undefined;
+  const openTarget = async () => {
+    const cfg = loadConfig();
+    target = new pg.Client({ connectionString: cfg.DATABASE_URL, application_name: "lorz-supabase-import" });
+    await target.connect();
+    return target;
+  };
+  try {
+    switch (cmd) {
+      case "supabase:analyze": {
+        const report = await analyze(source, { srcDir: values.src, functionsDir: values.functions });
+        const text = values.json ? JSON.stringify(report, null, 2) : renderReport(report, values.src);
+        if (values.out) writeFileSync(values.out, text);
+        else process.stdout.write(`${text}\n`);
+        const s = report.summary;
+        console.error(
+          `auto ${s.auto} · adapter ${s.adapter} · manual ${s.manual} · unsupported ${s.unsupported}`,
+        );
+        break;
+      }
+      case "supabase:grants": {
+        const sql = await generateGrants(source, schemas);
+        if (values.out) writeFileSync(values.out, sql);
+        else process.stdout.write(sql);
+        break;
+      }
+      case "supabase:cron": {
+        const dir =
+          values["out-dir"] ??
+          (process.env.LORZ_PROJECT_DIR ? join(process.env.LORZ_PROJECT_DIR, "functions") : undefined);
+        if (!dir) throw new Error("--out-dir or LORZ_PROJECT_DIR is required");
+        mkdirSync(dir, { recursive: true });
+        for (const m of await generateCronFunctions(source)) {
+          writeFileSync(join(dir, m.file), m.content, { flag: "wx" });
+          console.log(`${m.manual ? "MANUAL " : "created"} ${join(dir, m.file)}`);
+        }
+        break;
+      }
+      case "supabase:users": {
+        const r = await importUsers(source, await openTarget(), {
+          dryRun: values["dry-run"],
+          allowConflicts: values["allow-conflicts"],
+        });
+        console.log(JSON.stringify(r, null, 2));
+        if (!r.verified || (r.conflicts.length && !values["allow-conflicts"])) {
+          console.error("NOT imported: verification failed or conflicts found – nothing was committed");
+          process.exitCode = 2;
+        } else if (values["dry-run"]) console.error("dry run – nothing was committed");
+        break;
+      }
+      case "supabase:data": {
+        const r = await copyData(source, await openTarget(), {
+          schemas,
+          exclude: values.exclude,
+          truncate: values.truncate,
+          onTable: (t) =>
+            console.log(
+              `${t.status.padEnd(14)} ${t.table} ${t.sourceRows}→${t.targetRows}${t.detail ? `  (${t.detail})` : ""}`,
+            ),
+        });
+        if (r.cycles.length)
+          console.error(`cyclic foreign keys (copied last, check manually): ${r.cycles.join(", ")}`);
+        if (!r.ok) {
+          console.error("data copy INCOMPLETE – see failed tables above");
+          process.exitCode = 2;
+        } else console.error(`verified ${r.tables.length} tables (row count + checksum)`);
+        break;
+      }
+      default:
+        console.log(usage);
+        process.exitCode = 1;
+    }
+  } finally {
+    await source.end();
+    await target?.end();
   }
 }
 

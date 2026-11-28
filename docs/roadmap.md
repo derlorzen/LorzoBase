@@ -14,7 +14,7 @@ Storage (lokal, S3, FTP/FTPS, SFTP) · Secrets/Vault · Functions (HTTP, Webhook
 
 Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:*`, `gen:types`), Kompatibilität mit dem offiziellen `supabase-js`. Offen in dieser Stufe:
 
-1. **Supabase-Migrator**: zuerst read-only Analyse mit Bericht; danach Schema, Grants, Daten, Benutzer inkl. bcrypt-Hashes, Storage-Objekte und Vault-Secrets; wiederaufnehmbar, mit Prüfsummen. Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
+1. **Supabase-Migrator**: erledigt sind Analyse, Grants, Cron, Benutzer und Daten ([Doku](modules/supabase-migrator.md)). Offen: Storage-Objekte, Vault-Secrets, Rollback-Runbook. Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
 2. Kompatibilitätssicht `vault.decrypted_secrets` (nur Service-Rolle) und `cron.schedule`-Übersetzung.
 3. Port der 13 FridgeOS-Edge-Functions als Beispiel- und Vertragstests.
 4. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.
