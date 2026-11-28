@@ -6,7 +6,9 @@ ARG NODE_IMAGE=node:22-alpine
 # pg_dump/pg_restore for backups; must be >= the PostgreSQL server major version.
 ARG PG_CLIENT=postgresql17-client
 
-FROM ${NODE_IMAGE} AS build
+# The build output is plain JavaScript (no native modules in the bundle), so it is built
+# once on the build host's own architecture – no QEMU emulation for the heavy steps.
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
 WORKDIR /src
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 COPY . .
