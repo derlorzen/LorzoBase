@@ -1,4 +1,4 @@
-import type { Logger, Principal } from "@lorzsaas/core";
+import type { Logger, Principal } from "@lorzobase/core";
 import type pg from "pg";
 import type { z } from "zod";
 

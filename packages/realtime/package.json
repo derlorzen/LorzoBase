@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/realtime",
+  "name": "@lorzobase/realtime",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,9 +8,9 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
-    "@lorzsaas/database": "workspace:*",
-    "@lorzsaas/http": "workspace:*",
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
+    "@lorzobase/http": "workspace:*",
     "fastify": "5.12.8",
     "pg": "8.23.1",
     "zod": "4.6.7"

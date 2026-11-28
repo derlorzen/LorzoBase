@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { ConfigError, loadConfig } from "@lorzsaas/config";
-import { createLogger } from "@lorzsaas/core";
-import { Pools } from "@lorzsaas/database";
-import { KeyRing, SecretStore } from "@lorzsaas/secrets";
+import { ConfigError, loadConfig } from "@lorzobase/config";
+import { createLogger } from "@lorzobase/core";
+import { Pools } from "@lorzobase/database";
+import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
 import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
@@ -40,7 +40,7 @@ function init(dir: string): void {
   for (const d of ["migrations", "functions"]) mkdirSync(join(root, d), { recursive: true });
   const files: Record<string, string> = {
     [`migrations/${timestamp()}_init.sql`]: `-- First migration of your project. Runs as the database owner role.
--- Remember: LorzSaaS grants nothing by default. Grant what clients may use explicitly
+-- Remember: LorzoBase grants nothing by default. Grant what clients may use explicitly
 -- and protect every table with RLS, e.g.:
 --
 -- create table public.notes (
@@ -57,7 +57,7 @@ function init(dir: string): void {
 -- grant select, insert, update, delete on public.notes to authenticated;
 `,
     "data-api.json": `${JSON.stringify({ tables: [], rpc: [] }, null, 2)}\n`,
-    "functions/hello.mjs": `/** @type {import("@lorzsaas/functions").FunctionDefinition} */
+    "functions/hello.mjs": `/** @type {import("@lorzobase/functions").FunctionDefinition} */
 export default {
   name: "hello",
   auth: "public",

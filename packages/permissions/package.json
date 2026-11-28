@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/permissions",
+  "name": "@lorzobase/permissions",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,6 +8,6 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*"
+    "@lorzobase/core": "workspace:*"
   }
 }

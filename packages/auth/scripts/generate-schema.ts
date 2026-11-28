@@ -4,8 +4,8 @@
  * The output is reviewed and committed as a migration in packages/auth/migrations.
  */
 
-import { createLogger, EventBus } from "@lorzsaas/core";
-import { LogTransport, Mailer } from "@lorzsaas/mail";
+import { createLogger, EventBus } from "@lorzobase/core";
+import { LogTransport, Mailer } from "@lorzobase/mail";
 import { getMigrations } from "better-auth/db/migration";
 import pg from "pg";
 import { buildAuthOptions } from "../src/auth";
@@ -24,7 +24,7 @@ const mailer = new Mailer({
 });
 const { options } = buildAuthOptions({
   settings: {
-    appName: "LorzSaaS",
+    appName: "LorzoBase",
     publicUrl: "http://localhost:3000",
     trustedOrigins: [],
     secret: "x".repeat(32),

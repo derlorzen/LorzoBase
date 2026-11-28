@@ -1,4 +1,4 @@
-import { randomToken, sha256Hex } from "@lorzsaas/core";
+import { randomToken, sha256Hex } from "@lorzobase/core";
 
 /** Format: lorz_<kind>_<random>. Only the SHA-256 hash is stored. */
 export function generateApiKey(kind: "server" | "device"): { key: string; prefix: string; hash: string } {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 /**
- * Central, validated configuration for LorzSaaS.
+ * Central, validated configuration for LorzoBase.
  *
  * All settings come from environment variables (12-factor). Values may also be
  * provided through files (Docker secrets): for any variable FOO, setting
@@ -43,7 +43,7 @@ const secret = (min: number) => z.string().min(min, `must be at least ${min} cha
 
 const baseSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
-  LORZ_APP_NAME: z.string().min(1).max(64).default("LorzSaaS"),
+  LORZ_APP_NAME: z.string().min(1).max(64).default("LorzoBase"),
   LORZ_MODE: z.enum(["all", "api", "worker"]).default("all"),
   LORZ_MODULES: csv(MODULE_IDS.join(",")),
   HOST: z.string().default("0.0.0.0"),
@@ -106,7 +106,7 @@ const baseSchema = z.object({
 
   // --- Mail -------------------------------------------------------------------
   MAIL_TRANSPORT: z.enum(["smtp", "log"]).default("log"),
-  MAIL_FROM: z.string().default("LorzSaaS <no-reply@localhost>"),
+  MAIL_FROM: z.string().default("LorzoBase <no-reply@localhost>"),
   SMTP_URL: z.string().optional(),
   MAIL_DEFAULT_LOCALE: z.enum(["de", "en"]).default("de"),
 
@@ -260,14 +260,14 @@ function parseTrustProxy(v: string): boolean | number | string {
 
 function defaultRolePrefix(databaseUrl: string): string {
   try {
-    const db = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\//, "")) || "lorzsaas";
+    const db = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\//, "")) || "lorzobase";
     const cleaned = db
       .toLowerCase()
       .replace(/[^a-z0-9_]/g, "_")
       .replace(/^[^a-z]+/, "");
-    return (cleaned || "lorzsaas").slice(0, 31);
+    return (cleaned || "lorzobase").slice(0, 31);
   } catch {
-    return "lorzsaas";
+    return "lorzobase";
   }
 }
 

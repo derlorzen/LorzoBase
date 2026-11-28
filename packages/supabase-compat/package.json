@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/supabase-compat",
+  "name": "@lorzobase/supabase-compat",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,13 +8,13 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
-    "@lorzsaas/database": "workspace:*",
-    "@lorzsaas/auth": "workspace:*",
-    "@lorzsaas/data-api": "workspace:*",
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
+    "@lorzobase/auth": "workspace:*",
+    "@lorzobase/data-api": "workspace:*",
     "zod": "4.6.7",
     "fastify": "5.12.8",
-    "@lorzsaas/http": "workspace:*",
+    "@lorzobase/http": "workspace:*",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1",
     "jose": "6.2.18",

@@ -4,7 +4,7 @@
 
 ## Kontext
 
-LorzSaaS soll langfristig wartbar sein und von mehreren Personen weiterentwickelt werden.
+LorzoBase soll langfristig wartbar sein und von mehreren Personen weiterentwickelt werden.
 
 ## Entscheidung
 

@@ -1,6 +1,6 @@
-import { CLIENT_IP_HEADER, headersFrom, type LorzAuth } from "@lorzsaas/auth";
-import { type Logger, safeEqual } from "@lorzsaas/core";
-import { type DataEngine, registerDataRoutes } from "@lorzsaas/data-api";
+import { CLIENT_IP_HEADER, headersFrom, type LorzAuth } from "@lorzobase/auth";
+import { type Logger, safeEqual } from "@lorzobase/core";
+import { type DataEngine, registerDataRoutes } from "@lorzobase/data-api";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { AccessTokens } from "./jwt";
 import type { SessionRow, SessionStore } from "./sessions";

@@ -10,7 +10,7 @@ mein-projekt/
 └── lorz.config.mjs        optional: Module mit eigenen Berechtigungen und Routen
 ```
 
-`LORZ_PROJECT_DIR=/pfad/mein-projekt` setzen. Beim Start laufen die Projektmigrationen **nach** den Plattform-Modulen. Sie bekommen dieselben Schutzmechanismen: Advisory-Lock, Prüfsummen und Schutz vor älterem Code auf neuerem Schema. Supabase-Migrationsdateien können unverändert übernommen werden. Nur die Grants müssen explizit sein, weil LorzSaaS nichts automatisch freigibt.
+`LORZ_PROJECT_DIR=/pfad/mein-projekt` setzen. Beim Start laufen die Projektmigrationen **nach** den Plattform-Modulen. Sie bekommen dieselben Schutzmechanismen: Advisory-Lock, Prüfsummen und Schutz vor älterem Code auf neuerem Schema. Supabase-Migrationsdateien können unverändert übernommen werden. Nur die Grants müssen explizit sein, weil LorzoBase nichts automatisch freigibt.
 
 ### Module (`lorz.config.mjs`)
 
@@ -46,11 +46,11 @@ lorz secrets:generate-key | secrets:rewrap
 
 Im Docker-Image heißt der Befehl `node cli.mjs …`.
 
-`gen:types` nutzt `@supabase/postgrest-typegen`, also denselben Generator wie `supabase gen types`. Der erzeugte `Database`-Typ passt deshalb direkt zu `createClient<Database>()` von `supabase-js` und zum Query-Builder des LorzSaaS-SDK. Die Ausgabe ist nicht formatiert; dafür den eigenen Formatter (Biome, Prettier) im Projekt verwenden.
+`gen:types` nutzt `@supabase/postgrest-typegen`, also denselben Generator wie `supabase gen types`. Der erzeugte `Database`-Typ passt deshalb direkt zu `createClient<Database>()` von `supabase-js` und zum Query-Builder des LorzoBaseSDK. Die Ausgabe ist nicht formatiert; dafür den eigenen Formatter (Biome, Prettier) im Projekt verwenden.
 
 ## supabase-js
 
-Der offizielle Client funktioniert gegen LorzSaaS. Getestet in `tests/integration/supabase-js.test.ts`:
+Der offizielle Client funktioniert gegen LorzoBase. Getestet in `tests/integration/supabase-js.test.ts`:
 
 - **Auth:** `signInWithPassword`, `getUser`, `refreshSession`, Fehlercodes
 - **Datenbank:** `from().select()` mit Filtern, Embeds, `order`, `limit`, `.single()`, `count: "exact"`; `insert`, `update` und `delete` mit `.select()`
@@ -58,4 +58,4 @@ Der offizielle Client funktioniert gegen LorzSaaS. Getestet in `tests/integratio
 - **Storage:** `upload`, `download`, `list`, `createSignedUrl`, `remove`
 - **Functions:** `functions.invoke`
 
-Nicht kompatibel ist Supabase Realtime. Es nutzt ein eigenes WebSocket-Protokoll (Phoenix Channels); LorzSaaS verwendet SSE, nutzbar über `@lorzsaas/sdk`.
+Nicht kompatibel ist Supabase Realtime. Es nutzt ein eigenes WebSocket-Protokoll (Phoenix Channels); LorzoBase verwendet SSE, nutzbar über `@lorzobase/sdk`.

@@ -1,13 +1,13 @@
-import { headersFrom, type LorzAuth, sessionPrincipal } from "@lorzsaas/auth";
-import { ANONYMOUS, type Principal } from "@lorzsaas/core";
-import { withContext } from "@lorzsaas/database";
+import { headersFrom, type LorzAuth, sessionPrincipal } from "@lorzobase/auth";
+import { ANONYMOUS, type Principal } from "@lorzobase/core";
+import { withContext } from "@lorzobase/database";
 import {
   type AccessTokens,
   looksLikeJwt,
   principalFromAccessToken,
   type SessionStore,
-} from "@lorzsaas/supabase-compat";
-import { hashApiKey, looksLikeApiKey } from "@lorzsaas/tenants";
+} from "@lorzobase/supabase-compat";
+import { hashApiKey, looksLikeApiKey } from "@lorzobase/tenants";
 import type { FastifyRequest } from "fastify";
 import type pg from "pg";
 

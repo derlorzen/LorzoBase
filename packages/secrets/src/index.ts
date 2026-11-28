@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { auditAs } from "@lorzsaas/audit";
-import { LorzError } from "@lorzsaas/core";
-import { withServiceTransaction } from "@lorzsaas/database";
+import { auditAs } from "@lorzobase/audit";
+import { LorzError } from "@lorzobase/core";
+import { withServiceTransaction } from "@lorzobase/database";
 import type pg from "pg";
 import { type KeyRing, open, seal } from "./keyring";
 

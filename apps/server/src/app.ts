@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzsaas/auth";
-import type { LorzConfig } from "@lorzsaas/config";
+import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
+import type { LorzConfig } from "@lorzobase/config";
 import {
   createLogger,
   deriveKey,
@@ -10,7 +10,7 @@ import {
   type Logger,
   LorzError,
   randomToken,
-} from "@lorzsaas/core";
+} from "@lorzobase/core";
 import {
   type DataApiConfig,
   DataEngine,
@@ -18,14 +18,14 @@ import {
   loadDataApiConfig,
   mergeConfigs,
   registerDataRoutes,
-} from "@lorzsaas/data-api";
-import { mapPgError, Pools, sslOption } from "@lorzsaas/database";
-import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from "@lorzsaas/functions";
-import { Jobs } from "@lorzsaas/jobs";
-import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzsaas/mail";
-import { PermissionCatalog } from "@lorzsaas/permissions";
-import { RealtimeHub, registerRealtimeRoutes } from "@lorzsaas/realtime";
-import { KeyRing, SecretStore } from "@lorzsaas/secrets";
+} from "@lorzobase/data-api";
+import { mapPgError, Pools, sslOption } from "@lorzobase/database";
+import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from "@lorzobase/functions";
+import { Jobs } from "@lorzobase/jobs";
+import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzobase/mail";
+import { PermissionCatalog } from "@lorzobase/permissions";
+import { RealtimeHub, registerRealtimeRoutes } from "@lorzobase/realtime";
+import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import {
   FtpDriver,
   LocalDriver,
@@ -34,9 +34,9 @@ import {
   SftpDriver,
   type StorageDriver,
   StorageService,
-} from "@lorzsaas/storage";
-import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzsaas/supabase-compat";
-import { registerTenantRoutes } from "@lorzsaas/tenants";
+} from "@lorzobase/storage";
+import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
+import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
@@ -418,7 +418,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       info: {
         title: `${cfg.LORZ_APP_NAME} API`,
         version: VERSION,
-        description: "LorzSaaS REST API. Error codes: see docs/api/error-codes.md",
+        description: "LorzoBase REST API. Error codes: see docs/api/error-codes.md",
       },
       servers: [{ url: cfg.PUBLIC_URL }],
       components: {

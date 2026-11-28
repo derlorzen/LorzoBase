@@ -1,5 +1,5 @@
-import { defineFunction } from "@lorzsaas/functions";
-import { createClient, type RealtimeMessage } from "@lorzsaas/sdk";
+import { defineFunction } from "@lorzobase/functions";
+import { createClient, type RealtimeMessage } from "@lorzobase/sdk";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createAdmin, createTestApp, ORIGIN, signUpVerified, type TestContext } from "../helpers/harness";

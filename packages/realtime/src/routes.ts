@@ -1,6 +1,6 @@
-import { LorzError } from "@lorzsaas/core";
-import { withContext } from "@lorzsaas/database";
-import { requireAuthenticated, requirePlatformAdmin, typed } from "@lorzsaas/http";
+import { LorzError } from "@lorzobase/core";
+import { withContext } from "@lorzobase/database";
+import { requireAuthenticated, requirePlatformAdmin, typed } from "@lorzobase/http";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { RealtimeEvent, RealtimeHub } from "./hub";

@@ -4,11 +4,11 @@ Stand: 0.1.0 (November 2026)
 
 ## 1. Ausgangslage und Ziel
 
-LorzSaaS ist ein selbst hostbares Backend-Framework für SaaS-Anwendungen. Es soll die Supabase-Funktionen ersetzen, die reale Projekte wie FridgeOS tatsächlich nutzen, und dabei nur einen Bruchteil der Ressourcen benötigen. Eine Supabase-Installation besteht aus rund 10–13 Containern: Postgres, GoTrue, PostgREST, Realtime (Elixir), Storage, Kong, Studio, Meta, Edge Runtime (Deno), Analytics/Logflare, Vector, Supavisor und ImgProxy. Selbst minimal braucht sie mehrere GB RAM.
+LorzoBase ist ein selbst hostbares Backend-Framework für SaaS-Anwendungen. Es soll die Supabase-Funktionen ersetzen, die reale Projekte wie FridgeOS tatsächlich nutzen, und dabei nur einen Bruchteil der Ressourcen benötigen. Eine Supabase-Installation besteht aus rund 10–13 Containern: Postgres, GoTrue, PostgREST, Realtime (Elixir), Storage, Kong, Studio, Meta, Edge Runtime (Deno), Analytics/Logflare, Vector, Supavisor und ImgProxy. Selbst minimal braucht sie mehrere GB RAM.
 
-LorzSaaS reduziert das auf **einen Node.js-Prozess plus PostgreSQL**.
+LorzoBase reduziert das auf **einen Node.js-Prozess plus PostgreSQL**.
 
-| Kriterium                       | Supabase self-hosted    | LorzSaaS 0.1 (gemessen)                            |
+| Kriterium                       | Supabase self-hosted    | LorzoBase 0.1 (gemessen)                           |
 | ------------------------------- | ----------------------- | -------------------------------------------------- |
 | Container (Minimalbetrieb)      | ~10–13                  | 2 (App + Postgres)                                 |
 | RAM App-Schicht im Leerlauf     | mehrere GB gesamt       | 93–113 MB RSS (Bundle), ~40 MiB Container-Speicher |
@@ -18,7 +18,7 @@ LorzSaaS reduziert das auf **einen Node.js-Prozess plus PostgreSQL**.
 ## 2. Architekturentscheidung: modularer Monolith
 
 ```text
-             ┌──────────────────── LorzSaaS-Prozess (Fastify) ─────────────────────┐
+             ┌──────────────────── LorzoBaseProzess (Fastify) ─────────────────────┐
  HTTP ──────►│ Security-Header · CORS · Rate-Limit · Principal-Auflösung · CSRF     │
              │   │                                                                 │
              │   ├── /api/auth/*        Better Auth (Session, 2FA, Passkey, OAuth)   │

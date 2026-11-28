@@ -1,10 +1,10 @@
 import os from "node:os";
-import { auditAs } from "@lorzsaas/audit";
-import { headersFrom, type LorzAuth } from "@lorzsaas/auth";
-import { clampLimit, decodeCursor, encodeCursor, iso, LorzError } from "@lorzsaas/core";
-import { escapeLike, type Pools, withServiceTransaction } from "@lorzsaas/database";
-import { requirePlatformAdmin, typed } from "@lorzsaas/http";
-import type { Jobs } from "@lorzsaas/jobs";
+import { auditAs } from "@lorzobase/audit";
+import { headersFrom, type LorzAuth } from "@lorzobase/auth";
+import { clampLimit, decodeCursor, encodeCursor, iso, LorzError } from "@lorzobase/core";
+import { escapeLike, type Pools, withServiceTransaction } from "@lorzobase/database";
+import { requirePlatformAdmin, typed } from "@lorzobase/http";
+import type { Jobs } from "@lorzobase/jobs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 

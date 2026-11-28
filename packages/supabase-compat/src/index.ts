@@ -1,4 +1,4 @@
-import type { Principal } from "@lorzsaas/core";
+import type { Principal } from "@lorzobase/core";
 import type { AccessTokens } from "./jwt";
 import { principalFromSession, type SessionStore } from "./sessions";
 

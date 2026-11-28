@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/mail",
+  "name": "@lorzobase/mail",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,8 +8,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
-    "@lorzsaas/database": "workspace:*",
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
     "nodemailer": "10.6.1",
     "zod": "4.6.7"
   }

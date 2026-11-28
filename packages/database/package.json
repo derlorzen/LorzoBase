@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/database",
+  "name": "@lorzobase/database",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
+    "@lorzobase/core": "workspace:*",
     "pg": "8.23.1",
     "drizzle-orm": "0.45.4"
   }

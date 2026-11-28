@@ -11,43 +11,43 @@ importers:
       '@biomejs/biome':
         specifier: 2.6.9
         version: 2.6.9
-      '@lorzsaas/config':
+      '@lorzobase/config':
         specifier: workspace:*
         version: link:packages/config
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:packages/core
-      '@lorzsaas/data-api':
+      '@lorzobase/data-api':
         specifier: workspace:*
         version: link:packages/data-api
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:packages/database
-      '@lorzsaas/functions':
+      '@lorzobase/functions':
         specifier: workspace:*
         version: link:packages/functions
-      '@lorzsaas/mail':
+      '@lorzobase/mail':
         specifier: workspace:*
         version: link:packages/mail
-      '@lorzsaas/permissions':
+      '@lorzobase/permissions':
         specifier: workspace:*
         version: link:packages/permissions
-      '@lorzsaas/realtime':
+      '@lorzobase/realtime':
         specifier: workspace:*
         version: link:packages/realtime
-      '@lorzsaas/sdk':
+      '@lorzobase/sdk':
         specifier: workspace:*
         version: link:packages/sdk
-      '@lorzsaas/secrets':
+      '@lorzobase/secrets':
         specifier: workspace:*
         version: link:packages/secrets
-      '@lorzsaas/server':
+      '@lorzobase/server':
         specifier: workspace:*
         version: link:apps/server
-      '@lorzsaas/storage':
+      '@lorzobase/storage':
         specifier: workspace:*
         version: link:packages/storage
-      '@lorzsaas/tenants':
+      '@lorzobase/tenants':
         specifier: workspace:*
         version: link:packages/tenants
       '@playwright/test':
@@ -144,52 +144,52 @@ importers:
       '@fastify/swagger':
         specifier: 9.9.5
         version: 9.9.5
-      '@lorzsaas/audit':
+      '@lorzobase/audit':
         specifier: workspace:*
         version: link:../../packages/audit
-      '@lorzsaas/auth':
+      '@lorzobase/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@lorzsaas/config':
+      '@lorzobase/config':
         specifier: workspace:*
         version: link:../../packages/config
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@lorzsaas/data-api':
+      '@lorzobase/data-api':
         specifier: workspace:*
         version: link:../../packages/data-api
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../../packages/database
-      '@lorzsaas/functions':
+      '@lorzobase/functions':
         specifier: workspace:*
         version: link:../../packages/functions
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../../packages/http
-      '@lorzsaas/jobs':
+      '@lorzobase/jobs':
         specifier: workspace:*
         version: link:../../packages/jobs
-      '@lorzsaas/mail':
+      '@lorzobase/mail':
         specifier: workspace:*
         version: link:../../packages/mail
-      '@lorzsaas/permissions':
+      '@lorzobase/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
-      '@lorzsaas/realtime':
+      '@lorzobase/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
-      '@lorzsaas/secrets':
+      '@lorzobase/secrets':
         specifier: workspace:*
         version: link:../../packages/secrets
-      '@lorzsaas/storage':
+      '@lorzobase/storage':
         specifier: workspace:*
         version: link:../../packages/storage
-      '@lorzsaas/supabase-compat':
+      '@lorzobase/supabase-compat':
         specifier: workspace:*
         version: link:../../packages/supabase-compat
-      '@lorzsaas/tenants':
+      '@lorzobase/tenants':
         specifier: workspace:*
         version: link:../../packages/tenants
       '@supabase/postgrest-typegen':
@@ -214,10 +214,10 @@ importers:
 
   packages/audit:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
 
@@ -226,16 +226,16 @@ importers:
       '@better-auth/passkey':
         specifier: 1.7.28
         version: 1.7.28(@better-auth/core@1.7.28(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.2.18)(kysely@0.29.9)(nanostores@1.5.5))(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(better-auth@1.7.28(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(vite@8.4.0(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))(nanostores@1.5.5)
-      '@lorzsaas/audit':
+      '@lorzobase/audit':
         specifier: workspace:*
         version: link:../audit
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/mail':
+      '@lorzobase/mail':
         specifier: workspace:*
         version: link:../mail
       bcryptjs:
@@ -274,13 +274,13 @@ importers:
 
   packages/data-api:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
       fastify:
@@ -298,7 +298,7 @@ importers:
 
   packages/database:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
       drizzle-orm:
@@ -310,22 +310,22 @@ importers:
 
   packages/functions:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
-      '@lorzsaas/jobs':
+      '@lorzobase/jobs':
         specifier: workspace:*
         version: link:../jobs
-      '@lorzsaas/permissions':
+      '@lorzobase/permissions':
         specifier: workspace:*
         version: link:../permissions
-      '@lorzsaas/secrets':
+      '@lorzobase/secrets':
         specifier: workspace:*
         version: link:../secrets
       fastify:
@@ -340,10 +340,10 @@ importers:
 
   packages/http:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
       fastify:
@@ -361,7 +361,7 @@ importers:
 
   packages/jobs:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
       '@opentelemetry/api':
@@ -373,10 +373,10 @@ importers:
 
   packages/mail:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
       nodemailer:
@@ -388,19 +388,19 @@ importers:
 
   packages/permissions:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
 
   packages/realtime:
     dependencies:
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
       fastify:
@@ -417,13 +417,13 @@ importers:
 
   packages/secrets:
     dependencies:
-      '@lorzsaas/audit':
+      '@lorzobase/audit':
         specifier: workspace:*
         version: link:../audit
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
       pg:
@@ -435,22 +435,22 @@ importers:
       '@fastify/multipart':
         specifier: 10.1.9
         version: 10.1.9
-      '@lorzsaas/audit':
+      '@lorzobase/audit':
         specifier: workspace:*
         version: link:../audit
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
-      '@lorzsaas/permissions':
+      '@lorzobase/permissions':
         specifier: workspace:*
         version: link:../permissions
-      '@lorzsaas/secrets':
+      '@lorzobase/secrets':
         specifier: workspace:*
         version: link:../secrets
       aws4fetch:
@@ -484,19 +484,19 @@ importers:
       '@fastify/rate-limit':
         specifier: 11.3.0
         version: 11.3.0
-      '@lorzsaas/auth':
+      '@lorzobase/auth':
         specifier: workspace:*
         version: link:../auth
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/data-api':
+      '@lorzobase/data-api':
         specifier: workspace:*
         version: link:../data-api
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
       fastify:
@@ -517,22 +517,22 @@ importers:
 
   packages/tenants:
     dependencies:
-      '@lorzsaas/audit':
+      '@lorzobase/audit':
         specifier: workspace:*
         version: link:../audit
-      '@lorzsaas/core':
+      '@lorzobase/core':
         specifier: workspace:*
         version: link:../core
-      '@lorzsaas/database':
+      '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
-      '@lorzsaas/http':
+      '@lorzobase/http':
         specifier: workspace:*
         version: link:../http
-      '@lorzsaas/mail':
+      '@lorzobase/mail':
         specifier: workspace:*
         version: link:../mail
-      '@lorzsaas/permissions':
+      '@lorzobase/permissions':
         specifier: workspace:*
         version: link:../permissions
       fastify:

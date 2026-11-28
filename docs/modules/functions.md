@@ -3,7 +3,7 @@
 Serverseitige TypeScript-Funktionen als Ersatz für Supabase Edge Functions. Funktionen sind **vertrauenswürdiger Anwendungscode**. Sie werden im Code an `buildApp({ functions })` übergeben oder als vorgebaute Module in `LORZ_FUNCTIONS_DIR` abgelegt. Hochgeladener Code von Benutzern wird nicht ausgeführt.
 
 ```ts
-import { defineFunction } from "@lorzsaas/functions";
+import { defineFunction } from "@lorzobase/functions";
 import { z } from "zod";
 
 export default defineFunction({

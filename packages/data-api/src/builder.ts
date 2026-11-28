@@ -1,5 +1,5 @@
-import { decodeCursor } from "@lorzsaas/core";
-import { quoteIdent as qi } from "@lorzsaas/database";
+import { decodeCursor } from "@lorzobase/core";
+import { quoteIdent as qi } from "@lorzobase/database";
 import type { Catalog } from "./catalog";
 import type { FilterNode, OrderItem, ParsedQuery, SelectItem } from "./parser";
 import { DataApiError, type RpcInfo, type TableInfo } from "./types";

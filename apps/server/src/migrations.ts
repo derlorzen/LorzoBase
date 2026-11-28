@@ -1,15 +1,15 @@
 import { join } from "node:path";
-import { MIGRATIONS_DIR as AUDIT } from "@lorzsaas/audit";
-import { MIGRATIONS_DIR as AUTH } from "@lorzsaas/auth";
-import type { LorzConfig } from "@lorzsaas/config";
-import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzsaas/database";
-import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzsaas/functions";
-import { MIGRATIONS_DIR as MAIL } from "@lorzsaas/mail";
-import { MIGRATIONS_DIR as REALTIME } from "@lorzsaas/realtime";
-import { MIGRATIONS_DIR as SECRETS } from "@lorzsaas/secrets";
-import { MIGRATIONS_DIR as STORAGE } from "@lorzsaas/storage";
-import { MIGRATIONS_DIR as COMPAT } from "@lorzsaas/supabase-compat";
-import { MIGRATIONS_DIR as TENANTS } from "@lorzsaas/tenants";
+import { MIGRATIONS_DIR as AUDIT } from "@lorzobase/audit";
+import { MIGRATIONS_DIR as AUTH } from "@lorzobase/auth";
+import type { LorzConfig } from "@lorzobase/config";
+import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzobase/database";
+import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzobase/functions";
+import { MIGRATIONS_DIR as MAIL } from "@lorzobase/mail";
+import { MIGRATIONS_DIR as REALTIME } from "@lorzobase/realtime";
+import { MIGRATIONS_DIR as SECRETS } from "@lorzobase/secrets";
+import { MIGRATIONS_DIR as STORAGE } from "@lorzobase/storage";
+import { MIGRATIONS_DIR as COMPAT } from "@lorzobase/supabase-compat";
+import { MIGRATIONS_DIR as TENANTS } from "@lorzobase/tenants";
 
 /**
  * Migration sources in dependency order. In the bundled Docker image the SQL

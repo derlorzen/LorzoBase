@@ -1,5 +1,5 @@
-import { type Logger, sha256Hex } from "@lorzsaas/core";
-import { withServiceTransaction } from "@lorzsaas/database";
+import { type Logger, sha256Hex } from "@lorzobase/core";
+import { withServiceTransaction } from "@lorzobase/database";
 import nodemailer from "nodemailer";
 import type pg from "pg";
 import { type Locale, renderTemplate, type TemplateId, type TemplateVars } from "./templates";

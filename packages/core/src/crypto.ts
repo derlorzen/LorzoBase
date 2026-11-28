@@ -10,7 +10,7 @@ export function hmacSha256(key: string | Buffer, data: string): Buffer {
 
 /** Derive a purpose-bound sub-key so one configured secret never serves two purposes. */
 export function deriveKey(secret: string, purpose: string, bytes = 32): Buffer {
-  return hmacSha256(secret, `lorzsaas:v1:${purpose}`).subarray(0, bytes);
+  return hmacSha256(secret, `lorzobase:v1:${purpose}`).subarray(0, bytes);
 }
 
 export function randomToken(bytes = 32): string {

@@ -1,4 +1,4 @@
-import { defineFunction } from "@lorzsaas/functions";
+import { defineFunction } from "@lorzobase/functions";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fridgeExposure, fridgeSql } from "../helpers/fridge-fixture";

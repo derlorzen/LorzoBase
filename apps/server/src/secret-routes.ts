@@ -1,7 +1,7 @@
-import { LorzError } from "@lorzsaas/core";
-import { requirePlatformAdmin, requireUser, tenantTx, typed } from "@lorzsaas/http";
-import { requirePermission } from "@lorzsaas/permissions";
-import { SECRET_NAME_RE, type SecretStore } from "@lorzsaas/secrets";
+import { LorzError } from "@lorzobase/core";
+import { requirePlatformAdmin, requireUser, tenantTx, typed } from "@lorzobase/http";
+import { requirePermission } from "@lorzobase/permissions";
+import { SECRET_NAME_RE, type SecretStore } from "@lorzobase/secrets";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { z } from "zod";

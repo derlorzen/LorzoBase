@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/jobs",
+  "name": "@lorzobase/jobs",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
+    "@lorzobase/core": "workspace:*",
     "pg-boss": "12.40.0",
     "@opentelemetry/api": "1.10.0"
   }

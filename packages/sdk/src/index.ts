@@ -55,7 +55,7 @@ export interface Tenant {
 
 export function createClient(options: ClientOptions) {
   if (options.apiKey && "document" in globalThis) {
-    throw new Error("@lorzsaas/sdk: API keys are server-side credentials and must not be used in a browser");
+    throw new Error("@lorzobase/sdk: API keys are server-side credentials and must not be used in a browser");
   }
   let activeTenant: string | null = null;
   const tokens = options.tokenStore ?? memoryStore();

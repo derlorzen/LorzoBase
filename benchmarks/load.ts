@@ -1,5 +1,5 @@
 /**
- * Load test against a running LorzSaaS instance (started with
+ * Load test against a running LorzoBase instance (started with
  * LORZ_DATA_API_CONFIG=benchmarks/data-api.bench.json after `bench:seed`).
  *
  *   BENCH_URL=http://localhost:3000 BENCH_PID=<server pid> BENCH_DATABASE_URL=... \

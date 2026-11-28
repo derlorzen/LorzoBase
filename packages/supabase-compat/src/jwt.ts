@@ -1,4 +1,4 @@
-import { deriveKey } from "@lorzsaas/core";
+import { deriveKey } from "@lorzobase/core";
 import { jwtVerify, SignJWT } from "jose";
 
 export interface AccessClaims {

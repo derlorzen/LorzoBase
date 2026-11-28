@@ -5,7 +5,7 @@ Reproduzierbar mit `benchmarks/seed.ts` (Datenerzeugung) und `benchmarks/load.ts
 ## Vorgehen
 
 ```bash
-# 1. LorzSaaS einmal starten (Bootstrap + Migrationen), dann:
+# 1. LorzoBase einmal starten (Bootstrap + Migrationen), dann:
 BENCH_DATABASE_URL=postgres://postgres:…@localhost/lorz_bench BENCH_ROLE_PREFIX=lorz_bench \
   pnpm bench:seed -- --rows 1000000 --tenants 200
 # 2. Server mit Benchmark-Exposure starten (RATE_LIMIT_PER_MINUTE=0, NODE_ENV=production, Bundle):

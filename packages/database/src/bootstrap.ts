@@ -1,4 +1,4 @@
-import type { Logger } from "@lorzsaas/core";
+import type { Logger } from "@lorzobase/core";
 import pg from "pg";
 import { deriveRolePassword, GROUP_ROLES, quoteIdent, quoteLiteral, roleNames } from "./roles";
 
@@ -16,7 +16,7 @@ export interface BootstrapOptions {
  */
 export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
   const names = roleNames(opts.prefix);
-  const client = new pg.Client({ connectionString: opts.adminUrl, application_name: "lorzsaas-bootstrap" });
+  const client = new pg.Client({ connectionString: opts.adminUrl, application_name: "lorzobase-bootstrap" });
   await client.connect();
   try {
     const { rows } = await client.query<{ db: string; me: string; superuser: boolean }>(

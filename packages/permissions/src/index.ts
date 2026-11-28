@@ -1,4 +1,4 @@
-import { LorzError } from "@lorzsaas/core";
+import { LorzError } from "@lorzobase/core";
 
 /**
  * Permission strings have the form "<resource>.<action>". Grants may use

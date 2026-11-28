@@ -1,6 +1,6 @@
-import type { LorzConfig } from "@lorzsaas/config";
-import type { Logger } from "@lorzsaas/core";
-import { bootstrapDatabase, migrate, roleNames } from "@lorzsaas/database";
+import type { LorzConfig } from "@lorzobase/config";
+import type { Logger } from "@lorzobase/core";
+import { bootstrapDatabase, migrate, roleNames } from "@lorzobase/database";
 import { migrationRoles, migrationSources } from "./migrations";
 
 export async function runBootstrap(cfg: LorzConfig, logger: Logger): Promise<void> {

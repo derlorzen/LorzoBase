@@ -20,7 +20,7 @@ Anonyme Internetnutzer · registrierte Benutzer · Mandanten-Admins/Owner · Inh
 ## 3. Vertrauensgrenzen
 
 ```text
-[Browser/App/Gerät] --TLS--> [Reverse Proxy] --> [LorzSaaS-Prozess] --rollenbasiert--> [PostgreSQL]
+[Browser/App/Gerät] --TLS--> [Reverse Proxy] --> [LorzoBaseProzess] --rollenbasiert--> [PostgreSQL]
                                                       │
                                                       └--> [SMTP] [Google OAuth]
 ```

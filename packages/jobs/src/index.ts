@@ -1,4 +1,4 @@
-import type { Logger } from "@lorzsaas/core";
+import type { Logger } from "@lorzobase/core";
 import { PgBoss } from "pg-boss";
 
 export interface JobOptions {
@@ -54,7 +54,7 @@ export class Jobs {
       schema: s.schema ?? "pgboss",
       max: s.max,
       ssl: s.ssl,
-      application_name: "lorzsaas:jobs",
+      application_name: "lorzobase:jobs",
       supervise: s.runWorkers,
       schedule: s.runWorkers,
       migrate: true,

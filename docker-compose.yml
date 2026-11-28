@@ -3,14 +3,14 @@
 # 2. docker compose up -d
 # 3. open http://localhost:3000/admin and complete the setup
 #    (token: docker compose logs app | grep setupToken)
-name: lorzsaas
+name: lorzobase
 
 services:
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-lorzsaas}
+      POSTGRES_DB: ${POSTGRES_DB:-lorzobase}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/init-env.sh first}
     command:
@@ -35,7 +35,7 @@ services:
     mem_limit: 512m
 
   app:
-    image: ${LORZ_IMAGE:-ghcr.io/derlorzen/lorzsaas:latest}
+    image: ${LORZ_IMAGE:-ghcr.io/derlorzen/lorzobase:latest}
     build: .
     restart: unless-stopped
     depends_on:
@@ -44,7 +44,7 @@ services:
     ports:
       - "${LORZ_PORT:-3000}:3000"
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzsaas}
+      DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzobase}
       LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:?run scripts/init-env.sh first}
       AUTH_SECRET: ${AUTH_SECRET:?run scripts/init-env.sh first}
       LORZ_MASTER_KEYS: ${LORZ_MASTER_KEYS:?run scripts/init-env.sh first}
@@ -57,7 +57,7 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
       MAIL_TRANSPORT: ${MAIL_TRANSPORT:-log}
       SMTP_URL: ${SMTP_URL:-}
-      MAIL_FROM: ${MAIL_FROM:-LorzSaaS <no-reply@localhost>}
+      MAIL_FROM: ${MAIL_FROM:-LorzoBase <no-reply@localhost>}
       AUTH_REQUIRE_EMAIL_VERIFICATION: ${AUTH_REQUIRE_EMAIL_VERIFICATION:-false}
       COMPAT_PUBLISHABLE_KEY: ${COMPAT_PUBLISHABLE_KEY:-}
       LOG_LEVEL: ${LOG_LEVEL:-info}

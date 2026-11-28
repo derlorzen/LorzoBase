@@ -1,4 +1,4 @@
-import { LorzError, type Principal } from "@lorzsaas/core";
+import { LorzError, type Principal } from "@lorzobase/core";
 import type pg from "pg";
 
 export type Queryable = Pick<pg.PoolClient, "query">;

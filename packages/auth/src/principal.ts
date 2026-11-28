@@ -1,4 +1,4 @@
-import type { Principal } from "@lorzsaas/core";
+import type { Principal } from "@lorzobase/core";
 import type { LorzAuth } from "./auth";
 
 /** Resolves a Better Auth session (cookie or bearer token) into a Principal. */

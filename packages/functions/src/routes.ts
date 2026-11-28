@@ -1,5 +1,5 @@
-import { LorzError } from "@lorzsaas/core";
-import { requirePlatformAdmin } from "@lorzsaas/http";
+import { LorzError } from "@lorzobase/core";
+import { requirePlatformAdmin } from "@lorzobase/http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { FunctionRuntime } from "./runtime";
 

@@ -1,5 +1,5 @@
-import { describeConfig, loadConfig } from "@lorzsaas/config";
-import { createLogger } from "@lorzsaas/core";
+import { describeConfig, loadConfig } from "@lorzobase/config";
+import { createLogger } from "@lorzobase/core";
 import { buildApp } from "./app";
 import { runBootstrap, runMigrations } from "./lifecycle";
 import { resolveModules } from "./project";
@@ -8,7 +8,7 @@ const cfg = loadConfig();
 const logger = createLogger({ level: cfg.LOG_LEVEL });
 
 async function main() {
-  logger.info({ config: describeConfig(cfg) }, "starting LorzSaaS");
+  logger.info({ config: describeConfig(cfg) }, "starting LorzoBase");
   if (cfg.LORZ_DB_AUTO_BOOTSTRAP) await runBootstrap(cfg, logger);
   if (cfg.LORZ_DB_AUTO_MIGRATE && cfg.LORZ_MODE !== "worker") {
     const plan = await runMigrations(cfg, logger, false, await resolveModules(cfg));
@@ -18,7 +18,7 @@ async function main() {
   await lorz.start();
   if (cfg.LORZ_MODE !== "worker") {
     await lorz.app.listen({ host: cfg.HOST, port: cfg.PORT });
-    logger.info({ url: cfg.PUBLIC_URL, port: cfg.PORT, mode: cfg.LORZ_MODE }, "LorzSaaS ready");
+    logger.info({ url: cfg.PUBLIC_URL, port: cfg.PORT, mode: cfg.LORZ_MODE }, "LorzoBase ready");
     const setup = await lorz.pools
       .get("service")
       .query("select 1 from auth.users where role = 'admin' limit 1");
@@ -33,7 +33,7 @@ async function main() {
       );
     }
   } else {
-    logger.info({ mode: "worker" }, "LorzSaaS worker ready");
+    logger.info({ mode: "worker" }, "LorzoBase worker ready");
   }
 
   let closing = false;

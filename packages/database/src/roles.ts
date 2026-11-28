@@ -1,4 +1,4 @@
-import { hmacSha256 } from "@lorzsaas/core";
+import { hmacSha256 } from "@lorzobase/core";
 
 /**
  * Database role model (see docs/adr/0004-database-roles-and-rls.md):
@@ -30,7 +30,7 @@ export function roleNames(prefix: string): RoleNames {
 
 /** Deterministic per-role password derived from LORZ_DB_ROLE_SECRET. Rotating the secret + re-running bootstrap rotates all passwords. */
 export function deriveRolePassword(secret: string, role: string): string {
-  return hmacSha256(secret, `lorzsaas:db-role:${role}`).toString("base64url");
+  return hmacSha256(secret, `lorzobase:db-role:${role}`).toString("base64url");
 }
 
 export function connectionStringFor(baseUrl: string, user: string, password: string): string {

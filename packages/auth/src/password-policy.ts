@@ -1,4 +1,4 @@
-import { LorzError } from "@lorzsaas/core";
+import { LorzError } from "@lorzobase/core";
 
 export interface PasswordPolicy {
   minLength: number;

@@ -1,4 +1,4 @@
-import { audit } from "@lorzsaas/audit";
+import { audit } from "@lorzobase/audit";
 import {
   clampLimit,
   decodeCursor,
@@ -7,11 +7,11 @@ import {
   LorzError,
   randomToken,
   sha256Hex,
-} from "@lorzsaas/core";
-import { escapeLike } from "@lorzsaas/database";
-import { requestTx, requireUser, tenantTx, typed } from "@lorzsaas/http";
-import type { Mailer } from "@lorzsaas/mail";
-import { type PermissionCatalog, requirePermission } from "@lorzsaas/permissions";
+} from "@lorzobase/core";
+import { escapeLike } from "@lorzobase/database";
+import { requestTx, requireUser, tenantTx, typed } from "@lorzobase/http";
+import type { Mailer } from "@lorzobase/mail";
+import { type PermissionCatalog, requirePermission } from "@lorzobase/permissions";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { z } from "zod";

@@ -26,7 +26,7 @@ export const REDACT_PATHS = [
 export function createLogger(options: { level?: string; name?: string; pretty?: boolean } = {}): Logger {
   const opts: LoggerOptions = {
     level: options.level ?? "info",
-    name: options.name ?? "lorzsaas",
+    name: options.name ?? "lorzobase",
     redact: { paths: REDACT_PATHS, censor: "[redacted]" },
     base: undefined,
     timestamp: pino.stdTimeFunctions.isoTime,

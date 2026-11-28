@@ -1,0 +1,12 @@
+# Default gitleaks rules plus one narrow, explicitly approved exception:
+# the fixed fake publishable key used by the integration tests (not a secret).
+# Both conditions must hold (AND): the value AND a path below tests/.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake publishable key used only by the integration tests"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''sb_publishable_test_key_123456''']
+paths = ['''^tests/''']

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
-import { FtpDriver, LocalDriver, S3Driver, SftpDriver, type StorageDriver } from "@lorzsaas/storage";
+import { FtpDriver, LocalDriver, S3Driver, SftpDriver, type StorageDriver } from "@lorzobase/storage";
 import { AwsClient } from "aws4fetch";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 

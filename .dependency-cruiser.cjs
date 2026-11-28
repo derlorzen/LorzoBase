@@ -1,5 +1,5 @@
 /**
- * Module boundaries for LorzSaaS. Enforced in CI (`pnpm boundaries`).
+ * Module boundaries for LorzoBase. Enforced in CI (`pnpm boundaries`).
  * See docs/adr/0003-modular-monolith-boundaries.md
  */
 module.exports = {

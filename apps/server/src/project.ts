@@ -1,16 +1,16 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { LorzConfig } from "@lorzsaas/config";
-import type { EventBus, Logger } from "@lorzsaas/core";
-import { type DataApiConfig, loadDataApiConfig, mergeConfigs } from "@lorzsaas/data-api";
-import type { Pools } from "@lorzsaas/database";
-import { type FunctionDefinition, FunctionRuntime } from "@lorzsaas/functions";
-import type { Jobs } from "@lorzsaas/jobs";
-import type { PermissionCatalog } from "@lorzsaas/permissions";
-import type { RealtimeHub } from "@lorzsaas/realtime";
-import type { SecretStore } from "@lorzsaas/secrets";
-import type { StorageService } from "@lorzsaas/storage";
+import type { LorzConfig } from "@lorzobase/config";
+import type { EventBus, Logger } from "@lorzobase/core";
+import { type DataApiConfig, loadDataApiConfig, mergeConfigs } from "@lorzobase/data-api";
+import type { Pools } from "@lorzobase/database";
+import { type FunctionDefinition, FunctionRuntime } from "@lorzobase/functions";
+import type { Jobs } from "@lorzobase/jobs";
+import type { PermissionCatalog } from "@lorzobase/permissions";
+import type { RealtimeHub } from "@lorzobase/realtime";
+import type { SecretStore } from "@lorzobase/secrets";
+import type { StorageService } from "@lorzobase/storage";
 import type { FastifyInstance } from "fastify";
 
 /** Everything an application module can use when registering its own routes. */
@@ -40,7 +40,7 @@ export interface AppModule {
   permissions?: string[];
   dataApi?: DataApiConfig;
   functions?: FunctionDefinition[];
-  /** Extra HTTP routes. Use requireUser/tenantTx from @lorzsaas/http for authorization. */
+  /** Extra HTTP routes. Use requireUser/tenantTx from @lorzobase/http for authorization. */
   routes?(app: FastifyInstance, ctx: ModuleContext): void | Promise<void>;
 }
 

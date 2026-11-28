@@ -46,7 +46,7 @@ jobs:
       - run: pnpm boundaries
       - run: pnpm test
       - name: Build admin UI and server bundle
-        run: pnpm --filter @lorzsaas/admin build && node apps/server/build.mjs
+        run: pnpm --filter @lorzobase/admin build && node apps/server/build.mjs
 
   security:
     name: Dependency and secret scanning

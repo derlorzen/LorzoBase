@@ -1,8 +1,8 @@
-# LorzSaaS
+# LorzoBase
 
 **Lightweight. Self-hosted. Modular. Scalable.**
 
-LorzSaaS ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Authentifizierung, Mandanten, Rollen, Row Level Security, eine PostgREST-kompatible Data API, Jobs, E-Mail, Audit und ein Admin-Dashboard. Alles läuft in **einem Container** neben PostgreSQL.
+LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Authentifizierung, Mandanten, Rollen, Row Level Security, eine PostgREST-kompatible Data API, Jobs, E-Mail, Audit und ein Admin-Dashboard. Alles läuft in **einem Container** neben PostgreSQL.
 
 |                 |                                                    |
 | --------------- | -------------------------------------------------- |
@@ -35,10 +35,10 @@ open http://localhost:3000/admin
 - **Functions**: Serverfunktionen für HTTP, Webhooks, Cron, Hintergrund und Events, mit SSRF-Schutz ([Doku](docs/modules/functions.md))
 - **Realtime**: Server-Sent Events mit persistenter Outbox und Replay ([Doku](docs/modules/realtime.md))
 - **Jobs** (pg-boss), **Mail** (SMTP, DE/EN), **Audit-Log** (partitioniert), **DSGVO** (Export, Löschung mit Pseudonymisierung)
-- **Admin-Dashboard** (DE/EN, Dark Mode, mobil) und **SDK** (`@lorzsaas/sdk`)
+- **Admin-Dashboard** (DE/EN, Dark Mode, mobil) und **SDK** (`@lorzobase/sdk`)
 
 ```ts
-import { createClient } from "@lorzsaas/sdk";
+import { createClient } from "@lorzobase/sdk";
 
 const client = createClient({ url: "https://api.example.com" });
 await client.auth.signIn({ email, password });
@@ -85,4 +85,4 @@ docs/            Analyse, ADRs, Threat Model, Roadmap, Betrieb
 
 ## Lizenz
 
-[AGPL-3.0](LICENSE). Wer LorzSaaS verändert und als Netzwerkdienst anbietet, muss den Quellcode der Änderungen bereitstellen.
+[AGPL-3.0](LICENSE). Wer LorzoBase verändert und als Netzwerkdienst anbietet, muss den Quellcode der Änderungen bereitstellen.

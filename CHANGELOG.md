@@ -55,7 +55,7 @@ Erste lauffähige MVP-Version (Phase 1 sowie Teile von Phase 2, 3 und 5).
 - **supabase-compat**: `/auth/v1` (signup, token password/refresh, logout, user, recover) mit GoTrue-Fehlercodes, `/rest/v1`, `auth.uid()`, `auth.jwt()`, `auth.role()`, `auth.email()`; sofortiger Token-Widerruf.
 - **Server**: Fastify mit Helmet/CSP, CORS, Rate-Limit, Kompression, CSRF-Origin-Prüfung, OpenAPI (`/api/openapi.json`), Health-Checks, Graceful Shutdown, Betriebsmodi `all|api|worker`, Setup-Assistent mit Einmal-Token, Plattform-Admin-API, DSGVO-Datenexport und Kontolöschung mit Pseudonymisierung.
 - **Admin-Dashboard**: Übersicht (Ressourcen, DB-Größe, Verbindungen, Jobs, Mail-Fehler), Benutzer (Suche, Sperren, Sessions beenden), Mandanten (Sperren/Aktivieren), Jobs, Audit-Log, Sicherheit (2FA, Sessions), System; DE/EN, Hell/Dunkel/System, responsiv, Bestätigungsdialoge.
-- **SDK** `@lorzsaas/sdk`: Auth, Mandanten, Query-Builder, RPC, typisierte Fehler; Cookie- und Token-Modus; Schutz gegen API-Keys im Browser.
+- **SDK** `@lorzobase/sdk`: Auth, Mandanten, Query-Builder, RPC, typisierte Fehler; Cookie- und Token-Modus; Schutz gegen API-Keys im Browser.
 - **Docker**: Multi-Stage-Image ohne `node_modules`, non-root, read-only, Healthcheck; Compose-Installation mit Secret-Generator.
 - **CI/CD**: Lint, Typen, Grenzen, Tests gegen PostgreSQL, Bundle-Build, `pnpm audit`, gitleaks, zizmor, Multi-Arch-Build; Release nach GHCR mit SBOM und Provenance; Dependabot.
 - **Benchmarks** für 100k/1M/10M Datensätze und 10/100/1000 VUs; Dokumentation (Analyse, OSS-Bewertung, Threat Model, Roadmap, ADRs, FridgeOS-Migrationsplan, Fehlercodes, Betrieb).

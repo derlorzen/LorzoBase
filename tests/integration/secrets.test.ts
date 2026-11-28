@@ -1,4 +1,4 @@
-import { KeyRing, SecretStore } from "@lorzsaas/secrets";
+import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   createAdmin,
@@ -133,7 +133,7 @@ describe("secrets", () => {
   });
 
   it("keeps secret tables unreachable for the API role", async () => {
-    const { withContext } = await import("@lorzsaas/database");
+    const { withContext } = await import("@lorzobase/database");
     await expect(
       withContext(
         t.lorz.pools.get("api"),

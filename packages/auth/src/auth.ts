@@ -1,8 +1,8 @@
 import { passkey } from "@better-auth/passkey";
-import { auditAs } from "@lorzsaas/audit";
-import { deriveKey, type EventBus, type Logger, LorzError } from "@lorzsaas/core";
-import { withServiceTransaction } from "@lorzsaas/database";
-import type { Mailer } from "@lorzsaas/mail";
+import { auditAs } from "@lorzobase/audit";
+import { deriveKey, type EventBus, type Logger, LorzError } from "@lorzobase/core";
+import { withServiceTransaction } from "@lorzobase/database";
+import type { Mailer } from "@lorzobase/mail";
 import bcrypt from "bcryptjs";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";

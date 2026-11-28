@@ -1,4 +1,4 @@
--- LorzSaaS core schema: request identity helpers used by RLS policies.
+-- LorzoBase core schema: request identity helpers used by RLS policies.
 -- Settings are always applied transaction-locally by the server (see packages/database/src/context.ts).
 
 create schema if not exists lorz;

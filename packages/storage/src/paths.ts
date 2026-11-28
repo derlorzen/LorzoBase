@@ -1,4 +1,4 @@
-import { LorzError } from "@lorzsaas/core";
+import { LorzError } from "@lorzobase/core";
 
 const SEGMENT = /^[\p{L}\p{N} ._()@+,=&'!~-]{1,255}$/u;
 

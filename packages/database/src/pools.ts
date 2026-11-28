@@ -1,4 +1,4 @@
-import { type Logger, maskConnectionString } from "@lorzsaas/core";
+import { type Logger, maskConnectionString } from "@lorzobase/core";
 import pg from "pg";
 import { connectionStringFor, deriveRolePassword, roleNames } from "./roles";
 
@@ -46,7 +46,7 @@ export class Pools {
   constructor(
     private readonly settings: DatabaseSettings,
     private readonly logger?: Logger,
-    private readonly appName = "lorzsaas",
+    private readonly appName = "lorzobase",
   ) {
     this.urls = resolveConnectionStrings(settings);
   }

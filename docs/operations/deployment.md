@@ -3,7 +3,7 @@
 ## Standard: Docker Compose
 
 ```bash
-git clone https://github.com/derlorzen/LorzSaaS- lorzsaas && cd lorzsaas
+git clone https://github.com/derlorzen/LorzoBase lorzobase && cd lorzobase
 ./scripts/init-env.sh                 # erzeugt .env mit Zufalls-Secrets (Modus 600)
 docker compose up -d
 docker compose logs app | grep setupToken
@@ -22,7 +22,7 @@ Für echten E-Mail-Versand setzt du in `.env` `MAIL_TRANSPORT=smtp`, `SMTP_URL=s
 
 ### Coolify
 
-Ressource „Docker Compose“ mit diesem Repository anlegen (oder Image `ghcr.io/derlorzen/lorzsaas:<version>`). Die Variablen aus `.env` setzt du als Secrets in Coolify. Die Domain wird auf den Service `app`, Port 3000, gelegt und `TRUST_PROXY=1` gesetzt. Coolify übernimmt TLS.
+Ressource „Docker Compose“ mit diesem Repository anlegen (oder Image `ghcr.io/derlorzen/lorzobase:<version>`). Die Variablen aus `.env` setzt du als Secrets in Coolify. Die Domain wird auf den Service `app`, Port 3000, gelegt und `TRUST_PROXY=1` gesetzt. Coolify übernimmt TLS.
 
 ## Bestehender PostgreSQL-Server (Shared Infrastructure)
 

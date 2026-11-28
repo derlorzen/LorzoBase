@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Logger, sha256Hex } from "@lorzsaas/core";
+import { type Logger, sha256Hex } from "@lorzobase/core";
 import pg from "pg";
 import { quoteIdent } from "./roles";
 
@@ -25,7 +25,7 @@ export interface MigrationPlan {
 
 /** "0001_name.sql" (modules) or "20260820060251_name.sql" (Supabase-style timestamps in projects). */
 const FILE_RE = /^\d{4,14}_[A-Za-z0-9_-]+\.sql$/;
-/** Advisory lock key: hashtext('lorzsaas:migrations') – constant across instances. */
+/** Advisory lock key: hashtext('lorzobase:migrations') – constant across instances. */
 const LOCK_KEY = 0x4c6f727a;
 
 export function loadMigrations(sources: readonly MigrationSource[]): Migration[] {
@@ -94,7 +94,7 @@ export interface MigrateOptions {
  */
 export async function migrate(opts: MigrateOptions): Promise<MigrationPlan> {
   const all = loadMigrations(opts.sources);
-  const client = new pg.Client({ connectionString: opts.url, application_name: "lorzsaas-migrate" });
+  const client = new pg.Client({ connectionString: opts.url, application_name: "lorzobase-migrate" });
   await client.connect();
   try {
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);

@@ -1,4 +1,4 @@
-import type { Queryable } from "@lorzsaas/database";
+import type { Queryable } from "@lorzobase/database";
 import type { DataApiConfig, ForeignKey, RpcInfo, TableInfo } from "./types";
 
 const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;

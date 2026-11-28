@@ -1,7 +1,7 @@
 // Example function module for LORZ_FUNCTIONS_DIR (trusted, pre-built ESM; bundle your own
 // dependencies with esbuild). The default export is a definition or an array of definitions.
 
-/** @type {import("@lorzsaas/functions").FunctionDefinition} */
+/** @type {import("@lorzobase/functions").FunctionDefinition} */
 const hello = {
   name: "hello",
   description: "Greets the caller",
@@ -11,7 +11,7 @@ const hello = {
   handler: ({ input }) => ({ greeting: `Hello ${String(input?.name ?? "world").slice(0, 40)}` }),
 };
 
-/** @type {import("@lorzsaas/functions").FunctionDefinition} */
+/** @type {import("@lorzobase/functions").FunctionDefinition} */
 const nightlyReport = {
   name: "nightly-report",
   description: "Runs every night as background job",

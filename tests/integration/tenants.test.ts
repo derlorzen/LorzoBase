@@ -55,7 +55,7 @@ describe("tenancy", () => {
 
   it("enforces RLS even when the service layer is bypassed", async () => {
     // Direct SQL as the API role with the outsider identity: no rows visible, no rows updatable.
-    const { withContext } = await import("@lorzsaas/database");
+    const { withContext } = await import("@lorzobase/database");
     const rows = await withContext(
       t.lorz.pools.get("api"),
       {
@@ -79,7 +79,7 @@ describe("tenancy", () => {
   });
 
   it("does not leak tenant context between pooled connections", async () => {
-    const { withContext } = await import("@lorzsaas/database");
+    const { withContext } = await import("@lorzobase/database");
     const pool = t.lorz.pools.get("api");
     await withContext(
       pool,

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { defineFunction } from "@lorzsaas/functions";
+import { defineFunction } from "@lorzobase/functions";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createAdmin, createTestApp, ORIGIN, signUpVerified, type TestContext } from "../helpers/harness";

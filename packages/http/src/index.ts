@@ -1,5 +1,5 @@
-import { ANONYMOUS, isUser, LorzError, type Principal } from "@lorzsaas/core";
-import { type DbContext, mapPgError, withContext } from "@lorzsaas/database";
+import { ANONYMOUS, isUser, LorzError, type Principal } from "@lorzobase/core";
+import { type DbContext, mapPgError, withContext } from "@lorzobase/database";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type pg from "pg";

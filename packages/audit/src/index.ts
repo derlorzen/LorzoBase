@@ -1,4 +1,4 @@
-import type { Queryable } from "@lorzsaas/database";
+import type { Queryable } from "@lorzobase/database";
 
 export const MIGRATIONS_DIR = new URL("../migrations", import.meta.url).pathname;
 

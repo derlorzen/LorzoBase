@@ -1,7 +1,7 @@
 {
-  "name": "@lorzsaas/sdk",
+  "name": "@lorzobase/sdk",
   "version": "0.2.0",
-  "description": "TypeScript client for LorzSaaS (browser, Node.js, edge).",
+  "description": "TypeScript client for LorzoBase (browser, Node.js, edge).",
   "license": "AGPL-3.0-only",
   "type": "module",
   "sideEffects": false,

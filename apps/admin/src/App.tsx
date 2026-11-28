@@ -142,7 +142,7 @@ export function App() {
       <aside className="border-b border-border bg-surface md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0">
         <div className="flex items-center justify-between gap-2 px-4 py-3 md:py-5">
           <div className="flex items-center gap-2 font-semibold">
-            <Activity className="size-5" aria-hidden /> LorzSaaS
+            <Activity className="size-5" aria-hidden /> LorzoBase
           </div>
           <div className="flex items-center gap-1">
             <Button

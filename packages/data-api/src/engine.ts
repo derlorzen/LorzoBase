@@ -1,5 +1,5 @@
-import { encodeCursor, type Principal } from "@lorzsaas/core";
-import { withContext } from "@lorzsaas/database";
+import { encodeCursor, type Principal } from "@lorzobase/core";
+import { withContext } from "@lorzobase/database";
 import type pg from "pg";
 import {
   type BuiltQuery,

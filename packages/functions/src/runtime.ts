@@ -10,11 +10,11 @@ import {
   LorzError,
   type LorzEvents,
   type Principal,
-} from "@lorzsaas/core";
-import { type Pools, withContext, withServiceTransaction } from "@lorzsaas/database";
-import type { Jobs } from "@lorzsaas/jobs";
-import { permits } from "@lorzsaas/permissions";
-import type { SecretStore } from "@lorzsaas/secrets";
+} from "@lorzobase/core";
+import { type Pools, withContext, withServiceTransaction } from "@lorzobase/database";
+import type { Jobs } from "@lorzobase/jobs";
+import { permits } from "@lorzobase/permissions";
+import type { SecretStore } from "@lorzobase/secrets";
 import type pg from "pg";
 import type { FunctionContext, FunctionDefinition } from "./define";
 import { safeFetch } from "./safe-fetch";

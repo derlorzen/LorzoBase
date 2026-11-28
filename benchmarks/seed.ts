@@ -1,10 +1,10 @@
 /**
- * Seeds a LorzSaaS database with a realistic multi-tenant workload table.
+ * Seeds a LorzoBase database with a realistic multi-tenant workload table.
  *
- *   BENCH_DATABASE_URL=postgres://postgres:...@host/db BENCH_ROLE_PREFIX=lorzsaas \
+ *   BENCH_DATABASE_URL=postgres://postgres:...@host/db BENCH_ROLE_PREFIX=lorzobase \
  *   pnpm bench:seed -- --rows 1000000 --tenants 200
  *
- * The database must already be bootstrapped and migrated (start LorzSaaS once).
+ * The database must already be bootstrapped and migrated (start LorzoBase once).
  * Writes benchmarks/results/keys.json (API keys, gitignored) and benchmarks/data-api.bench.json.
  */
 import { createHash, randomBytes } from "node:crypto";

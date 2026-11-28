@@ -4,7 +4,7 @@ type Primitive = string | number | boolean | null;
 const enc = (v: Primitive) => (v === null ? "null" : String(v));
 
 /**
- * Chainable query builder that targets the LorzSaaS data API
+ * Chainable query builder that targets the LorzoBase data API
  * (PostgREST-compatible syntax). Every resource must be exposed explicitly on the server.
  */
 export class QueryBuilder<Row = Record<string, unknown>> implements PromiseLike<Row[]> {

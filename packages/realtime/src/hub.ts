@@ -1,5 +1,5 @@
-import type { Logger, Principal } from "@lorzsaas/core";
-import { withContext } from "@lorzsaas/database";
+import type { Logger, Principal } from "@lorzobase/core";
+import { withContext } from "@lorzobase/database";
 import type pg from "pg";
 
 export interface RealtimeEvent {

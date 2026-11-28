@@ -1,8 +1,8 @@
-import { auditAs } from "@lorzsaas/audit";
-import type { LorzAuth } from "@lorzsaas/auth";
-import { LorzError, randomToken, safeEqual, sha256Hex } from "@lorzsaas/core";
-import { type Pools, withServiceTransaction } from "@lorzsaas/database";
-import { requireAuthenticated, requireUser, typed } from "@lorzsaas/http";
+import { auditAs } from "@lorzobase/audit";
+import type { LorzAuth } from "@lorzobase/auth";
+import { LorzError, randomToken, safeEqual, sha256Hex } from "@lorzobase/core";
+import { type Pools, withServiceTransaction } from "@lorzobase/database";
+import { requireAuthenticated, requireUser, typed } from "@lorzobase/http";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 

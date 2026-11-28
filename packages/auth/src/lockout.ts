@@ -1,4 +1,4 @@
-import { sha256Hex } from "@lorzsaas/core";
+import { sha256Hex } from "@lorzobase/core";
 import type pg from "pg";
 
 /**

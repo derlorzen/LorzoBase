@@ -1,5 +1,5 @@
 {
-  "name": "@lorzsaas/auth",
+  "name": "@lorzobase/auth",
   "version": "0.2.0",
   "private": true,
   "license": "AGPL-3.0-only",
@@ -8,10 +8,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@lorzsaas/core": "workspace:*",
-    "@lorzsaas/database": "workspace:*",
-    "@lorzsaas/audit": "workspace:*",
-    "@lorzsaas/mail": "workspace:*",
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
+    "@lorzobase/audit": "workspace:*",
+    "@lorzobase/mail": "workspace:*",
     "better-auth": "1.7.28",
     "@better-auth/passkey": "1.7.28",
     "jose": "6.2.18",

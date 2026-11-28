@@ -1,7 +1,7 @@
 import { Readable } from "node:stream";
-import { clampLimit, LorzError } from "@lorzsaas/core";
-import { requireAuthenticated, requirePlatformAdmin, tenantTx, typed } from "@lorzsaas/http";
-import { requirePermission } from "@lorzsaas/permissions";
+import { clampLimit, LorzError } from "@lorzobase/core";
+import { requireAuthenticated, requirePlatformAdmin, tenantTx, typed } from "@lorzobase/http";
+import { requirePermission } from "@lorzobase/permissions";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { isInlineSafe } from "./mime";

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# LorzSaaS – single application container (API, workers, admin UI).
+# LorzoBase – single application container (API, workers, admin UI).
 # Multi-arch: linux/amd64, linux/arm64 (e.g. Oracle Ampere A1).
 
 ARG NODE_IMAGE=node:22-alpine
@@ -9,7 +9,7 @@ WORKDIR /src
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 COPY . .
 RUN pnpm install --frozen-lockfile \
- && pnpm --filter @lorzsaas/admin build \
+ && pnpm --filter @lorzobase/admin build \
  && node apps/server/build.mjs
 
 FROM ${NODE_IMAGE} AS runtime
