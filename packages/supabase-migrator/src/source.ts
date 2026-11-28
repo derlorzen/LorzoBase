@@ -9,6 +9,7 @@ export async function connectSource(url: string): Promise<pg.Client> {
   const client = new pg.Client({
     connectionString: url,
     application_name: "lorzobase-supabase-migrator",
+    connectionTimeoutMillis: 10_000,
   });
   await client.connect();
   // Set after connecting: connection poolers (Supavisor) ignore startup options.

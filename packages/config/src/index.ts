@@ -21,6 +21,8 @@ export const MODULE_IDS = [
   "storage",
   "functions",
   "realtime",
+  /** Supabase migration wizard in the admin UI (opt-in: lets admins connect to external databases). */
+  "migration",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 

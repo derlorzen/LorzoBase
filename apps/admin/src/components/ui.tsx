@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2 } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
+  type ComponentType,
   forwardRef,
   type InputHTMLAttributes,
   type ReactNode,
@@ -11,12 +12,14 @@ import { useI18n } from "../lib/i18n";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "dangerSubtle";
 const variants: Record<Variant, string> = {
-  primary: "bg-accent text-accent-fg hover:opacity-90",
-  secondary: "bg-surface border border-border hover:bg-muted",
-  ghost: "hover:bg-muted",
-  danger: "bg-danger text-white hover:opacity-90",
+  primary: "bg-accent text-accent-fg shadow-xs hover:opacity-90",
+  secondary: "bg-surface border border-border shadow-xs hover:bg-muted",
+  ghost: "text-fg-muted hover:bg-muted hover:text-fg",
+  danger: "bg-danger text-white shadow-xs hover:opacity-90",
+  // Row-level destructive actions: quiet until hovered, confirmed in a dialog.
+  dangerSubtle: "text-danger hover:bg-danger/10",
 };
 
 export function Button({
@@ -33,7 +36,7 @@ export function Button({
       {...rest}
       disabled={rest.disabled || loading}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:pointer-events-none",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-[background-color,color,opacity,transform] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
         size === "sm" ? "h-8 px-3 text-sm" : "h-10 px-4 text-sm",
         variants[variant],
         className,
@@ -71,25 +74,109 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
 
 export function Card({
   title,
+  description,
   actions,
   children,
   className,
+  flush,
 }: {
   title?: ReactNode;
+  description?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   className?: string;
+  /** No inner padding (tables that run edge to edge). */
+  flush?: boolean;
 }) {
   return (
-    <section className={cx("rounded-xl border border-border bg-surface", className)}>
+    <section className={cx("min-w-0 rounded-xl border border-border bg-surface shadow-xs", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold">{title}</h2>
-          {actions}
+        <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">{title}</h2>
+            {description && <p className="mt-0.5 text-xs text-fg-muted">{description}</p>}
+          </div>
+          {actions && <div className="flex items-center gap-2">{actions}</div>}
         </header>
       )}
-      <div className="p-4">{children}</div>
+      <div className={flush ? "" : "p-4"}>{children}</div>
     </section>
+  );
+}
+
+/** Empty state: what is missing and what to do about it. */
+export function EmptyState({
+  icon: Icon,
+  title,
+  children,
+  action,
+}: {
+  icon?: ComponentType<{ className?: string }>;
+  title: string;
+  children?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="grid justify-items-center gap-2 px-4 py-10 text-center">
+      {Icon && (
+        <div className="mb-1 grid size-10 place-items-center rounded-full bg-muted text-fg-muted">
+          <Icon className="size-5" aria-hidden />
+        </div>
+      )}
+      <p className="text-sm font-medium">{title}</p>
+      {children && <div className="max-w-md text-sm text-fg-muted">{children}</div>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+/** Generic modal on the native <dialog> element (focus trap, Esc, backdrop). */
+export function Modal({
+  open,
+  title,
+  description,
+  children,
+  onClose,
+  wide,
+}: {
+  open: boolean;
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+  onClose: () => void;
+  wide?: boolean;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (!d) return;
+    if (open && !d.open) d.showModal();
+    if (!open && d.open) d.close();
+  }, [open]);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: backdrop click only; Esc closes natively
+    <dialog
+      ref={ref}
+      onClose={onClose}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+      aria-labelledby="modal-title"
+      className={cx(
+        "m-auto max-h-[90dvh] rounded-xl border border-border bg-surface p-0 text-fg shadow-xl",
+        wide ? "w-[min(94vw,720px)]" : "w-[min(94vw,480px)]",
+      )}
+    >
+      <div className="grid gap-4 p-5">
+        <div>
+          <h2 id="modal-title" className="text-base font-semibold">
+            {title}
+          </h2>
+          {description && <p className="mt-1 text-sm text-fg-muted">{description}</p>}
+        </div>
+        {children}
+      </div>
+    </dialog>
   );
 }
 
@@ -127,7 +214,7 @@ export function Stat({
   tone?: "ok" | "warn" | "danger";
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div className="rounded-xl border border-border bg-surface p-4 shadow-xs">
       <div className="text-xs font-medium text-fg-muted">{label}</div>
       <div
         className={cx(
@@ -166,7 +253,7 @@ export function ErrorBanner({ error, onRetry }: { error: unknown; onRetry?: () =
 export function Spinner() {
   const { t } = useI18n();
   return (
-    <div className="flex items-center gap-2 py-8 text-sm text-fg-muted" role="status">
+    <div className="flex items-center justify-center gap-2 px-4 py-10 text-sm text-fg-muted" role="status">
       <Loader2 className="size-4 animate-spin" aria-hidden /> {t("app.loading")}
     </div>
   );
@@ -191,27 +278,38 @@ export function DataTable<T>({
   rowKey: (r: T) => string;
 }) {
   const { t } = useI18n();
-  if (!rows.length) return <p className="py-8 text-center text-sm text-fg-muted">{t("app.empty")}</p>;
+  if (!rows.length) return <p className="px-4 py-10 text-center text-sm text-fg-muted">{t("app.empty")}</p>;
   return (
     <>
       {/* Phones: stacked cards instead of a wide table (no horizontal page scroll). */}
-      <ul className="grid gap-2 md:hidden">
-        {rows.map((r) => (
-          <li key={rowKey(r)} className="grid gap-2 rounded-lg border border-border p-3 text-sm">
-            {columns
-              .filter((c) => !c.wide)
-              .map((c) => (
-                <div key={c.key} className="flex min-w-0 items-center justify-between gap-3">
-                  {typeof c.header === "string" && (
-                    <span className="shrink-0 text-xs text-fg-muted">{c.header}</span>
-                  )}
-                  <div className="min-w-0 text-right">{c.cell(r)}</div>
+      <ul className="grid gap-2 p-3 md:hidden">
+        {rows.map((r) => {
+          const [first, ...rest] = columns;
+          const fields = rest.filter((c) => typeof c.header === "string" && c.header !== "");
+          const extra = rest.filter((c) => !(typeof c.header === "string" && c.header !== ""));
+          return (
+            <li key={rowKey(r)} className="grid gap-2 rounded-lg border border-border p-3 text-sm">
+              {first && <div className="min-w-0">{first.cell(r)}</div>}
+              {fields.length > 0 && (
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                  {fields.map((c) => (
+                    <div key={c.key} className="contents">
+                      <dt className="text-xs text-fg-muted">{c.header}</dt>
+                      <dd className="min-w-0 text-right">{c.cell(r)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {extra.map((c) => (
+                <div key={c.key} className="min-w-0 border-t border-border pt-2 empty:hidden">
+                  {c.cell(r)}
                 </div>
               ))}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
-      <div className="-mx-4 hidden overflow-x-auto md:block">
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-left text-sm">
           <thead>
             <tr className="border-b border-border text-xs text-fg-muted">
@@ -304,11 +402,22 @@ export function ConfirmDialog({
   );
 }
 
-export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
-      {actions}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+      <div className="min-w-0">
+        <h1 className="text-xl font-semibold tracking-tight text-balance">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm text-fg-muted text-pretty">{description}</p>}
+      </div>
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>}
     </div>
   );
 }

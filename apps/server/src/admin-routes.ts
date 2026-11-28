@@ -29,10 +29,12 @@ let lastCpuAt = Date.now();
 function cpuPercent(): number {
   const now = Date.now();
   const cur = process.cpuUsage(lastCpu);
-  const pct = ((cur.user + cur.system) / 1000 / Math.max(1, now - lastCpuAt)) * 100;
+  // Normalised to the machine: 100 % = all cores busy (process time can exceed wall time on multi-core).
+  const pct =
+    ((cur.user + cur.system) / 1000 / Math.max(1, now - lastCpuAt) / os.availableParallelism()) * 100;
   lastCpu = process.cpuUsage();
   lastCpuAt = now;
-  return Math.round(pct * 10) / 10;
+  return Math.min(100, Math.round(pct * 10) / 10);
 }
 
 export function registerAdminRoutes(appRaw: FastifyInstance, deps: AdminDeps): void {

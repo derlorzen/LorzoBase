@@ -4,6 +4,14 @@ Paket `@lorzobase/supabase-migrator`, bedient über die CLI `lorz supabase:*`. Z
 
 > **Optionales Werkzeug.** LorzoBase ist eine eigenständige Plattform; der Migrator ist nur für den einmaligen Umzug gedacht. Der Server lädt das Paket nicht, es wird ausschließlich von der CLI benutzt.
 
+## Oberfläche im Admin
+
+Mit dem Modul `migration` (`LORZ_MODULES=…,migration`, standardmäßig aus) gibt es unter **Admin → Betrieb → Migration** einen Assistenten mit denselben Schritten wie die CLI: Analyse (gefiltert nach Kategorie, Bericht als Markdown), Schema & Rechte (Grant-Migration und Cron-Functions zum Kopieren/Herunterladen), Benutzer (erst Probelauf, dann Import), Daten, Dateien, Secrets und ein Prüfprotokoll. Lange Schritte laufen im Hintergrund; Tabellen und Dateien erscheinen live mit ihrem Prüfergebnis.
+
+- Verbindungs-URL und Service-Key liegen **nur im Arbeitsspeicher** der Instanz, gehören dem Admin, der die Sitzung geöffnet hat, und verfallen nach 2 Stunden Inaktivität. Sie werden nie gespeichert, geloggt oder an den Browser zurückgegeben.
+- Das Modul ist opt-in, weil es Administratoren erlaubt, vom Server aus Verbindungen zu beliebigen Datenbanken aufzubauen. Nach dem Umzug wieder abschalten.
+- Bei mehreren Instanzen hinter einem Load Balancer den Assistenten auf einer Instanz bedienen (Sitzungen sind pro Instanz).
+
 ## Grundsätze
 
 - **Die Quelle wird nur gelesen.** Jede Verbindung zur Supabase-Datenbank setzt `default_transaction_read_only = on`; Schreibversuche scheitern in PostgreSQL. Ein Test stellt das sicher. Empfohlen ist zusätzlich ein eigener Read-only-Datenbankbenutzer in Supabase.

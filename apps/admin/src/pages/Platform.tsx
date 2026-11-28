@@ -1,3 +1,4 @@
+import { HardDrive, KeyRound, Plus, RefreshCw, SquareFunction } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import {
   Badge,
@@ -6,8 +7,10 @@ import {
   type Column,
   ConfirmDialog,
   DataTable,
+  EmptyState,
   ErrorBanner,
   Input,
+  Modal,
   PageHeader,
   Spinner,
 } from "../components/ui";
@@ -45,6 +48,7 @@ export function Storage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);
   const [pending, setPending] = useState<BucketRow | null>(null);
+  const [creating, setCreating] = useState(false);
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -70,6 +74,7 @@ export function Storage() {
         },
       });
       form.reset();
+      setCreating(false);
       await reload();
     } catch (err) {
       setFormError(err);
@@ -104,13 +109,14 @@ export function Storage() {
       key: "flags",
       header: "",
       wide: true,
-      cell: (b) => (
-        <div className="flex flex-wrap gap-1">
-          {b.public && <Badge tone="warn">{t("storage.public")}</Badge>}
-          {b.tenantScoped && <Badge>{t("storage.tenantScoped")}</Badge>}
-          {b.encrypted && <Badge tone="ok">{t("storage.encrypted")}</Badge>}
-        </div>
-      ),
+      cell: (b) =>
+        !b.public && !b.tenantScoped && !b.encrypted ? null : (
+          <div className="flex flex-wrap gap-1">
+            {b.public && <Badge tone="warn">{t("storage.public")}</Badge>}
+            {b.tenantScoped && <Badge>{t("storage.tenantScoped")}</Badge>}
+            {b.encrypted && <Badge tone="ok">{t("storage.encrypted")}</Badge>}
+          </div>
+        ),
     },
     {
       key: "objects",
@@ -124,7 +130,13 @@ export function Storage() {
       header: <span className="sr-only">Actions</span>,
       className: "text-right whitespace-nowrap",
       cell: (b) => (
-        <Button size="sm" variant="ghost" disabled={b.objects > 0} onClick={() => setPending(b)}>
+        <Button
+          size="sm"
+          variant="dangerSubtle"
+          disabled={b.objects > 0}
+          title={b.objects > 0 ? t("storage.deleteNotEmpty") : undefined}
+          onClick={() => setPending(b)}
+        >
           {t("storage.delete")}
         </Button>
       ),
@@ -134,22 +146,52 @@ export function Storage() {
   if (loading && !data) return <Spinner />;
   return (
     <>
-      <PageHeader title={t("storage.title")} />
-      <ErrorBanner error={error ?? formError} onRetry={reload} />
-      <div className="mt-3 grid gap-4 lg:grid-cols-[1fr_340px]">
-        <Card
-          title={t("storage.title")}
-          actions={
-            <span className="text-xs text-fg-muted">
-              {t("storage.drivers")}: {data?.drivers.join(", ")}
-            </span>
-          }
-        >
+      <PageHeader
+        title={t("storage.title")}
+        description={t("storage.description")}
+        actions={
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden />
+            {t("storage.new")}
+          </Button>
+        }
+      />
+      <ErrorBanner error={error ?? (creating ? null : formError)} onRetry={reload} />
+      <Card
+        flush
+        className="mt-3"
+        title={t("storage.buckets")}
+        description={`${t("storage.drivers")}: ${data?.drivers.join(", ") ?? "–"}`}
+      >
+        {data && data.items.length === 0 ? (
+          <EmptyState
+            icon={HardDrive}
+            title={t("storage.emptyTitle")}
+            action={
+              <Button onClick={() => setCreating(true)}>
+                <Plus className="size-4" aria-hidden />
+                {t("storage.new")}
+              </Button>
+            }
+          >
+            {t("storage.emptyText")}
+          </EmptyState>
+        ) : (
           <DataTable rows={data?.items ?? []} columns={columns} rowKey={(b) => b.name} />
-        </Card>
-        <Card title={t("storage.new")}>
-          <form className="grid gap-3" onSubmit={create}>
-            <Input label={t("storage.name")} name="name" required pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
+        )}
+      </Card>
+      <Modal open={creating} title={t("storage.new")} onClose={() => setCreating(false)}>
+        <form className="grid gap-4" onSubmit={create}>
+          <ErrorBanner error={formError} />
+          <Input
+            label={t("storage.name")}
+            name="name"
+            required
+            pattern="[a-z0-9][a-z0-9_\-]{1,62}"
+            placeholder="avatars"
+            autoComplete="off"
+          />
+          <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">
               {t("storage.driver")}
               <select name="driver" className="h-10 rounded-lg border border-border bg-surface px-3 text-sm">
@@ -161,17 +203,23 @@ export function Storage() {
               </select>
             </label>
             <Input label={t("storage.maxSize")} name="maxSize" type="number" min={1} defaultValue={50} />
-            <Input label={t("storage.mimeTypes")} name="mime" placeholder="image/*, application/pdf" />
-            <Input label={t("storage.retention")} name="retention" type="number" min={1} />
+          </div>
+          <Input label={t("storage.mimeTypes")} name="mime" placeholder="image/*, application/pdf" />
+          <Input label={t("storage.retention")} name="retention" type="number" min={1} />
+          <fieldset className="grid gap-2 rounded-lg border border-border p-3">
+            <legend className="px-1 text-xs font-medium text-fg-muted">{t("storage.access")}</legend>
             <Check label={t("storage.tenantScoped")} name="tenantScoped" defaultChecked />
             <Check label={t("storage.encrypted")} name="encrypted" />
             <Check label={t("storage.public")} name="public" />
+          </fieldset>
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setCreating(false)}>{t("app.cancel")}</Button>
             <Button type="submit" variant="primary" loading={busy}>
-              {t("storage.new")}
+              {t("storage.create")}
             </Button>
-          </form>
-        </Card>
-      </div>
+          </div>
+        </form>
+      </Modal>
       <ConfirmDialog
         open={pending !== null}
         title={pending?.name ?? ""}
@@ -200,6 +248,8 @@ export function Secrets() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);
   const [pending, setPending] = useState<SecretRow | null>(null);
+  /** null = closed; name "" = new secret, otherwise new version of that secret. */
+  const [editing, setEditing] = useState<{ name: string } | null>(null);
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -216,6 +266,7 @@ export function Secrets() {
         },
       });
       form.reset();
+      setEditing(null);
       await reload();
     } catch (err) {
       setFormError(err);
@@ -242,9 +293,14 @@ export function Secrets() {
       header: <span className="sr-only">Actions</span>,
       className: "text-right whitespace-nowrap",
       cell: (s) => (
-        <Button size="sm" variant="ghost" onClick={() => setPending(s)}>
-          {t("secrets.delete")}
-        </Button>
+        <div className="flex justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setEditing({ name: s.name })}>
+            {t("secrets.rotate")}
+          </Button>
+          <Button size="sm" variant="dangerSubtle" onClick={() => setPending(s)}>
+            {t("secrets.delete")}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -252,30 +308,60 @@ export function Secrets() {
   if (loading && !data) return <Spinner />;
   return (
     <>
-      <PageHeader title={t("secrets.title")} />
-      <p className="mb-3 text-sm text-fg-muted">{t("secrets.intro")}</p>
-      <ErrorBanner error={error ?? formError} onRetry={reload} />
-      <div className="mt-3 grid gap-4 lg:grid-cols-[1fr_340px]">
-        <Card>
+      <PageHeader
+        title={t("secrets.title")}
+        description={t("secrets.intro")}
+        actions={
+          <Button variant="primary" onClick={() => setEditing({ name: "" })}>
+            <Plus className="size-4" aria-hidden />
+            {t("secrets.new")}
+          </Button>
+        }
+      />
+      <ErrorBanner error={error ?? (editing ? null : formError)} onRetry={reload} />
+      <Card flush className="mt-3">
+        {data && data.items.length === 0 ? (
+          <EmptyState icon={KeyRound} title={t("secrets.emptyTitle")}>
+            {t("secrets.emptyText")}
+          </EmptyState>
+        ) : (
           <DataTable rows={data?.items ?? []} columns={columns} rowKey={(s) => s.name} />
-        </Card>
-        <Card title={t("secrets.save")}>
-          <form className="grid gap-3" onSubmit={save} autoComplete="off">
-            <Input label={t("secrets.name")} name="name" required pattern="[A-Z][A-Z0-9_]{1,63}" />
-            <Input
-              label={t("secrets.value")}
-              name="value"
-              type="password"
-              required
-              autoComplete="new-password"
-            />
-            <Input label={t("secrets.description")} name="description" maxLength={500} />
+        )}
+      </Card>
+      <Modal
+        open={editing !== null}
+        title={editing?.name ? `${t("secrets.rotate")}: ${editing.name}` : t("secrets.new")}
+        description={t("secrets.writeOnly")}
+        onClose={() => setEditing(null)}
+      >
+        <form className="grid gap-4" onSubmit={save} autoComplete="off" key={editing?.name ?? "closed"}>
+          <ErrorBanner error={formError} />
+          <Input
+            label={t("secrets.name")}
+            name="name"
+            required
+            pattern="[A-Z][A-Z0-9_]{1,63}"
+            placeholder="OPENAI_API_KEY"
+            defaultValue={editing?.name ?? ""}
+            readOnly={Boolean(editing?.name)}
+            className="font-mono"
+          />
+          <Input
+            label={t("secrets.value")}
+            name="value"
+            type="password"
+            required
+            autoComplete="new-password"
+          />
+          <Input label={t("secrets.description")} name="description" maxLength={500} />
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setEditing(null)}>{t("app.cancel")}</Button>
             <Button type="submit" variant="primary" loading={busy}>
               {t("secrets.save")}
             </Button>
-          </form>
-        </Card>
-      </div>
+          </div>
+        </form>
+      </Modal>
       <ConfirmDialog
         open={pending !== null}
         title={pending?.name ?? ""}
@@ -373,12 +459,22 @@ export function Functions() {
     <>
       <PageHeader
         title={t("functions.title")}
-        actions={<Button onClick={() => void reload()}>{t("app.retry")}</Button>}
+        description={t("functions.description")}
+        actions={
+          data && data.items.length > 0 ? (
+            <Button onClick={() => void reload()} loading={loading}>
+              <RefreshCw className="size-4" aria-hidden />
+              {t("app.refresh")}
+            </Button>
+          ) : undefined
+        }
       />
       <ErrorBanner error={error} onRetry={reload} />
-      <Card>
+      <Card flush>
         {data && data.items.length === 0 ? (
-          <p className="text-sm text-fg-muted">{t("functions.none")}</p>
+          <EmptyState icon={SquareFunction} title={t("functions.emptyTitle")}>
+            {t("functions.none")}
+          </EmptyState>
         ) : (
           <DataTable rows={data?.items ?? []} columns={columns} rowKey={(f) => f.name} />
         )}

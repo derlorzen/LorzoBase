@@ -1,4 +1,3 @@
-import { ShieldCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Button, ErrorBanner, Input } from "../components/ui";
 import { api } from "../lib/api";
@@ -59,8 +58,13 @@ export function Login({ onSignedIn }: { onSignedIn: () => void }) {
         onSubmit={submit}
         className="grid w-full max-w-sm gap-4 rounded-2xl border border-border bg-surface p-6 shadow-sm"
       >
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="size-5" aria-hidden />
+        <div className="grid gap-3">
+          <div className="flex items-center gap-2.5 font-semibold tracking-tight">
+            <span className="grid size-7 place-items-center rounded-lg bg-accent text-[13px] font-bold text-accent-fg">
+              L
+            </span>
+            LorzoBase
+          </div>
           <h1 className="text-base font-semibold">{t("login.title")}</h1>
         </div>
         <ErrorBanner error={error} />

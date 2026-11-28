@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { ListChecks, RefreshCw, Search } from "lucide-react";
 import { useState } from "react";
 import {
   Badge,
@@ -7,6 +7,7 @@ import {
   type Column,
   ConfirmDialog,
   DataTable,
+  EmptyState,
   ErrorBanner,
   Input,
   PageHeader,
@@ -48,7 +49,7 @@ function Footer({ hasMore, loading, onMore }: { hasMore: boolean; loading: boole
   const { t } = useI18n();
   if (!hasMore) return null;
   return (
-    <div className="mt-3 flex justify-center">
+    <div className="flex justify-center border-t border-border p-3">
       <Button onClick={onMore} loading={loading}>
         {t("app.loadMore")}
       </Button>
@@ -147,7 +148,7 @@ export function Users({ selfId }: { selfId: string }) {
                 {t("users.unban")}
               </Button>
             ) : (
-              <Button size="sm" variant="danger" onClick={() => setPending({ kind: "ban", user: u })}>
+              <Button size="sm" variant="dangerSubtle" onClick={() => setPending({ kind: "ban", user: u })}>
                 {t("users.ban")}
               </Button>
             )}
@@ -159,8 +160,10 @@ export function Users({ selfId }: { selfId: string }) {
   return (
     <>
       <PageHeader title={t("users.title")} actions={<SearchBox value={q} onChange={setQ} />} />
-      <Card>
-        <ErrorBanner error={list.error ?? error} onRetry={list.reload} />
+      <Card flush>
+        <div className="p-3 empty:hidden">
+          <ErrorBanner error={list.error ?? error} onRetry={list.reload} />
+        </div>
         {list.loading && !list.items.length ? (
           <Spinner />
         ) : (
@@ -264,7 +267,7 @@ export function Tenants() {
       className: "text-right",
       cell: (r) =>
         r.status === "active" ? (
-          <Button size="sm" variant="danger" onClick={() => setPending(r)}>
+          <Button size="sm" variant="dangerSubtle" onClick={() => setPending(r)}>
             {t("tenants.suspend")}
           </Button>
         ) : (
@@ -277,8 +280,10 @@ export function Tenants() {
   return (
     <>
       <PageHeader title={t("tenants.title")} actions={<SearchBox value={q} onChange={setQ} />} />
-      <Card>
-        <ErrorBanner error={list.error ?? error} onRetry={list.reload} />
+      <Card flush>
+        <div className="p-3 empty:hidden">
+          <ErrorBanner error={list.error ?? error} onRetry={list.reload} />
+        </div>
         {list.loading && !list.items.length ? (
           <Spinner />
         ) : (
@@ -357,8 +362,10 @@ export function Audit() {
         title={t("audit.title")}
         actions={<SearchBox value={q} onChange={setQ} placeholder={t("audit.filter")} />}
       />
-      <Card>
-        <ErrorBanner error={list.error} onRetry={list.reload} />
+      <Card flush>
+        <div className="p-3 empty:hidden">
+          <ErrorBanner error={list.error} onRetry={list.reload} />
+        </div>
         {list.loading && !list.items.length ? (
           <Spinner />
         ) : (
@@ -401,14 +408,21 @@ export function Jobs() {
     <>
       <PageHeader
         title={t("jobs.title")}
-        actions={<Button onClick={() => void reload()}>{t("app.retry")}</Button>}
+        actions={
+          <Button onClick={() => void reload()} loading={loading}>
+            <RefreshCw className="size-4" aria-hidden />
+            {t("app.refresh")}
+          </Button>
+        }
       />
-      <Card>
+      <Card flush>
         {error && (error as { code?: string }).code === "MODULE_DISABLED" ? (
-          <p className="text-sm text-fg-muted">{t("jobs.disabled")}</p>
+          <EmptyState icon={ListChecks} title={t("jobs.disabled")} />
         ) : (
           <>
-            <ErrorBanner error={error} onRetry={reload} />
+            <div className="p-3 empty:hidden">
+              <ErrorBanner error={error} onRetry={reload} />
+            </div>
             {loading && !data ? (
               <Spinner />
             ) : (
