@@ -98,6 +98,8 @@ const baseSchema = z.object({
   // --- Supabase compatibility ----------------------------------------------
   COMPAT_PUBLISHABLE_KEY: z.string().min(16).optional(),
   LORZ_DATA_API_CONFIG: z.string().optional(),
+  /** Project directory (migrations/, functions/, data-api.json, lorz.config.mjs). */
+  LORZ_PROJECT_DIR: z.string().optional(),
   LORZ_ADMIN_DIR: z.string().optional(),
   LORZ_MIGRATIONS_ROOT: z.string().optional(),
   COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),

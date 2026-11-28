@@ -23,7 +23,8 @@ export interface MigrationPlan {
   unknown: { module: string; name: string }[];
 }
 
-const FILE_RE = /^\d{4}_[a-z0-9_]+\.sql$/;
+/** "0001_name.sql" (modules) or "20260820060251_name.sql" (Supabase-style timestamps in projects). */
+const FILE_RE = /^\d{4,14}_[A-Za-z0-9_-]+\.sql$/;
 /** Advisory lock key: hashtext('lorzsaas:migrations') – constant across instances. */
 const LOCK_KEY = 0x4c6f727a;
 

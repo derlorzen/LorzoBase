@@ -19,6 +19,7 @@ export function registerFunctionRoutes(
 ): void {
   app.register(async (scope) => {
     // Keep the raw body: webhook signatures are computed over the exact bytes.
+    if (scope.hasContentTypeParser("application/json")) scope.removeContentTypeParser("application/json");
     scope.addContentTypeParser(
       "application/json",
       { parseAs: "buffer", bodyLimit: opts.bodyLimit },

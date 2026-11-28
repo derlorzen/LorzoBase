@@ -13,6 +13,21 @@ export function sendResult(reply: FastifyReply, r: DataResult): FastifyReply {
   return reply.type("application/json; charset=utf-8").send(r.body);
 }
 
+/** PostgREST semantics for `Accept: application/vnd.pgrst.object+json` (supabase-js `.single()`). */
+export function singleObject(r: DataResult): DataResult {
+  if (r.body === null || !r.body.startsWith("[")) return r;
+  const rows = JSON.parse(r.body) as unknown[];
+  if (rows.length !== 1) {
+    throw new DataApiError(
+      406,
+      "PGRST116",
+      "JSON object requested, multiple (or no) rows returned",
+      `The result contains ${rows.length} rows`,
+    );
+  }
+  return { ...r, body: JSON.stringify(rows[0]) };
+}
+
 export function sendDataError(reply: FastifyReply, err: DataApiError, style: ErrorStyle): FastifyReply {
   const status = err.status;
   if (style === "postgrest") {
@@ -51,7 +66,11 @@ export function registerDataRoutes(
     (fn: (req: FastifyRequest) => Promise<DataResult>) =>
     async (req: FastifyRequest, reply: FastifyReply) => {
       try {
-        return sendResult(reply, await fn(req));
+        const result = await fn(req);
+        if (String(req.headers.accept ?? "").includes("application/vnd.pgrst.object+json")) {
+          return sendResult(reply, singleObject(result));
+        }
+        return sendResult(reply, result);
       } catch (err) {
         if (err instanceof DataApiError) return sendDataError(reply, err, opts.style);
         throw err;

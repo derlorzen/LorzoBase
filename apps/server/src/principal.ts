@@ -15,6 +15,8 @@ export interface PrincipalResolverDeps {
   auth: LorzAuth;
   apiPool: pg.Pool;
   compat: { tokens: AccessTokens; sessions: SessionStore } | null;
+  /** Supabase clients send the publishable (anon) key as bearer token when signed out. */
+  publishableKey?: string | undefined;
   tenantsEnabled: boolean;
 }
 
@@ -34,6 +36,7 @@ export async function resolvePrincipal(
   if (authz) {
     if (!authz.startsWith("Bearer ")) return null;
     const token = authz.slice(7).trim();
+    if (deps.publishableKey && token === deps.publishableKey) return { principal: ANONYMOUS, method: "none" };
     if (deps.tenantsEnabled && looksLikeApiKey(token)) {
       const rows = await withContext(
         deps.apiPool,

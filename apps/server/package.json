@@ -37,9 +37,13 @@
     "@lorzsaas/secrets": "workspace:*",
     "@lorzsaas/storage": "workspace:*",
     "@lorzsaas/functions": "workspace:*",
-    "@lorzsaas/realtime": "workspace:*"
+    "@lorzsaas/realtime": "workspace:*",
+    "@supabase/postgrest-typegen": "0.8.1"
   },
   "devDependencies": {
     "esbuild": "0.28.2"
+  },
+  "bin": {
+    "lorz": "dist/cli.mjs"
   }
 }

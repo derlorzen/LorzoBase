@@ -48,7 +48,10 @@ import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
 import { type AuthMethod, resolvePrincipal } from "./principal";
+import { type AppModule, moduleDataApi, resolveModules } from "./project";
 import { registerSecretRoutes } from "./secret-routes";
+
+export { type AppModule, defineModule, type ModuleContext } from "./project";
 
 export const VERSION = "0.2.0";
 
@@ -62,6 +65,8 @@ export interface BuildOptions {
   disableAuthRateLimit?: boolean;
   /** Server functions registered in code (in addition to LORZ_FUNCTIONS_DIR). */
   functions?: FunctionDefinition[];
+  /** Application modules registered in code (in addition to LORZ_PROJECT_DIR). */
+  modules?: AppModule[];
 }
 
 export interface LorzApp {
@@ -95,6 +100,8 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   const pools = new Pools(cfg, logger, cfg.dbRolePrefix);
   const events = new EventBus(logger);
   const catalog = new PermissionCatalog();
+  const appModules = await resolveModules(cfg, opts.modules ?? []);
+  for (const m of appModules) if (m.permissions?.length) catalog.register(...m.permissions);
   const transport: MailTransport =
     opts.mailTransport ??
     (cfg.MAIL_TRANSPORT === "smtp" && cfg.SMTP_URL
@@ -313,6 +320,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         : {}),
     });
     if (opts.functions?.length) functions.register(...opts.functions);
+    for (const m of appModules) if (m.functions?.length) functions.register(...m.functions);
     if (cfg.LORZ_FUNCTIONS_DIR) {
       const n = await functions.loadDirectory(cfg.LORZ_FUNCTIONS_DIR);
       logger.info({ count: n, dir: cfg.LORZ_FUNCTIONS_DIR }, "functions loaded");
@@ -346,6 +354,17 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }) as unknown as FastifyInstance;
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
+  // Like PostgREST, accept an empty body with Content-Type: application/json (supabase-js sends it on DELETE).
+  app.removeContentTypeParser("application/json");
+  app.addContentTypeParser("application/json", { parseAs: "string" }, (_req, body, done) => {
+    const text = (body as string).trim();
+    if (text === "") return done(null, undefined);
+    try {
+      done(null, JSON.parse(text));
+    } catch {
+      done(Object.assign(new Error("invalid JSON body"), { statusCode: 400 }), undefined);
+    }
+  });
   app.decorateRequest("principal", null as never);
   app.decorateRequest("authMethod", "none");
 
@@ -432,6 +451,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       auth,
       apiPool: pools.get("api"),
       compat,
+      publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
       tenantsEnabled: cfg.modules.has("tenants"),
     });
     if (!resolved) {
@@ -552,6 +572,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   let engine: DataEngine | null = null;
   const dataConfig = mergeConfigs(
     opts.dataApi ?? {},
+    moduleDataApi(appModules),
     cfg.LORZ_DATA_API_CONFIG ? loadDataApiConfig(cfg.LORZ_DATA_API_CONFIG) : {},
   );
   if (cfg.modules.has("data-api")) {
@@ -575,6 +596,13 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   if (storage) registerStorageRoutes(app, storage, cfg.STORAGE_MAX_UPLOAD_BYTES);
   if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES });
   if (realtime) registerRealtimeRoutes(app, realtime);
+  const moduleContext = { config: cfg, pools, logger, events, catalog, jobs, secrets, storage, realtime };
+  for (const m of appModules) {
+    if (!m.routes) continue;
+    await app.register(async (scope) => {
+      await m.routes?.(scope, { ...moduleContext, logger: logger.child({ module: m.name }) });
+    });
+  }
 
   // --- Admin UI (static SPA) -------------------------------------------------------------
   const adminDir = cfg.LORZ_ADMIN_DIR ?? join(process.cwd(), "apps/admin/dist");

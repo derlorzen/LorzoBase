@@ -41,3 +41,17 @@ TypeScript 6.0 (Apache-2.0), Vite 8, Tailwind 4, React 19, lucide-react (ISC), B
 ## Agent-Skills im Repository
 
 Unter `.claude/skills` liegen unveränderte Skills für Security-Reviews (Trail of Bits: sharp-edges, supply-chain-risk-auditor, differential-review, agentic-actions-auditor; CC BY-SA 4.0) und PostgreSQL (Supabase agent-skills; MIT). Siehe `.claude/skills/THIRD_PARTY.md`.
+
+## Laufende Bewertung fertiger Bausteine
+
+Vor jedem neuen Baustein wird geprüft, ob es eine gepflegte, lizenzkompatible Lösung gibt.
+
+| Bedarf                         | Kandidat                                                                      | Entscheidung                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Typ-Generierung                | `@supabase/postgrest-typegen` (MIT, 11/2026; Engine von `supabase gen types`) | **übernommen**: identische `Database`-Typen wie Supabase                        |
+| Formatierung der Typen         | `oxfmt` (optionale Abhängigkeit des Generators)                               | nicht übernommen: Formatierung über den eigenen Formatter im Projekt            |
+| Schema-Diff (`db diff`)        | `@pgkit/migra` (Apache-2.0, zuletzt 08/2025)                                  | zurückgestellt: über 1 Jahr ohne Release; erneut prüfen, wenn `db diff` ansteht |
+| Typ-Generierung (Alternativen) | `kanel` (MIT), `kysely-codegen` (MIT)                                         | nicht nötig: der Supabase-Generator deckt den Bedarf exakt ab                   |
+| Supabase-Studio-Funktionen     | `@supabase/postgres-meta` (MIT)                                               | für die spätere Datenbank-Ansicht im Admin vormerken (Introspektion)            |
+| S3-Zugriff                     | `aws4fetch` (MIT) statt `@aws-sdk/client-s3`                                  | übernommen: kleiner, keine Abhängigkeiten                                       |
+| FTP / SFTP                     | `basic-ftp` (MIT), `ssh2-sftp-client` (Apache-2.0)                            | übernommen                                                                      |

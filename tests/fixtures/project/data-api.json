@@ -1,0 +1,11 @@
+{
+  "tables": [
+    {
+      "table": "notes",
+      "operations": ["select", "insert"],
+      "tenantColumn": "tenant_id",
+      "writableColumns": ["tenant_id", "body"]
+    }
+  ],
+  "rpc": [{ "name": "notes_count" }]
+}

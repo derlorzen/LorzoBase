@@ -415,6 +415,125 @@ export function registerStorageRoutes(
         return sendObject(svc, req, reply, o, { cache: "public" });
       },
     );
+    // supabase-js: download() uses GET /object/<bucket>/<path>
+    app.get(
+      "/storage/v1/object/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      async (req, reply) => {
+        const o = await svc.find(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.params["*"],
+        );
+        return sendObject(svc, req, reply, o, { cache: "private" });
+      },
+    );
+    // supabase-js: createSignedUrl() → POST /object/sign/<bucket>/<path> {expiresIn} → { signedURL }
+    app.post(
+      "/storage/v1/object/sign/:bucket/*",
+      {
+        schema: {
+          hide: true,
+          params: compatParams,
+          body: z.object({ expiresIn: z.number().int().min(1).max(604_800) }).loose(),
+        },
+      },
+      async (req) => {
+        const o = await svc.find(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.params["*"],
+        );
+        const token = svc.sign(o.id, req.body.expiresIn, false);
+        return { signedURL: `/object/sign/${req.params.bucket}/${req.params["*"]}?token=${token}` };
+      },
+    );
+    app.get(
+      "/storage/v1/object/sign/:bucket/*",
+      {
+        schema: {
+          hide: true,
+          params: compatParams,
+          querystring: z.object({ token: z.string().max(400), download: z.string().optional() }),
+        },
+      },
+      async (req, reply) => {
+        const v = svc.verify(req.query.token);
+        const o = await svc.findById(v.objectId);
+        if (!o) throw new LorzError("NOT_FOUND", "object not found");
+        return sendObject(svc, req, reply, o, {
+          cache: "private",
+          forceDownload: req.query.download !== undefined || v.download,
+        });
+      },
+    );
+    // supabase-js: list() → POST /object/list/<bucket> {prefix, limit, offset}
+    app.post(
+      "/storage/v1/object/list/:bucket",
+      {
+        schema: {
+          hide: true,
+          params: z.object({ bucket: bucketName }),
+          body: z
+            .object({
+              prefix: z.string().max(1024).default(""),
+              limit: z.number().int().min(1).max(1000).default(100),
+              offset: z.number().int().min(0).default(0),
+            })
+            .loose(),
+        },
+      },
+      async (req) => {
+        const prefix = req.body.prefix ? `${req.body.prefix.replace(/\/+$/, "")}/` : "";
+        const rows = await svc.list(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          prefix,
+          req.body.limit + req.body.offset,
+          null,
+        );
+        return rows.slice(req.body.offset, req.body.offset + req.body.limit).map((o) => ({
+          name: o.path.slice(prefix.length),
+          id: o.id,
+          created_at: o.created_at.toISOString(),
+          updated_at: o.updated_at.toISOString(),
+          last_accessed_at: o.updated_at.toISOString(),
+          metadata: {
+            size: Number(o.size),
+            mimetype: o.mime_type,
+            eTag: `"${o.checksum_sha256}"`,
+            cacheControl: "max-age=0",
+          },
+        }));
+      },
+    );
+    // supabase-js: remove([paths]) → DELETE /object/<bucket> {prefixes}
+    app.delete(
+      "/storage/v1/object/:bucket",
+      {
+        schema: {
+          hide: true,
+          params: z.object({ bucket: bucketName }),
+          body: z.object({ prefixes: z.array(z.string().min(1).max(1024)).min(1).max(1000) }),
+        },
+      },
+      async (req) => {
+        const principal = requireAuthenticated(req);
+        const removed: { name: string; bucket_id: string }[] = [];
+        for (const path of req.body.prefixes) {
+          try {
+            await svc.remove(principal, req.params.bucket, requestTenant(req), path);
+            removed.push({ name: path, bucket_id: req.params.bucket });
+          } catch (err) {
+            if ((err as { code?: string }).code !== "NOT_FOUND") throw err;
+          }
+        }
+        return removed;
+      },
+    );
     app.delete(
       "/storage/v1/object/:bucket/*",
       { schema: { hide: true, params: compatParams } },

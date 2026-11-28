@@ -10,6 +10,7 @@ import { LogTransport } from "@lorzsaas/mail";
 import { buildApp, type LorzApp } from "@lorzsaas/server";
 import pg from "pg";
 import { runBootstrap, runMigrations } from "../../apps/server/src/lifecycle";
+import { resolveModules } from "../../apps/server/src/project";
 
 export const ADMIN_URL =
   process.env.TEST_DATABASE_URL ?? "postgres://postgres:postgres@localhost:5432/postgres";
@@ -67,7 +68,7 @@ export async function createTestApp(
   });
   const logger = createLogger({ level: cfg.LOG_LEVEL });
   await runBootstrap(cfg, logger);
-  await runMigrations(cfg, logger);
+  await runMigrations(cfg, logger, false, await resolveModules(cfg));
   const admin = new pg.Pool({ connectionString: dbUrl, max: 2 });
   admin.on("error", () => undefined); // connections are force-closed when the test database is dropped
   if (opts.setupSql) await admin.query(opts.setupSql(prefix));

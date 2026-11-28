@@ -28,7 +28,8 @@ open http://localhost:3000/admin
 - **Auth** (Better Auth): E-Mail/Passwort, Verifizierung, Passwort-Reset, Sessions (Cookie oder Bearer), Session-Übersicht und -Widerruf, TOTP-2FA, Passkeys, Google-Login, Sperren, Passwortregeln, Brute-Force-Schutz
 - **Multi-Tenancy**: Mandanten beliebiger Art (Firma, Haushalt, Team …), Einladungen, Rollen Owner/Admin/Member/Guest plus eigene Rollen, granulare Rechte, Eigentümerwechsel, mandantenbezogene API- und Geräteschlüssel, RLS mit Eskalationsschutz
 - **Data API**: nur explizit freigegebene Tabellen, Spalten und Funktionen; PostgREST-Syntax (Filter, `or/and`, Sortierung, Embeddings, Upsert, `count=exact`), Keyset-Pagination, RPC
-- **Supabase-Kompatibilität**: `/auth/v1`, `/rest/v1`, `auth.uid()`/`auth.jwt()`. Bestehende Supabase-Clients müssen nur die URL ändern
+- **Supabase-Kompatibilität**: `/auth/v1`, `/rest/v1`, `/storage/v1`, `/functions/v1`, `auth.uid()`/`auth.jwt()`. Mit dem offiziellen `supabase-js` getestet; Clients ändern nur die URL
+- **Projekte & CLI**: Projektordner wie bei Supabase, Anwendungsmodule, `lorz gen:types` für supabase-js-Typen ([Doku](docs/modules/projects-cli.md))
 - **Storage**: lokal, S3-kompatibel (AWS, R2, B2, MinIO), FTP/FTPS, SFTP. Verschlüsselung, Quotas, signierte Links, MIME-Prüfung, Malware-Scan ([Doku](docs/modules/storage.md))
 - **Secrets**: verschlüsselter Vault mit Versionen, Rotation, BYOK pro Mandant ([Doku](docs/modules/secrets.md))
 - **Functions**: Serverfunktionen für HTTP, Webhooks, Cron, Hintergrund und Events, mit SSRF-Schutz ([Doku](docs/modules/functions.md))

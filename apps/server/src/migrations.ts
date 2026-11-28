@@ -17,6 +17,7 @@ import { MIGRATIONS_DIR as TENANTS } from "@lorzsaas/tenants";
  */
 export function migrationSources(
   cfg: Pick<LorzConfig, "modules" | "LORZ_MIGRATIONS_ROOT">,
+  appModules: { name: string; migrationsDir?: string | undefined }[] = [],
 ): MigrationSource[] {
   const all: [string, string, boolean][] = [
     ["core", CORE, true],
@@ -31,12 +32,17 @@ export function migrationSources(
     ["functions", FUNCTIONS, cfg.modules.has("functions")],
     ["realtime", REALTIME, cfg.modules.has("realtime") && cfg.modules.has("tenants")],
   ];
-  return all
+  const platform = all
     .filter(([, , enabled]) => enabled)
     .map(([module, dir]) => ({
       module,
       dir: cfg.LORZ_MIGRATIONS_ROOT ? join(cfg.LORZ_MIGRATIONS_ROOT, module) : dir,
     }));
+  // Application migrations always run after the platform modules they build on.
+  const apps = appModules
+    .filter((m) => m.migrationsDir)
+    .map((m) => ({ module: `app:${m.name}`, dir: m.migrationsDir as string }));
+  return [...platform, ...apps];
 }
 
 export function migrationRoles(prefix: string): Record<string, string> {

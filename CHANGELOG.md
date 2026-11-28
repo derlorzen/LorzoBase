@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- **Projektordner** (`LORZ_PROJECT_DIR`) im Stil des `supabase/`-Ordners: Migrationen (auch Supabase-Zeitstempel), Functions, `data-api.json`, `lorz.config.mjs`.
+- **Anwendungsmodule** (`defineModule`): eigene Migrationen, Berechtigungen, Data-API-Freigaben, Functions und Routen.
+- **CLI** `lorz`: `init`, `migration:new`, `db:migrate`, `db:status`, `gen:types` (supabase-js-kompatible Typen über `@supabase/postgrest-typegen`).
+- **supabase-js-Kompatibilität**, verifiziert mit dem offiziellen Client: `.single()` (`application/vnd.pgrst.object+json`), Publishable Key als Bearer-Token für anonyme Anfragen, leere JSON-Bodies, Storage-Routen `sign`, `list`, Download und Mehrfach-Löschen.
+
+### Geändert
+
+- Bucket-Namen, die Supabase-Storage-Pfadsegmente sind (`sign`, `list`, `public`, …), sind reserviert.
+
 ## [0.2.0] – 2026-11-28
 
 ### Hinzugefügt

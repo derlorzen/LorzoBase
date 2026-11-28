@@ -10,14 +10,26 @@ Monorepo mit erzwungenen Grenzen · Konfiguration · Rollenmodell/Bootstrap/Migr
 
 Storage (lokal, S3, FTP/FTPS, SFTP) · Secrets/Vault · Functions (HTTP, Webhook, Cron, Hintergrund, Events) · Realtime (SSE + Outbox) · Supabase-Kompatibilität für `/storage/v1` und `/functions/v1` · Admin-Seiten · SDK.
 
-## 0.3 – FridgeOS-Migration (höchste Priorität)
+## 0.3 – Projekte, CLI, supabase-js, Migration
+
+Erledigt: Projektordner und Anwendungsmodule, CLI (`init`, `migration:new`, `db:*`, `gen:types`), Kompatibilität mit dem offiziellen `supabase-js`. Offen in dieser Stufe:
 
 1. **Supabase-Migrator**: zuerst read-only Analyse mit Bericht; danach Schema, Grants, Daten, Benutzer inkl. bcrypt-Hashes, Storage-Objekte und Vault-Secrets; wiederaufnehmbar, mit Prüfsummen. Grundlage: [FridgeOS-Migrationsplan](fridgeos-migration.md).
 2. Kompatibilitätssicht `vault.decrypted_secrets` (nur Service-Rolle) und `cron.schedule`-Übersetzung.
 3. Port der 13 FridgeOS-Edge-Functions als Beispiel- und Vertragstests.
 4. Admin: 2FA-Pflicht für Plattform-Admins, Passkey-Registrierung im UI.
 
-## 0.4 – SaaS-Funktionalität
+## Später / optional
+
+- **Billing und Entitlements** (Paddle, Stripe) als **optionales Zusatzpaket**, nicht im Kern. Supabase selbst enthält kein Billing.
+- **Datenbank-Ansicht im Admin** (Tabellen, Daten, Policies, SQL-Editor nur lesend); Kandidat für die Introspektion: `@supabase/postgres-meta`.
+- `db diff` (Kandidat `@pgkit/migra`, Wartungszustand prüfen).
+
+## 0.4 – Betrieb und Auth-Erweiterungen
+
+Backups und Restore, `/metrics` für Prometheus, Request-/Fehlerlog-Ansicht, Magic Link bzw. E-Mail-OTP, anonyme Anmeldung, generische OAuth-Anbieter.
+
+## (vormals 0.4) SaaS-Funktionalität – als optionales Paket
 
 Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturprüfung, Idempotenz, Replay-Schutz, DLQ, Reconciliation) mit **Paddle** als erstem Adapter → Entitlements (Feature-Flags, Hard/Soft Limits, Zähler, Credits, Overrides, Kulanzzeiträume) → Stripe-Adapter → Mail-Queue für nicht-sensible Mails.
 

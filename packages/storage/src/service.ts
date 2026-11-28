@@ -111,6 +111,9 @@ export class StorageService {
     retentionDays: number | null;
   }): Promise<Bucket> {
     this.driver(b.driver);
+    if (["sign", "list", "public", "authenticated", "info", "upload", "move", "copy"].includes(b.name)) {
+      throw new LorzError("VALIDATION_FAILED", `"${b.name}" is reserved (Supabase storage path segment)`);
+    }
     if (b.encrypted && !this.keyring)
       throw new LorzError("VALIDATION_FAILED", "encrypted buckets require LORZ_MASTER_KEYS");
     if (b.encrypted && b.public)

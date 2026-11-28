@@ -2,6 +2,7 @@ import { describeConfig, loadConfig } from "@lorzsaas/config";
 import { createLogger } from "@lorzsaas/core";
 import { buildApp } from "./app";
 import { runBootstrap, runMigrations } from "./lifecycle";
+import { resolveModules } from "./project";
 
 const cfg = loadConfig();
 const logger = createLogger({ level: cfg.LOG_LEVEL });
@@ -10,7 +11,7 @@ async function main() {
   logger.info({ config: describeConfig(cfg) }, "starting LorzSaaS");
   if (cfg.LORZ_DB_AUTO_BOOTSTRAP) await runBootstrap(cfg, logger);
   if (cfg.LORZ_DB_AUTO_MIGRATE && cfg.LORZ_MODE !== "worker") {
-    const plan = await runMigrations(cfg, logger);
+    const plan = await runMigrations(cfg, logger, false, await resolveModules(cfg));
     logger.info({ applied: plan.pending.length }, "migrations up to date");
   }
   const lorz = await buildApp(cfg, { logger });

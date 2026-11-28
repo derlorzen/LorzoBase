@@ -13,12 +13,17 @@ export async function runBootstrap(cfg: LorzConfig, logger: Logger): Promise<voi
   });
 }
 
-export async function runMigrations(cfg: LorzConfig, logger: Logger, dryRun = false) {
+export async function runMigrations(
+  cfg: LorzConfig,
+  logger: Logger,
+  dryRun = false,
+  appModules: { name: string; migrationsDir?: string | undefined }[] = [],
+) {
   return migrate({
     url: cfg.DATABASE_URL,
     ownerRole: roleNames(cfg.dbRolePrefix).owner,
     roles: migrationRoles(cfg.dbRolePrefix),
-    sources: migrationSources(cfg),
+    sources: migrationSources(cfg, appModules),
     dryRun,
     logger,
   });

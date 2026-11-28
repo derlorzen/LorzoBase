@@ -54,7 +54,8 @@
     "@lorzsaas/realtime": "workspace:*",
     "aws4fetch": "1.0.20",
     "zod": "4.6.7",
-    "@lorzsaas/sdk": "workspace:*"
+    "@lorzsaas/sdk": "workspace:*",
+    "@supabase/supabase-js": "2.119.2"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
