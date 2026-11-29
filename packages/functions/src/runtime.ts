@@ -47,6 +47,56 @@ interface Bucket {
 
 const FORWARDED_HEADERS = ["user-agent", "content-type", "accept-language", "x-request-id"];
 
+export interface LogLine {
+  at: number;
+  level: string;
+  msg: string;
+  data?: string;
+}
+
+const LEVELS = new Set(["debug", "info", "warn", "error", "fatal"]);
+const MAX_LOG_LINES = 50;
+const MAX_TEXT = 500;
+const cut = (s: string, n = MAX_TEXT) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+function stringify(v: unknown): string | undefined {
+  try {
+    return JSON.stringify(v, (_k, x) => (x instanceof Error ? { name: x.name, message: x.message } : x));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Wraps the function logger so that ctx.log lines (debug and above) are also kept with the
+ * invocation for the admin view – at most 50 lines of 500 characters, offset from the start.
+ */
+function capturingLogger(base: Logger, sink: LogLine[], started: number): Logger {
+  return new Proxy(base, {
+    get(target, prop) {
+      const v = Reflect.get(target, prop, target);
+      if (typeof prop === "string" && LEVELS.has(prop) && typeof v === "function") {
+        return (...args: unknown[]) => {
+          if (sink.length < MAX_LOG_LINES) {
+            const [a, b] = args;
+            const obj = a !== null && typeof a === "object" ? a : undefined;
+            const msg = typeof a === "string" ? a : typeof b === "string" ? b : "";
+            const data = obj ? stringify(obj) : undefined;
+            sink.push({
+              at: Date.now() - started,
+              level: prop,
+              msg: cut(msg),
+              ...(data && data !== "{}" ? { data: cut(data) } : {}),
+            });
+          }
+          return (v as (...x: unknown[]) => unknown).apply(target, args);
+        };
+      }
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+}
+
 export class FunctionRuntime {
   private readonly defs = new Map<string, FunctionDefinition>();
   private readonly buckets = new Map<string, Bucket>();
@@ -207,9 +257,11 @@ export class FunctionRuntime {
     const started = Date.now();
     let status: "ok" | "error" | "timeout" | "rejected" = "ok";
     let errorCode: string | null = null;
+    let errorMessage: string | null = null;
+    const lines: LogLine[] = [];
     const controller = new AbortController();
     const timeoutMs = d.timeoutMs ?? 30_000;
-    const log = this.deps.logger.child({ fn: d.name, trigger: inv.trigger });
+    const log = capturingLogger(this.deps.logger.child({ fn: d.name, trigger: inv.trigger }), lines, started);
     try {
       const rateKey =
         inv.principal.type === "user"
@@ -300,16 +352,36 @@ export class FunctionRuntime {
     } catch (err) {
       if (status === "ok") status = controller.signal.aborted ? "timeout" : "error";
       errorCode = isLorzError(err) ? err.code : "INTERNAL";
-      if (!isLorzError(err)) log.error({ err }, "function failed");
+      errorMessage = cut(
+        isLorzError(err) ? err.message : err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+      );
+      if (!isLorzError(err)) this.deps.logger.error({ err, fn: d.name }, "function failed");
       throw isLorzError(err) ? err : new LorzError("INTERNAL", "function failed");
     } finally {
       const duration = Date.now() - started;
       this.deps.pools
         .get("service")
         .query(
-          `insert into lorz.function_invocations (function_name, trigger, status, duration_ms, error_code, tenant_id, principal_type)
-           values ($1,$2,$3,$4,$5,$6,$7)`,
-          [d.name, inv.trigger, status, duration, errorCode, inv.tenantId, inv.principal.type],
+          `insert into lorz.function_invocations (function_name, trigger, status, duration_ms, error_code, tenant_id,
+             principal_type, principal_id, error_message, logs, request_id)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11)`,
+          [
+            d.name,
+            inv.trigger,
+            status,
+            duration,
+            errorCode,
+            inv.tenantId,
+            inv.principal.type,
+            inv.principal.type === "user"
+              ? inv.principal.userId
+              : inv.principal.type === "api_key"
+                ? inv.principal.keyId
+                : null,
+            errorMessage,
+            JSON.stringify(lines),
+            inv.headers?.["x-request-id"] ?? null,
+          ],
         )
         .catch((err) => log.error({ err }, "failed to log invocation"));
     }
@@ -331,6 +403,32 @@ export class FunctionRuntime {
       [hours],
     );
     return new Map(rows.map((r) => [r.function_name, r]));
+  }
+
+  /** Recent invocations of one function, newest first (keyset pagination by id). */
+  async invocations(name: string, opts: { limit: number; before?: number; status?: string }) {
+    const { rows } = await this.deps.pools.get("service").query<{
+      id: string;
+      trigger: string;
+      status: string;
+      duration_ms: number;
+      error_code: string | null;
+      error_message: string | null;
+      tenant_id: string | null;
+      principal_type: string | null;
+      principal_id: string | null;
+      request_id: string | null;
+      logs: LogLine[];
+      created_at: Date;
+    }>(
+      `select id, trigger, status, duration_ms, error_code, error_message, tenant_id, principal_type, principal_id,
+              request_id, logs, created_at
+       from lorz.function_invocations
+       where function_name = $1 and ($2::bigint is null or id < $2) and ($3::text is null or status = $3)
+       order by id desc limit $4`,
+      [name, opts.before ?? null, opts.status ?? null, opts.limit],
+    );
+    return rows;
   }
 
   async prune(days = 30): Promise<number> {

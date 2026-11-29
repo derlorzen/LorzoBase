@@ -20,7 +20,8 @@ export interface FunctionContext<I> {
   input: I;
   principal: Principal;
   tenantId: string | null;
-  trigger: "http" | "webhook" | "cron" | "job" | "event";
+  /** "manual": test run by a platform admin from the admin UI. */
+  trigger: "http" | "webhook" | "cron" | "job" | "event" | "manual";
   /** Runs SQL with the caller's identity (RLS applies). */
   db<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T>;
   /** Privileged SQL (BYPASSRLS). Only available when the function declares `privileged: true`. */

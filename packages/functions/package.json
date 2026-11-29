@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@lorzobase/audit": "workspace:*",
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
     "@lorzobase/http": "workspace:*",

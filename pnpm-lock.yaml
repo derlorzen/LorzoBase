@@ -346,6 +346,9 @@ importers:
 
   packages/functions:
     dependencies:
+      '@lorzobase/audit':
+        specifier: workspace:*
+        version: link:../audit
       '@lorzobase/core':
         specifier: workspace:*
         version: link:../core

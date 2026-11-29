@@ -64,6 +64,17 @@ const fns = [
   }),
   defineFunction({ name: "internal-only", auth: "internal", handler: () => ({ ok: true }) }),
   defineFunction({
+    name: "chatty",
+    auth: "public",
+    input: z.object({ n: z.number().default(3) }),
+    handler: ({ input, log, trigger, principal }) => {
+      for (let i = 0; i < input.n; i++) log.info({ i, nested: { ok: true } }, `step ${i}`);
+      log.warn("x".repeat(900));
+      if (input.n > 60) throw new Error("too many steps");
+      return { trigger, principal: principal.type };
+    },
+  }),
+  defineFunction({
     name: "paddle-webhook",
     auth: "webhook",
     secrets: ["WEBHOOK_SECRET"],
@@ -73,12 +84,14 @@ const fns = [
 ];
 
 let t: TestContext;
+let adminCookie: string;
 let user: Awaited<ReturnType<typeof signUpVerified>>;
 let tenantId: string;
 
 beforeAll(async () => {
   t = await createTestApp({ functions: fns });
   const admin = await createAdmin(t);
+  adminCookie = admin;
   for (const [n, v] of [
     ["WEBHOOK_SECRET", "whsec_123"],
     ["REPORT_TOKEN", "rep-global"],
@@ -214,5 +227,72 @@ describe("functions", () => {
       "select column_name from information_schema.columns where table_schema = 'lorz' and table_name = 'function_invocations'",
     );
     expect(cols.rows.map((r) => r.column_name)).not.toContain("input");
+  });
+
+  it("keeps ctx.log lines and error messages per invocation for the admin view", async () => {
+    expect((await call("chatty", { n: 2 }, { "x-request-id": "req-abc" })).statusCode).toBe(200);
+    expect((await call("chatty", { n: 70 })).statusCode).toBe(500);
+    await new Promise((r) => setTimeout(r, 100));
+    const list = await t.lorz.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/functions/chatty/invocations",
+      headers: { cookie: adminCookie },
+    });
+    expect(list.statusCode).toBe(200);
+    const [failed, ok] = list.json().items;
+    expect(failed).toMatchObject({
+      status: "error",
+      errorCode: "INTERNAL",
+      errorMessage: "Error: too many steps",
+    });
+    expect(failed.logs).toHaveLength(50); // capped
+    expect(ok).toMatchObject({
+      status: "ok",
+      trigger: "http",
+      principalType: "anonymous",
+      requestId: "req-abc",
+    });
+    expect(ok.logs[0]).toMatchObject({ level: "info", msg: "step 0", data: '{"i":0,"nested":{"ok":true}}' });
+    expect(ok.logs[2].level).toBe("warn");
+    expect(ok.logs[2].msg).toHaveLength(501);
+    const errorsOnly = await t.lorz.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/functions/chatty/invocations?status=error",
+      headers: { cookie: adminCookie },
+    });
+    expect(errorsOnly.json().items).toHaveLength(1);
+    const forbidden = await t.lorz.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/functions/chatty/invocations",
+      headers: { cookie: user.cookie },
+    });
+    expect(forbidden.statusCode).toBe(403);
+  });
+
+  it("lets admins test-run any function, audited", async () => {
+    const invoke = (name: string, body: unknown, cookie = adminCookie) =>
+      t.lorz.app.inject({
+        method: "POST",
+        url: `/api/v1/admin/functions/${name}/invoke`,
+        headers: { cookie, ...ORIGIN },
+        payload: body as object,
+      });
+    const r = await invoke("chatty", { input: { n: 1 } });
+    expect(r.json()).toMatchObject({ ok: true, output: { trigger: "manual", principal: "user" } });
+    expect((await invoke("internal-only", {})).json()).toMatchObject({ ok: true, output: { ok: true } });
+    const bad = (await invoke("chatty", { input: { n: "x" } })).json();
+    expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION_FAILED" } });
+    const tenantCall = (await invoke("tenant-report", { tenantId })).json();
+    expect(tenantCall).toMatchObject({ ok: true, output: { tenantId, token: "rep" } });
+    expect((await invoke("chatty", {}, user.cookie)).statusCode).toBe(403);
+    expect((await invoke("missing", {})).statusCode).toBe(404);
+    const { rows } = await t.admin.query(
+      "select count(*)::int as n from lorz.audit_log where action = 'function.invoked_manually'",
+    );
+    expect(rows[0].n).toBe(4);
+    const manual = await t.admin.query(
+      "select count(*)::int as n from lorz.function_invocations where trigger = 'manual'",
+    );
+    expect(manual.rows[0].n).toBe(4);
   });
 });

@@ -683,7 +683,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
 
   if (secrets) registerSecretRoutes(app, secrets, pools.get("api"));
   if (storage) registerStorageRoutes(app, storage, cfg.STORAGE_MAX_UPLOAD_BYTES);
-  if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES });
+  if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES, pools });
   if (realtime) registerRealtimeRoutes(app, realtime);
   const moduleContext = { config: cfg, pools, logger, events, catalog, jobs, secrets, storage, realtime };
   for (const m of appModules) {

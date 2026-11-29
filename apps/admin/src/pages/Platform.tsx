@@ -17,6 +17,7 @@ import {
 import { api, formatBytes } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
+import { FunctionDetail } from "./FunctionDetail";
 import { BucketFiles, BucketSettings } from "./StorageFiles";
 
 interface BucketRow {
@@ -443,13 +444,20 @@ interface FnRow {
 export function Functions() {
   const { t, fmtDate, fmtNumber } = useI18n();
   const { data, error, loading, reload } = useQuery<{ items: FnRow[] }>("/api/v1/admin/functions");
+  const [selected, setSelected] = useState<FnRow | null>(null);
   const columns: Column<FnRow>[] = [
     {
       key: "name",
       header: t("storage.name"),
       cell: (f) => (
         <div>
-          <code className="font-mono text-sm">{f.name}</code>
+          <button
+            type="button"
+            onClick={() => setSelected(f)}
+            className="rounded font-mono text-sm underline decoration-border underline-offset-4 hover:decoration-fg"
+          >
+            {f.name}
+          </button>
           {f.description && <div className="text-xs text-fg-muted">{f.description}</div>}
         </div>
       ),
@@ -491,6 +499,16 @@ export function Functions() {
     },
     { key: "last", header: t("functions.lastRun"), wide: true, cell: (f) => fmtDate(f.lastRun) },
   ];
+  if (selected)
+    return (
+      <FunctionDetail
+        fn={selected}
+        onBack={() => {
+          setSelected(null);
+          void reload();
+        }}
+      />
+    );
   if (loading && !data) return <Spinner />;
   return (
     <>
