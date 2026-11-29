@@ -37,6 +37,8 @@
     "@lorzobase/supabase-compat": "workspace:*",
     "@lorzobase/supabase-migrator": "workspace:*",
     "@lorzobase/tenants": "workspace:*",
+    "@pgkit/client": "0.6.1",
+    "@pgkit/migra": "0.6.1",
     "@supabase/postgrest-typegen": "0.8.1",
     "fastify": "5.12.8",
     "fastify-type-provider-zod": "7.0.0",

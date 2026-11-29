@@ -51,6 +51,7 @@ import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
+import { dbDiff } from "./db-diff";
 import { TableEditor } from "./db-editor";
 import { DatabaseInspector } from "./db-inspector";
 import { registerMailRoutes } from "./mail-routes";
@@ -659,6 +660,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     cfg.ADMIN_DATABASE_EDIT
       ? new TableEditor({ pools, migrateUrl: cfg.DATABASE_URL, ownerRole: roleNames(cfg.dbRolePrefix).owner })
       : null,
+    () => dbDiff(cfg, logger, { appModules }),
   );
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
   if (cfg.modules.has("mcp")) {

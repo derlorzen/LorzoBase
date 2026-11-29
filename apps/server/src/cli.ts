@@ -22,6 +22,7 @@ import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
 import pg from "pg";
 import { buildApp } from "./app";
+import { dbDiff, writeDiffMigration } from "./db-diff";
 import { runBootstrap, runMigrations } from "./lifecycle";
 import { resolveModules } from "./project";
 
@@ -37,6 +38,10 @@ database
   db:bootstrap                   create roles, lock down privileges (idempotent)
   db:migrate [--dry-run]         apply pending platform and project migrations
   db:status                      list applied / pending migrations
+  db:diff [--write <name>] [--shadow-url URL] [--include-internal]
+                                 SQL difference between the migration files and the live database
+                                 (e.g. table-editor changes); --write saves it as project migration
+                                 and marks it applied
 
 supabase migration (the source is only ever opened read-only)
   supabase:analyze --source URL [--src DIR] [--functions DIR] [--out report.md] [--json]
@@ -169,6 +174,37 @@ async function main() {
         `applied: ${plan.applied.length}, pending: ${plan.pending.length}, unknown: ${plan.unknown.length}`,
       );
       for (const m of plan.pending) console.log(`  pending ${m.module}/${m.name}`);
+      break;
+    }
+    case "db:diff": {
+      const { values } = parseArgs({
+        args: rest,
+        options: {
+          write: { type: "string" },
+          "shadow-url": { type: "string" },
+          "include-internal": { type: "boolean", default: false },
+        },
+      });
+      const appModules = await resolveModules(cfg);
+      const { sql } = await dbDiff(cfg, logger, {
+        shadowUrl: values["shadow-url"],
+        includeInternal: values["include-internal"],
+        appModules,
+      });
+      if (!sql) {
+        console.log("-- no differences: the live schema matches the migration files");
+        break;
+      }
+      if (!values.write) {
+        console.log(sql);
+        break;
+      }
+      if (!cfg.LORZ_PROJECT_DIR) throw new Error("--write needs LORZ_PROJECT_DIR");
+      const file = await writeDiffMigration(cfg, sql, values.write, {
+        dir: cfg.LORZ_PROJECT_DIR,
+        module: "app:project",
+      });
+      console.log(`written and marked as applied: ${file}`);
       break;
     }
     case "gen:types": {

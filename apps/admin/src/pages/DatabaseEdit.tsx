@@ -71,6 +71,11 @@ export const EDIT_COPY = {
       "Neue Tabellen sind erst über die Data API erreichbar, wenn sie in data-api.json freigegeben sind.",
     jsonHint: "JSON",
     arrayHint: "{a,b,c}",
+    diff: "Unterschied zu den Migrationsdateien (db diff)",
+    diffHint:
+      "Spielt die Migrationsdateien in eine temporäre Schattendatenbank ein und vergleicht sie mit der Live-Datenbank. Das Ergebnis ist eine fertige Migration für dein Projekt (oder per CLI: lorz db:diff --write <name>).",
+    diffRun: "Unterschied berechnen",
+    diffNone: "Keine Unterschiede – die Live-Datenbank entspricht den Migrationsdateien.",
   },
   en: {
     newTable: "New table",
@@ -135,6 +140,11 @@ export const EDIT_COPY = {
     dataApi: "New tables are reachable through the Data API once they are allowed in data-api.json.",
     jsonHint: "JSON",
     arrayHint: "{a,b,c}",
+    diff: "Difference to the migration files (db diff)",
+    diffHint:
+      "Applies the migration files to a temporary shadow database and compares it with the live database. The result is a ready migration for your project (or via CLI: lorz db:diff --write <name>).",
+    diffRun: "Compute difference",
+    diffNone: "No differences – the live database matches the migration files.",
   },
 };
 export type EditCopy = (typeof EDIT_COPY)["de"];
@@ -778,7 +788,70 @@ export function RowEditor({
 
 /* ------------------------------------------------------------------ history */
 
+function DiffCard() {
+  const c = useEditCopy();
+  const [sql, setSql] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      setSql((await api<{ sql: string }>("/api/v1/admin/database/diff", { method: "POST", json: {} })).sql);
+    } catch (err) {
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const download = () => {
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([`${sql}\n`], { type: "application/sql" }));
+    a.download = `${stamp}_db_diff.sql`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  return (
+    <Card
+      title={c.diff}
+      description={c.diffHint}
+      actions={
+        <Button size="sm" variant="primary" onClick={() => void run()} loading={busy}>
+          {c.diffRun}
+        </Button>
+      }
+    >
+      <ErrorBanner error={error} />
+      {sql === null ? null : sql === "" ? (
+        <p className="text-sm text-ok">{c.diffNone}</p>
+      ) : (
+        <div className="grid gap-2">
+          <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">
+            {sql}
+          </pre>
+          <div>
+            <Button size="sm" onClick={download}>
+              <Download className="size-4" aria-hidden />
+              {c.download}
+            </Button>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export function SchemaHistory() {
+  return (
+    <div className="grid gap-4">
+      <DiffCard />
+      <HistoryList />
+    </div>
+  );
+}
+
+function HistoryList() {
   const c = useEditCopy();
   const { fmtDate } = useI18n();
   const [items, setItems] = useState<

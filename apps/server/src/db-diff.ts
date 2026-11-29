@@ -1,0 +1,148 @@
+import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import type { LorzConfig } from "@lorzobase/config";
+import { type Logger, sha256Hex } from "@lorzobase/core";
+import {
+  bootstrapDatabase,
+  INTERNAL_SCHEMAS,
+  migrate,
+  quoteIdent,
+  roleNames,
+  syncInspectGrants,
+} from "@lorzobase/database";
+import pg from "pg";
+import { migrationRoles, migrationSources } from "./migrations";
+
+/**
+ * `db diff`: what differs between the live database and the schema that the migration files
+ * produce – e.g. changes from the admin table editor or made by hand. The files are applied to
+ * a temporary shadow database, which is compared with the live one by @pgkit/migra (a port of
+ * migra). The result is SQL that turns "files" into "live", ready to become a migration.
+ */
+export interface DiffOptions {
+  /** Existing empty database to use as shadow (otherwise one is created and dropped). */
+  shadowUrl?: string | undefined;
+  /** Also compare internal schemas (lorz, auth, lorz_meta, pgboss). */
+  includeInternal?: boolean;
+  appModules?: { name: string; migrationsDir?: string | undefined }[];
+}
+
+export async function dbDiff(
+  cfg: LorzConfig,
+  logger: Logger,
+  opts: DiffOptions = {},
+): Promise<{ sql: string }> {
+  if (!cfg.LORZ_DB_ROLE_SECRET)
+    throw new Error("db diff needs LORZ_DB_ROLE_SECRET (to prepare the shadow database)");
+  const live = new URL(cfg.DATABASE_URL);
+  const liveDb = decodeURIComponent(live.pathname.slice(1));
+  let shadowUrl = opts.shadowUrl;
+  let created: string | null = null;
+  if (!shadowUrl) {
+    created = `${liveDb.slice(0, 40)}_shadow_${randomBytes(4).toString("hex")}`;
+    const admin = new pg.Client({ connectionString: cfg.DATABASE_URL });
+    await admin.connect();
+    try {
+      await admin.query(`create database ${quoteIdent(created)}`);
+    } catch (err) {
+      throw new Error(
+        `could not create a shadow database (${(err as Error).message}); give the DATABASE_URL user CREATEDB or pass --shadow-url`,
+      );
+    } finally {
+      await admin.end();
+    }
+    const u = new URL(cfg.DATABASE_URL);
+    u.pathname = `/${created}`;
+    shadowUrl = u.toString();
+  }
+  try {
+    await bootstrapDatabase({
+      adminUrl: shadowUrl,
+      prefix: cfg.dbRolePrefix,
+      roleSecret: cfg.LORZ_DB_ROLE_SECRET,
+    });
+    await migrate({
+      url: shadowUrl,
+      ownerRole: roleNames(cfg.dbRolePrefix).owner,
+      roles: migrationRoles(cfg.dbRolePrefix),
+      sources: migrationSources(cfg, opts.appModules ?? []),
+      logger,
+    });
+    await syncInspectGrants(shadowUrl, cfg.dbRolePrefix);
+
+    // CommonJS packages: named exports directly (Node) or under default (bundle).
+    const clientMod = (await import("@pgkit/client")) as typeof import("@pgkit/client") & {
+      default?: typeof import("@pgkit/client");
+    };
+    const migraMod = (await import("@pgkit/migra")) as typeof import("@pgkit/migra") & {
+      default?: typeof import("@pgkit/migra");
+    };
+    const createClient = clientMod.createClient ?? clientMod.default?.createClient;
+    const run = migraMod.run ?? migraMod.default?.run;
+    if (!createClient || !run) throw new Error("schema diff module could not be loaded");
+    const from = createClient(shadowUrl);
+    const to = createClient(cfg.DATABASE_URL);
+    try {
+      const m = await run(from, to, {
+        unsafe: true,
+        withPrivileges: true,
+        ignoreExtensionVersions: true,
+        ...(opts.includeInternal ? {} : { excludeSchema: [...INTERNAL_SCHEMAS] }),
+      });
+      // Grants for the internal read-only role are managed by LorzoBase itself (and its name
+      // differs per installation), so they never belong in a migration.
+      const inspect = roleNames(cfg.dbRolePrefix).inspect;
+      const sql = m.sql
+        .split("\n")
+        .filter((l) => !new RegExp(`\\b(to|from)\\s+"?${inspect}"?\\s*;\\s*$`, "i").test(l))
+        .join("\n")
+        .replace(/\n{3,}/g, "\n\n")
+        .trim();
+      return { sql };
+    } finally {
+      await Promise.all([from.end(), to.end()]);
+    }
+  } finally {
+    if (created) {
+      const admin = new pg.Client({ connectionString: cfg.DATABASE_URL });
+      await admin.connect();
+      await admin.query(`drop database if exists ${quoteIdent(created)} with (force)`).catch(() => undefined);
+      await admin.end();
+    }
+  }
+}
+
+/**
+ * Writes the diff as project migration and records it as applied in the live database
+ * (the live schema already contains these changes).
+ */
+export async function writeDiffMigration(
+  cfg: LorzConfig,
+  sql: string,
+  name: string,
+  project: { dir: string; module: string },
+): Promise<string> {
+  const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "_")
+      .replace(/^_|_$/g, "") || "diff";
+  const file = `${stamp}_${slug}.sql`;
+  const body = `-- Generated by \`lorz db:diff\` on ${new Date().toISOString()}.\n-- Review before committing.\n\n${sql}\n`;
+  const dir = join(project.dir, "migrations");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, file), body);
+  const c = new pg.Client({ connectionString: cfg.DATABASE_URL });
+  await c.connect();
+  try {
+    await c.query(
+      "insert into lorz_meta.schema_migrations (module, name, checksum, duration_ms) values ($1, $2, $3, 0) on conflict do nothing",
+      [project.module, file, sha256Hex(body)],
+    );
+  } finally {
+    await c.end();
+  }
+  return join(dir, file);
+}

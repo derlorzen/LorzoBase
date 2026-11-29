@@ -40,11 +40,26 @@ lorz init ./mein-projekt               # Projektgerüst anlegen
 lorz migration:new add_notes           # migrations/<zeitstempel>_add_notes.sql
 lorz db:migrate [--dry-run]            # Plattform- und Projektmigrationen
 lorz db:status
+lorz db:diff [--write <name>]          # Unterschied Live-Datenbank ↔ Migrationsdateien
 lorz gen:types --schema public --out src/database.types.ts
 lorz secrets:generate-key | secrets:rewrap
 ```
 
 Im Docker-Image heißt der Befehl `node cli.mjs …`.
+
+### `db:diff`
+
+Zeigt als SQL, was die Live-Datenbank von den Migrationsdateien unterscheidet – etwa Änderungen aus dem [Tabelleneditor](database-browser.md#tabelleneditor) oder von Hand. Ablauf: Die Migrationsdateien (Plattform und Projekt) werden in eine temporäre **Schattendatenbank** eingespielt, die mit [`@pgkit/migra`](https://github.com/mmkal/pgkit) (Portierung von migra) mit der Live-Datenbank verglichen wird; danach wird sie gelöscht. Verglichen werden Tabellen, Spalten, Indizes, Constraints, Views, Funktionen, Trigger, RLS-Policies und Grants der Anwendungsschemas (interne Schemas nur mit `--include-internal`; Rechte der internen Lese-Rolle werden ausgelassen).
+
+```bash
+lorz db:diff                               # SQL ausgeben
+lorz db:diff --write invoices_table        # als $LORZ_PROJECT_DIR/migrations/<zeitstempel>_invoices_table.sql speichern
+lorz db:diff --shadow-url postgres://…/shadow   # wenn DATABASE_URL keine Datenbank anlegen darf
+```
+
+Mit `--write` wird die Datei zugleich in der Live-Datenbank als angewendet eingetragen – die Änderungen sind dort ja schon vorhanden. In anderen Umgebungen läuft sie als normale Migration. Die Datei vor dem Commit prüfen: Umbenennungen erscheinen als Löschen und Neuanlegen.
+
+Voraussetzungen: `LORZ_DB_ROLE_SECRET` und ein `DATABASE_URL`-Benutzer mit `CREATEDB` (oder `--shadow-url`). Im Admin gibt es dieselbe Funktion unter **Datenbank → Verlauf → Unterschied berechnen** (ohne Schreiben, als Download).
 
 `gen:types` nutzt `@supabase/postgrest-typegen`, also denselben Generator wie `supabase gen types`. Der erzeugte `Database`-Typ passt deshalb direkt zu `createClient<Database>()` von `supabase-js` und zum Query-Builder des LorzoBaseSDK. Die Ausgabe ist nicht formatiert; dafür den eigenen Formatter (Biome, Prettier) im Projekt verwenden.
 

@@ -17,6 +17,8 @@ export function registerDatabaseRoutes(
   appRaw: FastifyInstance,
   db: DatabaseInspector,
   editor: TableEditor | null,
+  /** db diff against the migration files (needs a shadow database). */
+  diff?: () => Promise<{ sql: string }>,
 ): void {
   const app = typed(appRaw);
 
@@ -111,6 +113,16 @@ export function registerDatabaseRoutes(
     requirePlatformAdmin(req);
     return { items: await db.refTargets() };
   });
+  if (diff) {
+    app.post(
+      "/api/v1/admin/database/diff",
+      { schema: { tags }, config: { rateLimit: { max: 3, timeWindow: "1 minute" } } },
+      async (req) => {
+        requirePlatformAdmin(req);
+        return diff();
+      },
+    );
+  }
   app.get("/api/v1/admin/database/schema/history", { schema: { tags } }, async (req) => {
     requirePlatformAdmin(req);
     return { items: await editor.history() };
