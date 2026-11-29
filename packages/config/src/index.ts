@@ -232,6 +232,12 @@ const baseSchema = z.object({
   /** Encrypt backups with the master key (default: on when LORZ_MASTER_KEYS is set). */
   BACKUP_ENCRYPT: bool.optional(),
   BACKUP_TIMEOUT_SECONDS: z.coerce.number().int().min(60).default(3600),
+  /** Also back up storage files (incremental, consistent with the database snapshot). */
+  BACKUP_FILES: bool.default(true),
+  /** UTC cron for automatic restore tests of the newest backup, e.g. "30 4 * * 0". */
+  BACKUP_RESTORE_TEST_CRON: z.string().optional(),
+  /** Seconds before blobs of deleted objects are removed (consistency window for file backups). */
+  STORAGE_GC_GRACE_SECONDS: z.coerce.number().int().min(0).default(3600),
   PG_DUMP_PATH: z.string().default("pg_dump"),
   PG_RESTORE_PATH: z.string().default("pg_restore"),
   /** Prometheus endpoint GET /metrics. */

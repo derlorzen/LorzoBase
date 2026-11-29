@@ -262,6 +262,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
           ? { host: cfg.STORAGE_CLAMAV_HOST, port: cfg.STORAGE_CLAMAV_PORT }
           : undefined,
         hardMaxBytes: cfg.STORAGE_MAX_UPLOAD_BYTES,
+        gcGraceSeconds: cfg.STORAGE_GC_GRACE_SECONDS,
         transform: cfg.STORAGE_IMAGE_TRANSFORM
           ? {
               maxSourceBytes: cfg.STORAGE_TRANSFORM_MAX_SOURCE_BYTES,
@@ -348,6 +349,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         pgRestore: cfg.PG_RESTORE_PATH,
         tmpDir: cfg.STORAGE_TMP_DIR,
         timeoutMs: cfg.BACKUP_TIMEOUT_SECONDS * 1000,
+        files: cfg.BACKUP_FILES,
       },
       logger,
     );
@@ -359,6 +361,17 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         options: { concurrency: 1, retryLimit: 1 },
         handler: async () => {
           await svc.create("schedule");
+        },
+      });
+    }
+    if (jobs && cfg.BACKUP_RESTORE_TEST_CRON) {
+      const svc = backups;
+      jobs.define({
+        name: "maintenance.backup-restore-test",
+        cron: cfg.BACKUP_RESTORE_TEST_CRON,
+        options: { concurrency: 1, retryLimit: 0 },
+        handler: async () => {
+          await svc.testLatest();
         },
       });
     }

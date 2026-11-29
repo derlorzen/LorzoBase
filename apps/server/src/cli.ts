@@ -64,6 +64,9 @@ backups (pg_dump/pg_restore, stored via BACKUP_DRIVER)
   backup:create                  create, verify and store a database backup
   backup:list                    list backups
   backup:verify <id>             download, check checksum, decrypt and list the archive
+  backup:test-restore <id|latest>
+                                 restore into a throw-away database and compare row counts and files
+  backup:restore-files <id>      copy backed-up files back into storage where they are missing
   backup:restore <id> --target URL [--clean] [--overwrite-current]
                                  restore into a database (the live one only with --overwrite-current)
 
@@ -234,13 +237,20 @@ async function main() {
     case "backup:create":
     case "backup:list":
     case "backup:verify":
+    case "backup:test-restore":
+    case "backup:restore-files":
     case "backup:restore": {
       const lorz = await buildApp(cfg, { logger: createLogger({ level: "warn" }) });
       try {
         if (!lorz.backups) throw new Error(`backup driver "${cfg.BACKUP_DRIVER}" is not configured`);
         if (command === "backup:create") {
           const b = await lorz.backups.create("cli");
-          console.log(`ok ${b.id} ${b.size} bytes, ${b.entries} entries${b.encryption ? ", encrypted" : ""}`);
+          const f = b.files
+            ? `, ${b.files.objects} files (${b.files.copied} new${b.files.missing ? `, ${b.files.missing} missing` : ""})`
+            : "";
+          console.log(
+            `ok ${b.id} ${b.size} bytes, ${b.entries} entries${b.encryption ? ", encrypted" : ""}${f}`,
+          );
         } else if (command === "backup:list") {
           for (const b of await lorz.backups.list(100)) {
             console.log(
@@ -262,6 +272,23 @@ async function main() {
           if (command === "backup:verify") {
             const r = await lorz.backups.verify(id);
             console.log(`verified: ${r.entries} entries, checksum ok`);
+          } else if (command === "backup:test-restore") {
+            const r = id === "latest" ? await lorz.backups.testLatest() : await lorz.backups.testRestore(id);
+            if (!r) throw new Error("no successful backup yet");
+            console.log(
+              `${r.ok ? "ok" : "FAILED"}: ${r.tables} tables, ${r.rows} rows, ${r.files.checked} files checked in ${r.durationMs} ms`,
+            );
+            for (const m of r.mismatches)
+              console.log(`  ${m.table}: expected ${m.expected}, got ${m.actual ?? "missing"}`);
+            for (const f of r.files.failed) console.log(`  file ${f}: unreadable or changed`);
+            if (r.error) console.log(`  ${r.error}`);
+            if (!r.ok) process.exitCode = 1;
+          } else if (command === "backup:restore-files") {
+            const r = await lorz.backups.restoreFiles(id);
+            console.log(
+              `files: ${r.restored} restored, ${r.present} already present, ${r.failed.length} failed`,
+            );
+            if (r.failed.length) process.exitCode = 1;
           } else {
             if (!values.target) throw new Error("--target <postgres url> is required");
             await lorz.backups.restore(id, values.target, {

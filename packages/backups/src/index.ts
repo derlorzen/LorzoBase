@@ -7,10 +7,10 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { auditAs } from "@lorzobase/audit";
 import { type Logger, LorzError } from "@lorzobase/core";
-import { withServiceTransaction } from "@lorzobase/database";
+import { quoteIdent, withServiceTransaction } from "@lorzobase/database";
 import type { KeyRing } from "@lorzobase/secrets";
 import type { StorageDriver } from "@lorzobase/storage";
-import type pg from "pg";
+import pg from "pg";
 
 export const MIGRATIONS_DIR = new URL("../migrations", import.meta.url).pathname;
 
@@ -25,6 +25,27 @@ export interface BackupSettings {
   tmpDir?: string | undefined;
   /** Upper bound for a dump/restore run. */
   timeoutMs: number;
+  /** Also copy storage files (incremental, from the same snapshot as the dump). */
+  files?: boolean;
+}
+
+export interface FileSummary {
+  objects: number;
+  bytes: number;
+  copied: number;
+  reused: number;
+  missing: number;
+  missingKeys: string[];
+}
+
+export interface RestoreTestResult {
+  ok: boolean;
+  durationMs: number;
+  tables: number;
+  rows: number;
+  mismatches: { table: string; expected: number; actual: number | null }[];
+  files: { checked: number; failed: string[] };
+  error?: string;
 }
 
 export interface BackupRow {
@@ -42,6 +63,12 @@ export interface BackupRow {
   started_at: Date;
   finished_at: Date | null;
   verified_at: Date | null;
+  snapshot_at: Date | null;
+  /** Exact row count per table ("schema.table") in the backup's snapshot. */
+  stats: Record<string, number> | null;
+  files: FileSummary | null;
+  restore_test: RestoreTestResult | null;
+  restore_tested_at: Date | null;
 }
 
 /** libpq environment for a connection string: the password goes into PGPASSWORD, not into argv. */
@@ -155,14 +182,30 @@ export class BackupService {
     const id = (rows[0] as { id: string }).id;
     const dir = await this.workDir();
     const dump = join(dir, "db.dump");
+    // Consistency mark: one exported snapshot for the row counts, the file manifest and pg_dump.
+    const snap = new pg.Client({
+      connectionString: this.settings.databaseUrl,
+      application_name: "lorzobase-backup",
+    });
+    let inSnapshot = false;
     try {
+      await snap.connect();
+      await snap.query("begin isolation level repeatable read read only");
+      inSnapshot = true;
+      const mark = (
+        await snap.query<{ id: string; at: Date }>("select pg_export_snapshot() as id, now() as at")
+      ).rows[0] as { id: string; at: Date };
+      const stats = await this.countRows(snap);
+      const manifest = this.settings.files ? await this.manifest(snap) : [];
       const env = libpqEnv(this.settings.databaseUrl);
       await run(
         this.settings.pgDump,
-        ["--format=custom", "--compress=6", "--no-password", `--file=${dump}`],
+        ["--format=custom", "--compress=6", "--no-password", `--snapshot=${mark.id}`, `--file=${dump}`],
         env,
         this.settings.timeoutMs,
       );
+      await snap.query("commit");
+      inSnapshot = false;
       const listing = await run(this.settings.pgRestore, ["--list", dump], {}, this.settings.timeoutMs);
       const entries = listing.split("\n").filter((l) => /^\d+;/.test(l)).length;
       const version = /dumped from database version: (\S+)/i.exec(listing)?.[1] ?? null;
@@ -190,13 +233,26 @@ export class BackupService {
       const checksum = await sha256File(file);
       const size = (await stat(file)).size;
       await this.driver.put(key, { path: file, size, contentType: "application/octet-stream" });
+      const files = this.settings.files ? await this.copyFiles(id, manifest, dir) : null;
       await this.servicePool.query(
         `update lorz.backups set status = 'ok', storage_key = $2, size = $3, checksum_sha256 = $4, encryption = $5,
-           pg_version = $6, entries = $7, finished_at = now(), verified_at = now() where id = $1`,
-        [id, key, size, checksum, encryption ? JSON.stringify(encryption) : null, version, entries],
+           pg_version = $6, entries = $7, snapshot_at = $8, stats = $9, files = $10,
+           finished_at = now(), verified_at = now() where id = $1`,
+        [
+          id,
+          key,
+          size,
+          checksum,
+          encryption ? JSON.stringify(encryption) : null,
+          version,
+          entries,
+          mark.at,
+          JSON.stringify(stats),
+          files ? JSON.stringify(files) : null,
+        ],
       );
-      await this.audit("backup.created", id, actorId, { size, entries, trigger });
-      this.logger.info({ backup: id, size, entries }, "database backup created");
+      await this.audit("backup.created", id, actorId, { size, entries, trigger, files: files?.objects ?? 0 });
+      this.logger.info({ backup: id, size, entries, files }, "backup created");
       await this.prune();
       return this.get(id);
     } catch (err) {
@@ -209,8 +265,118 @@ export class BackupService {
       this.logger.error({ backup: id, err: message }, "database backup failed");
       throw new LorzError("INTERNAL", `backup failed: ${message}`);
     } finally {
+      if (inSnapshot) await snap.query("rollback").catch(() => undefined);
+      await snap.end().catch(() => undefined);
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  /** Exact row counts of all tables, in the caller's snapshot. */
+  private async countRows(c: pg.ClientBase): Promise<Record<string, number>> {
+    const { rows } = await c.query<{ s: string; t: string }>(
+      `select n.nspname as s, c.relname as t from pg_class c join pg_namespace n on n.oid = c.relnamespace
+       where c.relkind in ('r','p') and not c.relispartition and c.relpersistence = 'p'
+         and n.nspname <> 'information_schema' and n.nspname !~ '^pg_'
+       order by 1, 2`,
+    );
+    const out: Record<string, number> = {};
+    for (const r of rows) {
+      const q = `select count(*)::bigint as n from ${quoteIdent(r.s)}.${quoteIdent(r.t)}`;
+      out[`${r.s}.${r.t}`] = Number((await c.query<{ n: string }>(q)).rows[0]?.n ?? 0);
+    }
+    return out;
+  }
+
+  /** Storage objects in the caller's snapshot (empty without the storage module). */
+  private async manifest(c: pg.ClientBase) {
+    const exists = (
+      await c.query<{ ok: boolean }>("select to_regclass('lorz.storage_objects') is not null as ok")
+    ).rows[0]?.ok;
+    if (!exists) return [];
+    return (
+      await c.query<{
+        driver: string;
+        storage_key: string;
+        size: string;
+        checksum_sha256: string;
+        encrypted: boolean;
+      }>(
+        "select driver, storage_key, size, checksum_sha256, encryption is not null as encrypted from lorz.storage_objects",
+      )
+    ).rows;
+  }
+
+  private backupKeyFor(driver: string, storageKey: string): string {
+    return `_bfiles/${driver}/${storageKey.split("/").at(-1)}`;
+  }
+
+  /**
+   * Copies blobs that are not yet in the backup store (storage keys are immutable, so a blob
+   * is copied once) and records the backup's manifest.
+   */
+  private async copyFiles(
+    backupId: string,
+    manifest: Awaited<ReturnType<BackupService["manifest"]>>,
+    dir: string,
+  ): Promise<FileSummary> {
+    const have = new Set(
+      (
+        await this.servicePool.query<{ k: string }>(
+          "select driver || ' ' || storage_key as k from lorz.backup_blobs",
+        )
+      ).rows.map((r) => r.k),
+    );
+    const summary: FileSummary = {
+      objects: manifest.length,
+      bytes: 0,
+      copied: 0,
+      reused: 0,
+      missing: 0,
+      missingKeys: [],
+    };
+    const tmp = join(dir, "blob");
+    for (const m of manifest) {
+      summary.bytes += Number(m.size);
+      if (have.has(`${m.driver} ${m.storage_key}`)) {
+        summary.reused++;
+        continue;
+      }
+      const src = this.drivers.get(m.driver);
+      try {
+        if (!src) throw new Error(`storage driver ${m.driver} is not configured`);
+        await pipeline(await src.get(m.storage_key), createWriteStream(tmp, { mode: 0o600 }));
+        const size = (await stat(tmp)).size;
+        const backupKey = this.backupKeyFor(m.driver, m.storage_key);
+        await this.driver.put(backupKey, { path: tmp, size, contentType: "application/octet-stream" });
+        await this.servicePool.query(
+          `insert into lorz.backup_blobs (driver, storage_key, backup_driver, backup_key, size) values ($1, $2, $3, $4, $5)
+           on conflict do nothing`,
+          [m.driver, m.storage_key, this.settings.driver, backupKey, size],
+        );
+        summary.copied++;
+      } catch (err) {
+        summary.missing++;
+        if (summary.missingKeys.length < 20) summary.missingKeys.push(m.storage_key);
+        this.logger.warn({ key: m.storage_key, err: (err as Error).message }, "file backup: blob not copied");
+      } finally {
+        await rm(tmp, { force: true });
+      }
+    }
+    if (manifest.length) {
+      await this.servicePool.query(
+        `insert into lorz.backup_objects (backup_id, driver, storage_key, size, checksum_sha256, encrypted)
+         select $1, * from unnest($2::text[], $3::text[], $4::bigint[], $5::text[], $6::boolean[])`,
+        [
+          backupId,
+          manifest.map((m) => m.driver),
+          manifest.map((m) => m.storage_key),
+          manifest.map((m) => m.size),
+          manifest.map((m) => m.checksum_sha256),
+          manifest.map((m) => m.encrypted),
+        ],
+      );
+    }
+    return summary;
   }
 
   /** Downloads a backup, checks size + SHA-256, decrypts it and returns the dump path (caller removes `dir`). */
@@ -299,6 +465,199 @@ export class BackupService {
     }
   }
 
+  /**
+   * Test restore: the backup is restored into a new throw-away database on the same server,
+   * the row count of every table is compared with the counts taken in the backup's snapshot,
+   * and a sample of up to 20 backed-up files is read back and checked. The database is
+   * dropped afterwards; the live database is never touched.
+   */
+  async testRestore(id: string, actorId: string | null = null): Promise<RestoreTestResult> {
+    const row = await this.get(id);
+    const started = Date.now();
+    const result: RestoreTestResult = {
+      ok: false,
+      durationMs: 0,
+      tables: 0,
+      rows: 0,
+      mismatches: [],
+      files: { checked: 0, failed: [] },
+    };
+    const name = `lorz_restoretest_${randomBytes(5).toString("hex")}`;
+    const target = new URL(this.settings.databaseUrl);
+    target.pathname = `/${name}`;
+    let created = false;
+    let fetched: { dir: string; dump: string } | null = null;
+    try {
+      fetched = await this.fetch(row);
+      await this.adminQuery(`create database ${quoteIdent(name)}`).catch((err: Error) => {
+        throw new Error(
+          `could not create a test database (${err.message}); the DATABASE_URL user needs CREATEDB`,
+        );
+      });
+      created = true;
+      await run(
+        this.settings.pgRestore,
+        ["--no-password", "--exit-on-error", "--single-transaction", `--dbname=${name}`, fetched.dump],
+        libpqEnv(target.toString()),
+        this.settings.timeoutMs,
+      );
+      const c = new pg.Client({
+        connectionString: target.toString(),
+        application_name: "lorzobase-restore-test",
+      });
+      await c.connect();
+      try {
+        for (const [table, expected] of Object.entries(row.stats ?? {})) {
+          const [schema, rel] = table.split(/\.(.+)/) as [string, string];
+          let actual: number | null = null;
+          try {
+            actual = Number(
+              (
+                await c.query<{ n: string }>(
+                  `select count(*)::bigint as n from ${quoteIdent(schema)}.${quoteIdent(rel)}`,
+                )
+              ).rows[0]?.n,
+            );
+          } catch {
+            actual = null;
+          }
+          result.tables++;
+          result.rows += actual ?? 0;
+          if (actual !== expected) result.mismatches.push({ table, expected, actual });
+        }
+      } finally {
+        await c.end();
+      }
+      // Files: read back a sample from the backup store and check size (and SHA-256 when unencrypted).
+      const { rows: sample } = await this.servicePool.query<{
+        storage_key: string;
+        backup_driver: string;
+        backup_key: string;
+        blob_size: string;
+        checksum_sha256: string;
+        encrypted: boolean;
+      }>(
+        `select o.storage_key, b.backup_driver, b.backup_key, b.size as blob_size, o.checksum_sha256, o.encrypted
+         from lorz.backup_objects o join lorz.backup_blobs b on b.driver = o.driver and b.storage_key = o.storage_key
+         where o.backup_id = $1 order by random() limit 20`,
+        [id],
+      );
+      for (const f of sample) {
+        result.files.checked++;
+        try {
+          const store = this.drivers.get(f.backup_driver);
+          if (!store) throw new Error("backup driver missing");
+          const h = createHash("sha256");
+          let size = 0;
+          for await (const chunk of await store.get(f.backup_key)) {
+            size += (chunk as Buffer).length;
+            h.update(chunk as Buffer);
+          }
+          if (size !== Number(f.blob_size) || (!f.encrypted && h.digest("hex") !== f.checksum_sha256))
+            throw new Error("size or checksum differs");
+        } catch {
+          result.files.failed.push(f.storage_key);
+        }
+      }
+      const filesMissing = row.files?.missing ?? 0;
+      result.ok = result.mismatches.length === 0 && result.files.failed.length === 0 && filesMissing === 0;
+      if (filesMissing) result.error = `${filesMissing} file(s) could not be backed up`;
+    } catch (err) {
+      result.error = (err as Error).message.slice(0, 1000);
+    } finally {
+      if (created)
+        await this.adminQuery(`drop database if exists ${quoteIdent(name)} with (force)`).catch(
+          () => undefined,
+        );
+      if (fetched) await rm(fetched.dir, { recursive: true, force: true });
+    }
+    result.durationMs = Date.now() - started;
+    await this.servicePool.query(
+      "update lorz.backups set restore_test = $2, restore_tested_at = now() where id = $1",
+      [id, JSON.stringify(result)],
+    );
+    await this.audit("backup.restore_tested", id, actorId, {
+      ok: result.ok,
+      mismatches: result.mismatches.length,
+    });
+    if (!result.ok) this.logger.error({ backup: id, result }, "backup restore test failed");
+    return result;
+  }
+
+  /** Restore test of the newest successful backup (scheduled job). */
+  async testLatest(): Promise<RestoreTestResult | null> {
+    const { rows } = await this.servicePool.query<{ id: string }>(
+      "select id from lorz.backups where status = 'ok' order by started_at desc limit 1",
+    );
+    return rows[0] ? this.testRestore(rows[0].id) : null;
+  }
+
+  /**
+   * Copies the backed-up files of a backup back into storage where they are missing –
+   * after `restore` of the database, so its objects find their blobs again.
+   */
+  async restoreFiles(id: string): Promise<{ restored: number; present: number; failed: string[] }> {
+    const { rows } = await this.servicePool.query<{
+      driver: string;
+      storage_key: string;
+      backup_driver: string;
+      backup_key: string;
+    }>(
+      `select o.driver, o.storage_key, b.backup_driver, b.backup_key from lorz.backup_objects o
+       join lorz.backup_blobs b on b.driver = o.driver and b.storage_key = o.storage_key where o.backup_id = $1`,
+      [id],
+    );
+    const out = { restored: 0, present: 0, failed: [] as string[] };
+    const dir = await this.workDir();
+    try {
+      for (const r of rows) {
+        const live = this.drivers.get(r.driver);
+        const store = this.drivers.get(r.backup_driver);
+        if (!live || !store) {
+          out.failed.push(r.storage_key);
+          continue;
+        }
+        try {
+          (await live.get(r.storage_key, { start: 0, end: 0 })).destroy();
+          out.present++;
+          continue;
+        } catch {
+          /* missing: restore it */
+        }
+        const tmp = join(dir, "blob");
+        try {
+          await pipeline(await store.get(r.backup_key), createWriteStream(tmp, { mode: 0o600 }));
+          await live.put(r.storage_key, {
+            path: tmp,
+            size: (await stat(tmp)).size,
+            contentType: "application/octet-stream",
+          });
+          out.restored++;
+        } catch {
+          out.failed.push(r.storage_key);
+        } finally {
+          await rm(tmp, { force: true });
+        }
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    return out;
+  }
+
+  private async adminQuery(sql: string): Promise<void> {
+    const c = new pg.Client({
+      connectionString: this.settings.databaseUrl,
+      application_name: "lorzobase-backup",
+    });
+    await c.connect();
+    try {
+      await c.query(sql);
+    } finally {
+      await c.end();
+    }
+  }
+
   /** Keeps the newest `keep` successful backups; removes older blobs and failed entries older than 30 days. */
   async prune(): Promise<number> {
     const { rows } = await this.servicePool.query<{ id: string; driver: string; storage_key: string | null }>(
@@ -319,6 +678,28 @@ export class BackupService {
     await this.servicePool.query(
       "delete from lorz.backups where status = 'failed' and started_at < now() - interval '30 days'",
     );
+    // File blobs that no remaining backup lists anymore.
+    const { rows: orphans } = await this.servicePool.query<{
+      driver: string;
+      storage_key: string;
+      backup_driver: string;
+      backup_key: string;
+    }>(
+      `select driver, storage_key, backup_driver, backup_key from lorz.backup_blobs b
+       where not exists (select 1 from lorz.backup_objects o where o.driver = b.driver and o.storage_key = b.storage_key)
+       limit 5000`,
+    );
+    for (const o of orphans) {
+      try {
+        await this.drivers.get(o.backup_driver)?.delete(o.backup_key);
+        await this.servicePool.query("delete from lorz.backup_blobs where driver = $1 and storage_key = $2", [
+          o.driver,
+          o.storage_key,
+        ]);
+      } catch (err) {
+        this.logger.error({ key: o.backup_key, err }, "failed to remove backup blob");
+      }
+    }
     return removed;
   }
 

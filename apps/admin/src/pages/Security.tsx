@@ -261,6 +261,17 @@ interface BackupItem {
   error: string | null;
   startedAt: string;
   verifiedAt: string | null;
+  tables: number | null;
+  rows: number | null;
+  files: { objects: number; bytes: number; copied: number; reused: number; missing: number } | null;
+  restoreTest: {
+    ok: boolean;
+    durationMs: number;
+    mismatches: { table: string }[];
+    files: { checked: number; failed: string[] };
+    error?: string;
+  } | null;
+  restoreTestedAt: string | null;
 }
 
 function Backups() {
@@ -318,22 +329,56 @@ function Backups() {
                   {b.encrypted ? " · 🔒" : ""}
                   {b.error ? ` · ${b.error}` : ""}
                 </div>
+                {b.status === "ok" && (
+                  <div className="text-xs text-fg-muted">
+                    {b.tables !== null && `${b.tables} ${t("system.tables")} · ${b.rows} ${t("system.rows")}`}
+                    {b.files &&
+                      ` · ${b.files.objects} ${t("system.files")} (${formatBytes(b.files.bytes)}, ${b.files.copied} ${t("system.newFiles")})`}
+                    {b.files?.missing ? (
+                      <span className="text-danger">
+                        {" "}
+                        · {b.files.missing} {t("system.missingFiles")}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+                {b.restoreTest && (
+                  <div className={`text-xs ${b.restoreTest.ok ? "text-ok" : "text-danger"}`}>
+                    {b.restoreTest.ok ? t("system.restoreOk") : t("system.restoreFailed")} ·{" "}
+                    {fmtDate(b.restoreTestedAt)}
+                    {!b.restoreTest.ok &&
+                      ` · ${b.restoreTest.error ?? `${b.restoreTest.mismatches.length} ${t("system.mismatches")}, ${b.restoreTest.files.failed.length} ${t("system.files")}`}`}
+                  </div>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <Badge tone={b.status === "ok" ? "ok" : b.status === "failed" ? "danger" : "warn"}>
                   {b.status}
                 </Badge>
                 {b.status === "ok" && (
-                  <Button
-                    size="sm"
-                    onClick={() =>
-                      void run(() =>
-                        api(`/api/v1/admin/backups/${b.id}/verify`, { method: "POST", json: {} }),
-                      )
-                    }
-                  >
-                    {t("system.verify")}
-                  </Button>
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        void run(() =>
+                          api(`/api/v1/admin/backups/${b.id}/verify`, { method: "POST", json: {} }),
+                        )
+                      }
+                    >
+                      {t("system.verify")}
+                    </Button>
+                    <Button
+                      size="sm"
+                      title={t("system.testRestoreHint")}
+                      onClick={() =>
+                        void run(() =>
+                          api(`/api/v1/admin/backups/${b.id}/test-restore`, { method: "POST", json: {} }),
+                        )
+                      }
+                    >
+                      {t("system.testRestore")}
+                    </Button>
+                  </>
                 )}
               </div>
             </li>

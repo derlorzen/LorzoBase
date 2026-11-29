@@ -63,6 +63,7 @@ export async function createTestApp(
       LORZ_MODULES: "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime",
       LORZ_MASTER_KEYS: TEST_MASTER_KEY,
       STORAGE_LOCAL_ROOT: storageRoot,
+      STORAGE_GC_GRACE_SECONDS: "0",
       // Backup tests need pg_dump/pg_restore matching the server major version.
       ...(process.env.PG_DUMP_PATH ? { PG_DUMP_PATH: process.env.PG_DUMP_PATH } : {}),
       ...(process.env.PG_RESTORE_PATH ? { PG_RESTORE_PATH: process.env.PG_RESTORE_PATH } : {}),

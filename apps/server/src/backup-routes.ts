@@ -20,6 +20,12 @@ const view = (b: BackupRow) => ({
   startedAt: iso(b.started_at),
   finishedAt: b.finished_at ? iso(b.finished_at) : null,
   verifiedAt: b.verified_at ? iso(b.verified_at) : null,
+  snapshotAt: b.snapshot_at ? iso(b.snapshot_at) : null,
+  tables: b.stats ? Object.keys(b.stats).length : null,
+  rows: b.stats ? Object.values(b.stats).reduce((a, n) => a + n, 0) : null,
+  files: b.files,
+  restoreTest: b.restore_test,
+  restoreTestedAt: b.restore_tested_at ? iso(b.restore_tested_at) : null,
 });
 
 /** Admin API for backups. Restores are CLI-only (`lorz backup:restore`) by design. */
@@ -40,6 +46,18 @@ export function registerBackupRoutes(appRaw: FastifyInstance, backups: BackupSer
       const started = backups.create("manual", admin.userId);
       started.catch(() => undefined); // failure is recorded in lorz.backups and the audit log
       return reply.status(202).send({ status: "started" });
+    },
+  );
+
+  app.post(
+    "/api/v1/admin/backups/:id/test-restore",
+    {
+      schema: { tags, params: z.object({ id: z.string().uuid() }) },
+      config: { rateLimit: { max: 2, timeWindow: "1 minute" } },
+    },
+    async (req) => {
+      const admin = requirePlatformAdmin(req);
+      return backups.testRestore(req.params.id, admin.userId);
     },
   );
 

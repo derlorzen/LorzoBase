@@ -70,6 +70,11 @@ export interface StorageSettings {
   hardMaxBytes: number;
   /** Image transformations; undefined disables them. */
   transform?: TransformSettings | undefined;
+  /**
+   * Blobs of deleted objects are removed only after this many seconds, so a backup that is
+   * still copying files from its snapshot finds them (consistency window). Default 3600.
+   */
+  gcGraceSeconds?: number;
 }
 
 export interface UploadInput {
@@ -873,8 +878,8 @@ export class StorageService {
     let failed = 0;
     await withServiceTransaction(svc, async (db: pg.PoolClient) => {
       const { rows } = await db.query<{ id: string; driver: string; storage_key: string }>(
-        "select id, driver, storage_key from lorz.storage_gc where attempts < 10 order by id limit $1 for update skip locked",
-        [batch],
+        "select id, driver, storage_key from lorz.storage_gc where attempts < 10 and created_at <= now() - make_interval(secs => $2) order by id limit $1 for update skip locked",
+        [batch, this.settings.gcGraceSeconds ?? 3600],
       );
       for (const r of rows) {
         try {
