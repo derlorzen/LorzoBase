@@ -47,3 +47,20 @@ Supabase-kompatibel: `POST|PUT /storage/v1/object/<bucket>/<pfad>`, `GET /storag
 - Quotas pro Mandant (`STORAGE_DEFAULT_TENANT_QUOTA_BYTES`, überschreibbar über `tenants.limits.storage_bytes`) werden serialisiert per Advisory-Lock geprüft.
 - Optionaler Malware-Scan über ClamAV (`STORAGE_CLAMAV_HOST`), bevor die Datei gespeichert wird.
 - Löschungen (auch durch das Löschen eines Mandanten) landen transaktional in einer GC-Queue; der Wartungsjob entfernt die Blobs mit Wiederholungsversuchen.
+
+## Verschieben, Kopieren, signierte Uploads
+
+| Aktion                     | Native API                                                               | Supabase (`supabase-js`)  |
+| -------------------------- | ------------------------------------------------------------------------ | ------------------------- |
+| Verschieben/Umbenennen     | `POST /api/v1/storage/:bucket/move` `{from, to, toBucket?}`              | `move()`                  |
+| Kopieren                   | `POST /api/v1/storage/:bucket/copy` `{from, to, toBucket?}`              | `copy()`                  |
+| Upload-Link erzeugen       | `POST /api/v1/storage/:bucket/upload-sign` `{path, expiresIn?, upsert?}` | `createSignedUploadUrl()` |
+| Über Upload-Link hochladen | `PUT /api/v1/storage/:bucket/signed-upload/<path>?token=…`               | `uploadToSignedUrl()`     |
+
+- **Verschieben** ändert nur den Datensatz, solange Treiber, Verschlüsselung und Mandantenbezug von Quelle und Ziel gleich sind – die Datei selbst bleibt liegen. Sonst wird kopiert und die Quelle gelöscht. Zielregeln (Größe, Dateitypen) gelten.
+- **Kopieren** liest mit den Rechten des Aufrufers und speichert neu: Schreibrecht, Quota, Dateityp-Prüfung, Virenscan und Verschlüsselung gelten am Ziel.
+- **Upload-Links** erlauben z. B. Uploads direkt aus dem Browser, ohne Sitzung. Das Schreibrecht wird beim Erzeugen geprüft; der Link gilt nur für genau diesen Pfad, standardmäßig 2 Stunden, und ohne `upsert` nur einmal. Upload- und Download-Token sind kryptografisch getrennt.
+
+## Administration
+
+Admin → Storage: Bucket anklicken öffnet die **Dateiansicht** mit Ordnern (aus den Pfaden), Mandant, Eigentümer, Größe, Typ; Download und Löschen (im Audit-Log als Plattform-Admin). **Einstellungen** eines Buckets lassen sich nachträglich ändern: maximale Dateigröße, erlaubte Typen, Aufbewahrung, öffentlich (nicht bei verschlüsselten Buckets). Treiber, Mandantenbezug und Verschlüsselung sind fest. Änderungen gelten für neue Uploads.

@@ -17,6 +17,7 @@ import {
 import { api, formatBytes } from "../lib/api";
 import { useQuery } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
+import { BucketFiles, BucketSettings } from "./StorageFiles";
 
 interface BucketRow {
   name: string;
@@ -49,6 +50,8 @@ export function Storage() {
   const [formError, setFormError] = useState<unknown>(null);
   const [pending, setPending] = useState<BucketRow | null>(null);
   const [creating, setCreating] = useState(false);
+  const [browsing, setBrowsing] = useState<BucketRow | null>(null);
+  const [editing, setEditing] = useState<BucketRow | null>(null);
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -102,7 +105,15 @@ export function Storage() {
     {
       key: "name",
       header: t("storage.name"),
-      cell: (b) => <code className="font-mono text-sm">{b.name}</code>,
+      cell: (b) => (
+        <button
+          type="button"
+          onClick={() => setBrowsing(b)}
+          className="rounded font-mono text-sm underline decoration-border underline-offset-4 hover:decoration-fg"
+        >
+          {b.name}
+        </button>
+      ),
     },
     { key: "driver", header: t("storage.driver"), cell: (b) => <Badge>{b.driver}</Badge> },
     {
@@ -130,22 +141,48 @@ export function Storage() {
       header: <span className="sr-only">Actions</span>,
       className: "text-right whitespace-nowrap",
       cell: (b) => (
-        <Button
-          size="sm"
-          variant="dangerSubtle"
-          disabled={b.objects > 0}
-          title={b.objects > 0 ? t("storage.deleteNotEmpty") : undefined}
-          onClick={() => setPending(b)}
-        >
-          {t("storage.delete")}
-        </Button>
+        <div className="flex justify-end gap-1">
+          <Button size="sm" variant="ghost" onClick={() => setBrowsing(b)}>
+            {t("storage.files")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setEditing(b)}>
+            {t("storage.settings")}
+          </Button>
+          <Button
+            size="sm"
+            variant="dangerSubtle"
+            disabled={b.objects > 0}
+            title={b.objects > 0 ? t("storage.deleteNotEmpty") : undefined}
+            onClick={() => setPending(b)}
+          >
+            {t("storage.delete")}
+          </Button>
+        </div>
       ),
     },
   ];
 
   if (loading && !data) return <Spinner />;
+  if (browsing)
+    return (
+      <BucketFiles
+        bucket={browsing}
+        onBack={() => {
+          setBrowsing(null);
+          void reload();
+        }}
+      />
+    );
   return (
     <>
+      <BucketSettings
+        bucket={editing}
+        onClose={() => setEditing(null)}
+        onSaved={() => {
+          setEditing(null);
+          void reload();
+        }}
+      />
       <PageHeader
         title={t("storage.title")}
         description={t("storage.description")}

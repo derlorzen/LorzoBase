@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Storage: **Verschieben und Kopieren** (auch zwischen Buckets; ohne Dateikopie, wenn möglich) und **signierte Upload-Links** für Uploads ohne Sitzung – nativ und Supabase-kompatibel (`move`, `copy`, `createSignedUploadUrl`, `uploadToSignedUrl`, mit dem offiziellen Client getestet).
+- Admin: **Dateiansicht** pro Bucket (Ordner, Mandant, Eigentümer, Download, Löschen mit Audit) und **Bucket-Einstellungen** nachträglich ändern.
+
 ## [0.3.0] – 2026-11-28
 
 ### Hinzugefügt

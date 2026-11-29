@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { audit } from "@lorzobase/audit";
+import { audit, auditAs } from "@lorzobase/audit";
 import { type Logger, LorzError, type Principal } from "@lorzobase/core";
 import { mapPgError, type Pools, withContext, withServiceTransaction } from "@lorzobase/database";
 import type { KeyRing } from "@lorzobase/secrets";
@@ -281,7 +281,10 @@ export class StorageService {
     return rows[0] ?? null;
   }
 
-  private async store(input: UploadInput, imp: { ownerId: string | null } | null): Promise<ObjectRow> {
+  private async store(
+    input: UploadInput,
+    imp: { ownerId: string | null; enforceQuota?: boolean; action?: string } | null,
+  ): Promise<ObjectRow> {
     const bucket = await this.bucket(input.bucket);
     this.checkScope(bucket, input.tenantId);
     if (!imp && input.principal.type === "anonymous")
@@ -348,7 +351,7 @@ export class StorageService {
       });
       stored = true;
 
-      const quota = imp ? 0 : await this.quotaFor(input.tenantId);
+      const quota = imp && !imp.enforceQuota ? 0 : await this.quotaFor(input.tenantId);
       const row = await run(async (db) => {
         const existing = await db.query<{ size: string }>(
           "select size from lorz.storage_objects where bucket_id = $1 and tenant_id is not distinct from $2 and path = $3 for update",
@@ -389,7 +392,7 @@ export class StorageService {
         }
         const { rows } = await db.query<ObjectRow>(`${insert} returning ${COLS}`, params);
         await audit(db, {
-          action: imp ? "storage.object.imported" : "storage.object.uploaded",
+          action: imp ? (imp.action ?? "storage.object.imported") : "storage.object.uploaded",
           targetType: "storage_object",
           targetId: (rows[0] as ObjectRow).id,
           tenantId: input.tenantId,
@@ -564,6 +567,258 @@ export class StorageService {
     const [objectId, exp, dl] = payload.split(".");
     if (!objectId || Number(exp) < Date.now() / 1000) throw new LorzError("GONE", "link expired");
     return { objectId, download: dl === "1" };
+  }
+
+  // ---------------------------------------------------------------- write check
+  /** Throws unless `principal` may write into `bucket` for `tenantId` (used before signed uploads). */
+  private async assertCanWrite(principal: Principal, bucket: Bucket, tenantId: string | null): Promise<void> {
+    this.checkScope(bucket, tenantId);
+    if (principal.type === "anonymous") throw new LorzError("UNAUTHENTICATED", "authentication required");
+    if (!bucket.tenant_scoped) {
+      if (principal.type !== "user")
+        throw new LorzError("FORBIDDEN", "personal buckets require a user session");
+      return;
+    }
+    await withContext(this.pools.get("api"), { principal, tenantId }, async (db) => {
+      const { rows } = await db.query<{ ok: boolean }>(
+        "select lorz.has_permission($1, 'storage.write') as ok",
+        [tenantId],
+      );
+      if (!rows[0]?.ok) throw new LorzError("FORBIDDEN", 'missing permission "storage.write"');
+    });
+  }
+
+  // ---------------------------------------------------------------- move / copy
+  /**
+   * Moves an object. Within compatible buckets (same driver, encryption and scope) only the
+   * row changes – the blob stays where it is. Otherwise the object is copied and the source
+   * deleted. RLS applies to both sides.
+   */
+  async move(
+    principal: Principal,
+    from: { bucket: string; path: string },
+    to: { bucket: string; path: string },
+    tenantId: string | null,
+  ): Promise<ObjectRow> {
+    const src = await this.find(principal, from.bucket, tenantId, from.path);
+    const srcBucket = await this.bucket(from.bucket);
+    const dstBucket = await this.bucket(to.bucket);
+    this.checkScope(dstBucket, tenantId);
+    const dstPath = normalizeObjectPath(to.path);
+    const compatible =
+      srcBucket.driver === dstBucket.driver &&
+      srcBucket.encrypted === dstBucket.encrypted &&
+      srcBucket.tenant_scoped === dstBucket.tenant_scoped;
+    if (
+      !compatible ||
+      (srcBucket.id !== dstBucket.id && !mimeAllowed(src.mime_type, dstBucket.allowed_mime_types))
+    ) {
+      const copied = await this.copy(principal, from, to, tenantId);
+      await this.remove(principal, from.bucket, tenantId, from.path);
+      return copied;
+    }
+    if (Number(src.size) > Number(dstBucket.max_file_size))
+      throw new LorzError("PAYLOAD_TOO_LARGE", `file exceeds ${dstBucket.max_file_size} bytes`);
+    try {
+      return await withContext(this.pools.get("api"), { principal, tenantId }, async (db) => {
+        const { rows } = await db.query<ObjectRow>(
+          `update lorz.storage_objects o set bucket_id = $2, path = $3, updated_at = now(),
+             expires_at = case when $4::int is null then null else now() + make_interval(days => $4::int) end
+           where o.id = $1 returning ${COLS}`,
+          [src.id, dstBucket.id, dstPath, dstBucket.retention_days],
+        );
+        if (!rows[0]) throw new LorzError("FORBIDDEN", 'missing permission "storage.write"');
+        await audit(db, {
+          action: "storage.object.moved",
+          targetType: "storage_object",
+          targetId: src.id,
+          tenantId,
+          metadata: { from: `${from.bucket}/${src.path}`, to: `${to.bucket}/${dstPath}` },
+        });
+        return rows[0];
+      });
+    } catch (err) {
+      const mapped = mapPgError(err);
+      if (mapped?.code === "ALREADY_EXISTS") throw new LorzError("ALREADY_EXISTS", "destination exists");
+      throw mapped ?? err;
+    }
+  }
+
+  /** Copies an object: read with the caller's rights, stored again (quota, MIME, encryption apply). */
+  async copy(
+    principal: Principal,
+    from: { bucket: string; path: string },
+    to: { bucket: string; path: string },
+    tenantId: string | null,
+  ): Promise<ObjectRow> {
+    const src = await this.find(principal, from.bucket, tenantId, from.path);
+    return this.upload({
+      principal,
+      bucket: to.bucket,
+      tenantId,
+      path: to.path,
+      body: await this.open(src),
+      declaredType: src.mime_type,
+      metadata: src.metadata,
+    });
+  }
+
+  // ---------------------------------------------------------------- signed uploads
+  /**
+   * Token that lets the holder upload exactly one object at `path` until it expires –
+   * e.g. directly from a browser. Write permission is checked now; quota, size and MIME
+   * rules apply at upload time. Domain-separated from download tokens.
+   */
+  async signUpload(
+    principal: Principal,
+    bucketName: string,
+    tenantId: string | null,
+    rawPath: string,
+    opts: { expiresIn?: number; upsert?: boolean } = {},
+  ): Promise<{ token: string; path: string; expiresAt: number }> {
+    const bucket = await this.bucket(bucketName);
+    await this.assertCanWrite(principal, bucket, tenantId);
+    const path = normalizeObjectPath(rawPath);
+    const exp = Math.floor(Date.now() / 1000) + Math.min(Math.max(opts.expiresIn ?? 7200, 60), 86_400);
+    const payload = JSON.stringify({
+      b: bucket.name,
+      t: tenantId,
+      p: path,
+      o: principal.type === "user" ? principal.userId : null,
+      x: Boolean(opts.upsert),
+      e: exp,
+    });
+    const mac = createHmac("sha256", this.settings.signingSecret)
+      .update(`upload:${payload}`)
+      .digest("base64url");
+    return { token: `${Buffer.from(payload).toString("base64url")}.${mac}`, path, expiresAt: exp };
+  }
+
+  verifyUpload(token: string): {
+    bucket: string;
+    tenantId: string | null;
+    path: string;
+    ownerId: string | null;
+    upsert: boolean;
+  } {
+    const [p, mac] = token.split(".");
+    if (!p || !mac) throw new LorzError("FORBIDDEN", "invalid upload token");
+    const payload = Buffer.from(p, "base64url").toString("utf8");
+    const expected = createHmac("sha256", this.settings.signingSecret).update(`upload:${payload}`).digest();
+    const given = Buffer.from(mac, "base64url");
+    if (given.length !== expected.length || !timingSafeEqual(given, expected))
+      throw new LorzError("FORBIDDEN", "invalid upload token");
+    const d = JSON.parse(payload) as {
+      b: string;
+      t: string | null;
+      p: string;
+      o: string | null;
+      x: boolean;
+      e: number;
+    };
+    if (d.e < Date.now() / 1000) throw new LorzError("GONE", "upload link expired");
+    return { bucket: d.b, tenantId: d.t, path: d.p, ownerId: d.o, upsert: d.x };
+  }
+
+  /** Upload through a signed upload token (no session; rights were checked when signing). */
+  async uploadSigned(
+    token: string,
+    target: { bucket: string; path: string },
+    body: Readable,
+    declaredType?: string,
+  ): Promise<ObjectRow> {
+    const t = this.verifyUpload(token);
+    if (t.bucket !== target.bucket || t.path !== normalizeObjectPath(target.path))
+      throw new LorzError("FORBIDDEN", "upload token is for a different object");
+    return this.store(
+      {
+        principal: { type: "anonymous" },
+        bucket: t.bucket,
+        tenantId: t.tenantId,
+        path: t.path,
+        body,
+        declaredType,
+        upsert: t.upsert,
+      },
+      { ownerId: t.ownerId, enforceQuota: true, action: "storage.object.uploaded" },
+    );
+  }
+
+  // ---------------------------------------------------------------- administration
+  async updateBucket(
+    name: string,
+    patch: {
+      public?: boolean;
+      maxFileSize?: number;
+      allowedMimeTypes?: string[];
+      retentionDays?: number | null;
+    },
+  ): Promise<Bucket> {
+    const b = await this.bucket(name);
+    if (patch.public && b.encrypted)
+      throw new LorzError("VALIDATION_FAILED", "a bucket cannot be both public and encrypted");
+    if (patch.maxFileSize !== undefined && patch.maxFileSize > this.settings.hardMaxBytes)
+      throw new LorzError(
+        "VALIDATION_FAILED",
+        `maxFileSize exceeds the server limit of ${this.settings.hardMaxBytes} bytes`,
+      );
+    const { rows } = await this.pools.get("service").query<Bucket>(
+      `update lorz.storage_buckets set
+         public = coalesce($2, public),
+         max_file_size = coalesce($3, max_file_size),
+         allowed_mime_types = coalesce($4, allowed_mime_types),
+         retention_days = case when $5::boolean then $6::int else retention_days end
+       where id = $1 returning *`,
+      [
+        b.id,
+        patch.public ?? null,
+        patch.maxFileSize ?? null,
+        patch.allowedMimeTypes ?? null,
+        patch.retentionDays !== undefined,
+        patch.retentionDays ?? null,
+      ],
+    );
+    return rows[0] as Bucket;
+  }
+
+  /** All objects of a bucket across tenants (platform admin view, service context). */
+  async adminObjects(
+    bucketName: string,
+    prefix: string,
+    after: string | null,
+    limit: number,
+  ): Promise<(ObjectRow & { tenant_name: string | null; owner_email: string | null })[]> {
+    const bucket = await this.bucket(bucketName);
+    const { rows } = await this.pools
+      .get("service")
+      .query<ObjectRow & { tenant_name: string | null; owner_email: string | null }>(
+        `select ${COLS}, t.name as tenant_name, u.email as owner_email
+       from lorz.storage_objects o
+       left join lorz.tenants t on t.id = o.tenant_id
+       left join auth.users u on u.id = o.owner_id
+       where o.bucket_id = $1 and o.path like $2 and ($3::text is null or o.path > $3)
+       order by o.path, o.id limit $4`,
+        [bucket.id, `${prefix.replace(/[\\%_]/g, (c) => `\\${c}`)}%`, after, limit + 1],
+      );
+    return rows;
+  }
+
+  async adminRemove(id: string, adminId: string): Promise<void> {
+    await withServiceTransaction(this.pools.get("service"), async (db) => {
+      const { rows } = await db.query<{ tenant_id: string | null; path: string }>(
+        "delete from lorz.storage_objects where id = $1 returning tenant_id, path",
+        [id],
+      );
+      if (!rows[0]) throw new LorzError("NOT_FOUND", "object not found");
+      await auditAs(db, {
+        actorType: "platform_admin",
+        actorId: adminId,
+        action: "storage.object.deleted",
+        targetType: "storage_object",
+        targetId: id,
+        tenantId: rows[0].tenant_id,
+      });
+    });
   }
 
   // ---------------------------------------------------------------- maintenance

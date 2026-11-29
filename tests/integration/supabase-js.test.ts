@@ -144,6 +144,54 @@ describe("supabase-js compatibility", () => {
     expect(rm.error).toBeNull();
   });
 
+  it("storage: move, copy and signed upload URLs", async () => {
+    const bucket = sb.storage.from("receipts");
+    expect((await bucket.upload("a/one.txt", new Blob(["eins"], { type: "text/plain" }))).error).toBeNull();
+
+    const mv = await bucket.move("a/one.txt", "b/renamed.txt");
+    expect(mv.error).toBeNull();
+    expect((await bucket.download("a/one.txt")).error).not.toBeNull();
+    expect(await (await bucket.download("b/renamed.txt")).data?.text()).toBe("eins");
+
+    const cp = await bucket.copy("b/renamed.txt", "b/copy.txt");
+    expect(cp.error).toBeNull();
+    expect(await (await bucket.download("b/copy.txt")).data?.text()).toBe("eins");
+
+    const signed = await bucket.createSignedUploadUrl("direct/upload.txt");
+    expect(signed.error).toBeNull();
+    // Upload with a client that has no session – only the token authorizes it.
+    const anon = createClient(base, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const up = await anon.storage
+      .from("receipts")
+      .uploadToSignedUrl(
+        "direct/upload.txt",
+        signed.data?.token as string,
+        new Blob(["direkt"], { type: "text/plain" }),
+      );
+    expect(up.error).toBeNull();
+    expect(await (await bucket.download("direct/upload.txt")).data?.text()).toBe("direkt");
+    // single object: a second upload with the same token is rejected (no upsert)
+    const again = await anon.storage
+      .from("receipts")
+      .uploadToSignedUrl(
+        "direct/upload.txt",
+        signed.data?.token as string,
+        new Blob(["x"], { type: "text/plain" }),
+      );
+    expect(again.error).not.toBeNull();
+    // the token is bound to its path
+    const other = await anon.storage
+      .from("receipts")
+      .uploadToSignedUrl(
+        "direct/other.txt",
+        signed.data?.token as string,
+        new Blob(["x"], { type: "text/plain" }),
+      );
+    expect(other.error).not.toBeNull();
+
+    expect((await bucket.remove(["b/renamed.txt", "b/copy.txt", "direct/upload.txt"])).error).toBeNull();
+  });
+
   it("functions.invoke", async () => {
     const { data, error } = await sb.functions.invoke("echo", { body: { hello: "world" } });
     expect(error).toBeNull();

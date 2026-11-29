@@ -263,6 +263,103 @@ export function registerStorageRoutes(
       },
     );
 
+    const moveBody = z.object({
+      from: z.string().min(1).max(1024),
+      to: z.string().min(1).max(1024),
+      toBucket: bucketName.optional(),
+    });
+    app.post(
+      "/api/v1/storage/:bucket/move",
+      {
+        schema: {
+          tags,
+          summary: "Move or rename an object",
+          params: z.object({ bucket: bucketName }),
+          body: moveBody,
+        },
+      },
+      async (req) => {
+        const row = await svc.move(
+          requireAuthenticated(req),
+          { bucket: req.params.bucket, path: req.body.from },
+          { bucket: req.body.toBucket ?? req.params.bucket, path: req.body.to },
+          requestTenant(req),
+        );
+        return objectJson(row);
+      },
+    );
+    app.post(
+      "/api/v1/storage/:bucket/copy",
+      {
+        schema: { tags, summary: "Copy an object", params: z.object({ bucket: bucketName }), body: moveBody },
+      },
+      async (req, reply) => {
+        const row = await svc.copy(
+          requireAuthenticated(req),
+          { bucket: req.params.bucket, path: req.body.from },
+          { bucket: req.body.toBucket ?? req.params.bucket, path: req.body.to },
+          requestTenant(req),
+        );
+        return reply.status(201).send(objectJson(row));
+      },
+    );
+    app.post(
+      "/api/v1/storage/:bucket/upload-sign",
+      {
+        schema: {
+          tags,
+          summary: "Create a one-object upload link (e.g. for direct browser uploads)",
+          params: z.object({ bucket: bucketName }),
+          body: z.object({
+            path: z.string().min(1).max(1024),
+            expiresIn: z.number().int().min(60).max(86_400).default(7200),
+            upsert: z.boolean().default(false),
+          }),
+        },
+      },
+      async (req) => {
+        const r = await svc.signUpload(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.body.path,
+          {
+            expiresIn: req.body.expiresIn,
+            upsert: req.body.upsert,
+          },
+        );
+        return {
+          url: `/api/v1/storage/${req.params.bucket}/signed-upload/${r.path}?token=${encodeURIComponent(r.token)}`,
+          token: r.token,
+          path: r.path,
+          expiresAt: new Date(r.expiresAt * 1000).toISOString(),
+        };
+      },
+    );
+    const signedUpload = async (
+      req: FastifyRequest<{ Params: { bucket: string; "*": string }; Querystring: { token: string } }>,
+      reply: FastifyReply,
+    ) => {
+      const { stream, type } = await uploadBody(req);
+      try {
+        const row = await svc.uploadSigned(
+          req.query.token,
+          { bucket: req.params.bucket, path: req.params["*"] },
+          stream,
+          type,
+        );
+        return reply.status(201).send(objectJson(row));
+      } catch (err) {
+        if (!stream.readableEnded) reply.header("connection", "close");
+        throw err;
+      }
+    };
+    app.put(
+      "/api/v1/storage/:bucket/signed-upload/*",
+      { schema: { tags, params: objParams, querystring: z.object({ token: z.string().max(2000) }) } },
+      signedUpload as never,
+    );
+
     app.get(
       "/api/v1/storage/signed/:token",
       { schema: { tags, params: z.object({ token: z.string().max(400) }) } },
@@ -353,6 +450,81 @@ export function registerStorageRoutes(
         requirePlatformAdmin(req);
         const b = await svc.createBucket(req.body);
         return reply.status(201).send({ name: b.name });
+      },
+    );
+    app.patch(
+      "/api/v1/admin/storage/buckets/:name",
+      {
+        schema: {
+          tags,
+          params: z.object({ name: bucketName }),
+          body: z.object({
+            public: z.boolean().optional(),
+            maxFileSize: z.number().int().positive().optional(),
+            allowedMimeTypes: z
+              .array(z.string().regex(/^[a-z0-9.+-]+\/(\*|[a-z0-9.+-]+)$/))
+              .max(50)
+              .optional(),
+            retentionDays: z.number().int().positive().nullable().optional(),
+          }),
+        },
+      },
+      async (req) => {
+        requirePlatformAdmin(req);
+        const b = await svc.updateBucket(req.params.name, req.body);
+        return { name: b.name };
+      },
+    );
+    app.get(
+      "/api/v1/admin/storage/buckets/:name/objects",
+      {
+        schema: {
+          tags,
+          params: z.object({ name: bucketName }),
+          querystring: z.object({
+            prefix: z.string().max(1024).default(""),
+            limit: z.coerce.number().int().optional(),
+            cursor: z.string().max(1024).optional(),
+          }),
+        },
+      },
+      async (req) => {
+        requirePlatformAdmin(req);
+        const limit = clampLimit(req.query.limit, 100, 500);
+        const rows = await svc.adminObjects(
+          req.params.name,
+          req.query.prefix,
+          req.query.cursor ?? null,
+          limit,
+        );
+        const page = rows.slice(0, limit);
+        return {
+          items: page.map((o) => ({
+            ...objectJson(o),
+            tenantName: o.tenant_name,
+            ownerEmail: o.owner_email,
+          })),
+          nextCursor: rows.length > limit ? (page.at(-1)?.path ?? null) : null,
+        };
+      },
+    );
+    app.get(
+      "/api/v1/admin/storage/objects/:id/download",
+      { schema: { tags, params: z.object({ id: z.uuid() }) } },
+      async (req, reply) => {
+        requirePlatformAdmin(req);
+        const o = await svc.findById(req.params.id);
+        if (!o) throw new LorzError("NOT_FOUND", "object not found");
+        return sendObject(svc, req, reply, o, { cache: "private", forceDownload: true });
+      },
+    );
+    app.delete(
+      "/api/v1/admin/storage/objects/:id",
+      { schema: { tags, params: z.object({ id: z.uuid() }) } },
+      async (req, reply) => {
+        const admin = requirePlatformAdmin(req);
+        await svc.adminRemove(req.params.id, admin.userId);
+        return reply.status(204).send();
       },
     );
     app.delete(
@@ -467,6 +639,80 @@ export function registerStorageRoutes(
           cache: "private",
           forceDownload: req.query.download !== undefined || v.download,
         });
+      },
+    );
+    // supabase-js: move()/copy() → POST /object/move|copy {bucketId, sourceKey, destinationKey, destinationBucket?}
+    const compatMoveBody = z
+      .object({
+        bucketId: bucketName,
+        sourceKey: z.string().min(1).max(1024),
+        destinationKey: z.string().min(1).max(1024),
+        destinationBucket: bucketName.optional(),
+      })
+      .loose();
+    app.post("/storage/v1/object/move", { schema: { hide: true, body: compatMoveBody } }, async (req) => {
+      await svc.move(
+        requireAuthenticated(req),
+        { bucket: req.body.bucketId, path: req.body.sourceKey },
+        { bucket: req.body.destinationBucket ?? req.body.bucketId, path: req.body.destinationKey },
+        requestTenant(req),
+      );
+      return { message: "Successfully moved" };
+    });
+    app.post("/storage/v1/object/copy", { schema: { hide: true, body: compatMoveBody } }, async (req) => {
+      const to = req.body.destinationBucket ?? req.body.bucketId;
+      const row = await svc.copy(
+        requireAuthenticated(req),
+        { bucket: req.body.bucketId, path: req.body.sourceKey },
+        { bucket: to, path: req.body.destinationKey },
+        requestTenant(req),
+      );
+      return { Id: row.id, Key: `${to}/${row.path}` };
+    });
+    // supabase-js: createSignedUploadUrl() → POST /object/upload/sign/<bucket>/<path> → { url }
+    app.post(
+      "/storage/v1/object/upload/sign/:bucket/*",
+      { schema: { hide: true, params: compatParams } },
+      async (req) => {
+        const r = await svc.signUpload(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.params["*"],
+          {
+            upsert: req.headers["x-upsert"] === "true",
+          },
+        );
+        return {
+          url: `/object/upload/sign/${req.params.bucket}/${r.path}?token=${encodeURIComponent(r.token)}`,
+          token: r.token,
+        };
+      },
+    );
+    // supabase-js: uploadToSignedUrl() → PUT /object/upload/sign/<bucket>/<path>?token=…
+    app.put(
+      "/storage/v1/object/upload/sign/:bucket/*",
+      {
+        schema: {
+          hide: true,
+          params: compatParams,
+          querystring: z.object({ token: z.string().max(2000) }).loose(),
+        },
+      },
+      async (req, reply) => {
+        const { stream, type } = await uploadBody(req);
+        try {
+          const row = await svc.uploadSigned(
+            req.query.token,
+            { bucket: req.params.bucket, path: req.params["*"] },
+            stream,
+            type,
+          );
+          return reply.send({ Id: row.id, Key: `${req.params.bucket}/${row.path}` });
+        } catch (err) {
+          if (!stream.readableEnded) reply.header("connection", "close");
+          throw err;
+        }
       },
     );
     // supabase-js: list() → POST /object/list/<bucket> {prefix, limit, offset}

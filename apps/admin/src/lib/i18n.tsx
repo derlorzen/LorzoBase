@@ -2,6 +2,18 @@ import { createContext, type ReactNode, useContext, useMemo, useState } from "re
 
 const de = {
   "dash.usage": "Nutzung",
+  "storage.files": "Dateien",
+  "storage.filesCount": "Dateien",
+  "storage.settings": "Einstellungen",
+  "storage.fixed": "Fest beim Anlegen",
+  "storage.settingsHint":
+    "Änderungen gelten für neue Uploads; bestehende Dateien bleiben unverändert (Aufbewahrung gilt ab dem nächsten Upload bzw. Verschieben).",
+  "storage.save": "Speichern",
+  "storage.path": "Pfad",
+  "storage.noFiles": "Keine Dateien in diesem Ordner.",
+  "storage.download": "Download",
+  "storage.deleteFile": "Löschen",
+  "storage.deleteFileConfirm": "Die Datei wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.",
   "secrets.new": "Neues Secret",
   "secrets.rotate": "Neue Version",
   "secrets.emptyTitle": "Noch keine Secrets",
@@ -199,6 +211,18 @@ const de = {
 type Key = keyof typeof de;
 const en: Record<Key, string> = {
   "dash.usage": "Usage",
+  "storage.files": "Files",
+  "storage.filesCount": "files",
+  "storage.settings": "Settings",
+  "storage.fixed": "Fixed at creation",
+  "storage.settingsHint":
+    "Changes apply to new uploads; existing files stay as they are (retention applies from the next upload or move).",
+  "storage.save": "Save",
+  "storage.path": "Path",
+  "storage.noFiles": "No files in this folder.",
+  "storage.download": "Download",
+  "storage.deleteFile": "Delete",
+  "storage.deleteFileConfirm": "The file will be deleted permanently. This cannot be undone.",
   "secrets.new": "New secret",
   "secrets.rotate": "New version",
   "secrets.emptyTitle": "No secrets yet",
