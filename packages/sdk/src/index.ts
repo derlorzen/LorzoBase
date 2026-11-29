@@ -1,10 +1,14 @@
 import { Http, LorzClientError, memoryStore, type TokenStore } from "./http";
 import { QueryBuilder } from "./query";
 import { type RealtimeMessage, type Subscription, subscribe } from "./realtime";
+import { type Channel, type ChannelOptions, type PresenceState, RealtimeSocket } from "./socket";
 
 export {
+  type Channel,
+  type ChannelOptions,
   LorzClientError,
   memoryStore,
+  type PresenceState,
   QueryBuilder,
   type RealtimeMessage,
   type Subscription,
@@ -305,7 +309,22 @@ export function createClient(options: ClientOptions) {
         .then((r) => r.data),
   };
 
+  let socket: RealtimeSocket | null = null;
   const realtime = {
+    /**
+     * WebSocket channel: stored events (tenant:/user:/public:), broadcast and presence.
+     * Free names (e.g. "lobby") are open rooms for broadcast/presence.
+     */
+    channel: (name: string, opts?: ChannelOptions): Channel => {
+      socket ??= new RealtimeSocket(http);
+      return socket.channel(name, opts);
+    },
+    /** Closes the WebSocket connection (channels stop receiving). */
+    disconnect: () => {
+      socket?.disconnect();
+      socket = null;
+    },
+    /** Server-Sent Events (no WebSocket needed): stored events only. */
     subscribe: (
       channels: string[],
       onMessage: (m: RealtimeMessage) => void,

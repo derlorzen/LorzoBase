@@ -33,7 +33,7 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 ## 0.4 – Komfort (nächste Stufe)
 
-~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · E-Mail-Bereich im Admin · ~~React-Hooks im SDK~~ erledigt · WebSockets/Presence (bei Bedarf) · ~~Bildtransformationen~~ erledigt · `db diff`.
+~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · E-Mail-Bereich im Admin · ~~React-Hooks im SDK~~ erledigt · ~~WebSockets/Presence~~ erledigt · ~~Bildtransformationen~~ erledigt · `db diff`.
 
 ## 0.5 – Betrieb
 

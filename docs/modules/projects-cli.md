@@ -58,4 +58,4 @@ Der offizielle Client funktioniert gegen LorzoBase. Getestet in `tests/integrati
 - **Storage:** `upload`, `download`, `list`, `createSignedUrl`, `remove`
 - **Functions:** `functions.invoke`
 
-Nicht kompatibel ist Supabase Realtime. Es nutzt ein eigenes WebSocket-Protokoll (Phoenix Channels); LorzoBase verwendet SSE, nutzbar über `@lorzobase/sdk`.
+Supabase Realtime ist für Broadcast und Presence kompatibel (`supabase.channel()`, Phoenix-Protokoll unter `/realtime/v1/websocket`). `postgres_changes` gibt es nicht; dafür Datensatzänderungen über `lorz.realtime_row_change` auf Tenant-Kanälen ([Realtime](realtime.md)).

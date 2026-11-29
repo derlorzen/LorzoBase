@@ -49,6 +49,8 @@ export class RealtimeHub {
   private timers: NodeJS.Timeout[] = [];
   private draining = false;
   private stopped = false;
+  /** Receives broadcasts of other instances (channel lorz_broadcast). */
+  onBroadcast: ((payload: string) => void) | null = null;
 
   constructor(
     private readonly listenUrl: () => pg.Client,
@@ -99,12 +101,17 @@ export class RealtimeHub {
       client.end().catch(() => undefined);
       this.scheduleReconnect();
     };
-    client.on("notification", () => void this.drain());
+    client.on("notification", (n) => {
+      if (n.channel === "lorz_broadcast") {
+        if (n.payload) this.onBroadcast?.(n.payload);
+      } else void this.drain();
+    });
     client.on("error", onLost);
     client.on("end", () => onLost(new Error("connection ended")));
     try {
       await client.connect();
       await client.query("listen lorz_realtime");
+      await client.query("listen lorz_broadcast");
     } catch (err) {
       onLost(err as Error);
       return;
@@ -284,6 +291,28 @@ export class RealtimeHub {
       [channel, event, JSON.stringify(payload ?? {})],
     );
     return rows[0]?.id as string;
+  }
+
+  /** Sends an ephemeral broadcast to the other instances (not stored). */
+  async notifyBroadcast(message: string): Promise<void> {
+    await this.service.query("select pg_notify('lorz_broadcast', $1)", [message]);
+  }
+
+  /** Whether the principal may send to a stored-event channel (tenant: data.write, user: self, public: signed in). */
+  async canPublish(principal: Principal, channel: string): Promise<boolean> {
+    if (!isValidChannel(channel)) return false;
+    if (principal.type === "anonymous") return false;
+    if (channel.startsWith("public:")) return true;
+    if (channel.startsWith("user:"))
+      return principal.type === "user" && channel.slice(5, 41) === principal.userId;
+    const tenant = channel.slice(7, 43);
+    return withContext(this.api, { principal }, async (db) => {
+      const { rows } = await db.query<{ ok: boolean }>(
+        "select lorz.has_permission($1::uuid, 'data.write') as ok",
+        [tenant],
+      );
+      return Boolean(rows[0]?.ok);
+    });
   }
 
   async prune(retentionHours: number): Promise<number> {

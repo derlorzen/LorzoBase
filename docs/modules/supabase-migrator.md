@@ -76,4 +76,4 @@ Für die Schritte 4 und 5 muss `DATABASE_URL` auf die LorzoBase-Datenbank zeigen
 
 - Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
-- Supabase Realtime (WebSocket) wird durch SSE ersetzt; Clients müssen umgestellt werden.
+- Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert; `postgres_changes` muss auf Datensatz-Ereignisse (`lorz.realtime_row_change`) umgestellt werden.

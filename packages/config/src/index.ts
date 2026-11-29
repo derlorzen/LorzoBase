@@ -239,6 +239,9 @@ const baseSchema = z.object({
   REALTIME_MAX_CONNECTIONS: z.coerce.number().int().min(1).default(2000),
   REALTIME_MAX_PER_PRINCIPAL: z.coerce.number().int().min(1).default(10),
   REALTIME_RETENTION_HOURS: z.coerce.number().int().min(1).default(24),
+  /** WebSocket rooms with free names (broadcast/presence, like public Supabase channels). */
+  REALTIME_OPEN_CHANNELS: bool.default(true),
+  REALTIME_MAX_BROADCAST_BYTES: z.coerce.number().int().min(256).max(1_048_576).default(65_536),
 });
 
 const KNOWN_KEYS = new Set(Object.keys(baseSchema.shape));

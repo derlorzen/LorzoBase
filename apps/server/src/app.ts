@@ -26,7 +26,7 @@ import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from
 import { Jobs } from "@lorzobase/jobs";
 import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzobase/mail";
 import { PermissionCatalog } from "@lorzobase/permissions";
-import { RealtimeHub, registerRealtimeRoutes } from "@lorzobase/realtime";
+import { RealtimeHub, Rooms, registerRealtimeRoutes, registerRealtimeSockets } from "@lorzobase/realtime";
 import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import {
   FtpDriver,
@@ -55,7 +55,7 @@ import { DatabaseInspector } from "./db-inspector";
 import { registerMcp } from "./mcp";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
-import { type AuthMethod, resolvePrincipal } from "./principal";
+import { type AuthMethod, principalFromBearer, resolvePrincipal } from "./principal";
 import { type AppModule, moduleDataApi, resolveModules } from "./project";
 import { RequestLog, registerRequestLogRoutes } from "./request-log";
 import { registerSecretRoutes } from "./secret-routes";
@@ -716,7 +716,32 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       corsOrigins: cfg.CORS_ORIGINS,
     });
   if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES, pools });
-  if (realtime) registerRealtimeRoutes(app, realtime);
+  if (realtime) {
+    registerRealtimeRoutes(app, realtime);
+    const rooms = new Rooms(
+      { maxPayloadBytes: cfg.REALTIME_MAX_BROADCAST_BYTES, maxPresenceBytes: 4096 },
+      (message) => realtime.notifyBroadcast(message),
+      logger,
+    );
+    realtime.onBroadcast = (payload) => rooms.receiveRemote(payload);
+    const tokenDeps = {
+      auth,
+      apiPool: pools.get("api"),
+      compat,
+      publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+      tenantsEnabled: cfg.modules.has("tenants"),
+    };
+    registerRealtimeSockets(app, {
+      hub: realtime,
+      rooms,
+      logger,
+      resolveToken: async (token) => (await principalFromBearer(token, tokenDeps))?.principal ?? null,
+      publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+      trustedOrigins: [...trustedOrigins],
+      isCookieAuth: (req) => req.authMethod === "cookie",
+      openChannels: cfg.REALTIME_OPEN_CHANNELS,
+    });
+  }
   const moduleContext = { config: cfg, pools, logger, events, catalog, jobs, secrets, storage, realtime };
   for (const m of appModules) {
     if (!m.routes) continue;
