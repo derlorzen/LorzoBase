@@ -23,8 +23,12 @@ export const MODULE_IDS = [
   "realtime",
   /** Supabase migration wizard in the admin UI (opt-in: lets admins connect to external databases). */
   "migration",
+  /** MCP server for AI assistants at /mcp (opt-in). */
+  "mcp",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
+/** Modules that are only active when listed explicitly in LORZ_MODULES. */
+export const OPT_IN_MODULES: readonly ModuleId[] = ["migration", "mcp"];
 
 const bool = z
   .enum(["true", "false", "1", "0", "yes", "no"])
@@ -69,7 +73,7 @@ const baseSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("production"),
   LORZ_APP_NAME: z.string().min(1).max(64).default("LorzoBase"),
   LORZ_MODE: z.enum(["all", "api", "worker"]).default("all"),
-  LORZ_MODULES: csv(MODULE_IDS.join(",")),
+  LORZ_MODULES: csv(MODULE_IDS.filter((m) => !OPT_IN_MODULES.includes(m)).join(",")),
   HOST: z.string().default("0.0.0.0"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   PUBLIC_URL: z.url().default("http://localhost:3000"),

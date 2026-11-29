@@ -37,7 +37,7 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 ## 0.5 – Betrieb
 
-Storage-Snapshot mit Konsistenzmarke, automatischer Restore-Test im Job, PITR-Doku (pgBackRest/WAL-G), MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen), Assistent für SMTP/Domain im Admin.
+Storage-Snapshot mit Konsistenzmarke, automatischer Restore-Test im Job, PITR-Doku (pgBackRest/WAL-G), ~~MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen)~~ erledigt, Assistent für SMTP/Domain im Admin.
 
 ## 1.0 – Stabilisierung
 

@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  Bot,
   Building2,
   Database as DatabaseIcon,
   HardDrive,
@@ -26,6 +27,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Database } from "./pages/Database";
 import { Audit, Jobs, Tenants, Users } from "./pages/Lists";
 import { Login } from "./pages/Login";
+import { Mcp } from "./pages/Mcp";
 import { Migration } from "./pages/Migration";
 import { Functions, Secrets, Storage } from "./pages/Platform";
 import { Security, System } from "./pages/Security";
@@ -48,7 +50,8 @@ type Route =
   | "audit"
   | "security"
   | "system"
-  | "migration";
+  | "migration"
+  | "mcp";
 type Label = Parameters<ReturnType<typeof useI18n>["t"]>[0];
 interface NavItem {
   route: Route;
@@ -81,6 +84,7 @@ const NAV_GROUPS: { label: Label | null; items: NavItem[] }[] = [
       { route: "audit", icon: ScrollText, label: "nav.audit" },
       { route: "system", icon: Settings2, label: "nav.system" },
       { route: "migration", icon: ArrowRightLeft, label: "nav.migration", module: "migration" },
+      { route: "mcp", icon: Bot, label: "nav.mcp", module: "mcp" },
     ],
   },
   { label: "nav.groupAccount", items: [{ route: "security", icon: ShieldCheck, label: "nav.security" }] },
@@ -319,6 +323,7 @@ export function App() {
         {page === "jobs" && <Jobs />}
         {page === "audit" && <Audit />}
         {page === "migration" && <Migration />}
+        {page === "mcp" && <Mcp />}
         {page === "security" && (
           <Security
             currentSessionId={session.session.id}

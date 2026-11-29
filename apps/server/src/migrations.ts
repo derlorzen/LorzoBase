@@ -6,6 +6,7 @@ import type { LorzConfig } from "@lorzobase/config";
 import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzobase/database";
 import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzobase/functions";
 import { MIGRATIONS_DIR as MAIL } from "@lorzobase/mail";
+import { MIGRATIONS_DIR as MCP } from "@lorzobase/mcp";
 import { MIGRATIONS_DIR as REALTIME } from "@lorzobase/realtime";
 import { MIGRATIONS_DIR as SECRETS } from "@lorzobase/secrets";
 import { MIGRATIONS_DIR as STORAGE } from "@lorzobase/storage";
@@ -33,6 +34,7 @@ export function migrationSources(
     ["storage", STORAGE, cfg.modules.has("storage") && cfg.modules.has("tenants")],
     ["functions", FUNCTIONS, cfg.modules.has("functions")],
     ["realtime", REALTIME, cfg.modules.has("realtime") && cfg.modules.has("tenants")],
+    ["mcp", MCP, cfg.modules.has("mcp")],
   ];
   const platform = all
     .filter(([, , enabled]) => enabled)

@@ -8,11 +8,16 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 - Storage: **Verschieben und Kopieren** (auch zwischen Buckets; ohne Dateikopie, wenn möglich) und **signierte Upload-Links** für Uploads ohne Sitzung – nativ und Supabase-kompatibel (`move`, `copy`, `createSignedUploadUrl`, `uploadToSignedUrl`, mit dem offiziellen Client getestet).
 - Admin: **Datenbank-Ansicht** – Schemas, Tabellen, Spalten, Indizes, Constraints, Trigger, RLS-Policies und Grants; Tabellendaten seitenweise und sortierbar; **SQL-Editor nur lesend** (500 Zeilen, 10 s, Audit). Läuft über die neue Rolle `<prefix>_inspect` ohne Zugriff auf interne Schemas ([Doku](docs/modules/database-browser.md)). Bestehende Installationen: einmal `lorz db:bootstrap`.
+- **MCP-Server** (Modul `mcp`, opt-in) für KI-Assistenten unter `/mcp`: Übersicht, Schema, lesendes SQL, Benutzer, Mandanten, Dateien, Functions, Fehler- und Audit-Log, Backups; Aktionen (Function ausführen, Backup starten) nur mit Schreib-Token und Bestätigung in zwei Schritten. Token-Verwaltung im Admin mit fertigem Befehl für Claude Code ([Doku](docs/modules/mcp.md)).
 - Storage: **fortsetzbare Uploads** nach tus 1.0 (`@tus/server`) – nativ unter `/api/v1/storage/uploads` und Supabase-kompatibel unter `/storage/v1/upload/resumable` (mit `tus-js-client` getestet). Fertige Dateien durchlaufen alle Upload-Prüfungen; nur der Ersteller kann fortsetzen oder abbrechen ([Doku](docs/modules/storage.md#fortsetzbare-uploads-tus)).
 - Storage: **Bildtransformationen** (Breite/Höhe, `cover`/`contain`/`fill`, Qualität, WebP/AVIF/JPEG/PNG) über sharp – nativ, im SDK, in signierten Links und Supabase-kompatibel (`/storage/v1/render/image/…`, mit supabase-js getestet); Schutz vor Dekompressionsbomben, Metadaten werden entfernt ([Doku](docs/modules/storage.md#bildtransformationen)).
 - **React-Hooks** `@lorzobase/react` ([Doku](docs/modules/react.md)): `LorzProvider`, `useSession`, `useTenant`, `useQuery`, `useRealtime`, `useLiveQuery`, `useMutation`, `useUpload`. SDK: `auth.onChange` und `tenants.onSwitch`; `verifyTotp` speichert jetzt das Token.
 - Admin: **Function-Details** mit Aufrufprotokoll (Fehlermeldung, Aufrufer, Request-ID, `ctx.log`-Zeilen) und **Testaufruf** mit JSON-Eingabe (Auslöser `manual`, Audit).
 - Admin: **Dateiansicht** pro Bucket (Ordner, Mandant, Eigentümer, Download, Löschen mit Audit) und **Bucket-Einstellungen** nachträglich ändern.
+
+### Behoben
+
+- Das Modul `migration` war entgegen der Doku standardmäßig aktiv. Optionale Module (`migration`, `mcp`) sind jetzt nur aktiv, wenn sie in `LORZ_MODULES` stehen.
 
 ## [0.3.0] – 2026-11-28
 

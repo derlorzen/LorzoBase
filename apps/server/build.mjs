@@ -46,6 +46,7 @@ const modules = {
   storage: "storage",
   functions: "functions",
   realtime: "realtime",
+  mcp: "mcp",
 };
 for (const [name, pkg] of Object.entries(modules)) {
   cpSync(join(root, "packages", pkg, "migrations"), join(out, "migrations", name), { recursive: true });

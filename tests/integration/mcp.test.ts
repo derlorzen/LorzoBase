@@ -1,0 +1,181 @@
+import { defineFunction } from "@lorzobase/functions";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { createAdmin, createTestApp, ORIGIN, type TestContext } from "../helpers/harness";
+
+let t: TestContext;
+let base: string;
+let admin: string;
+let readToken: string;
+let writeToken: string;
+let ran = 0;
+
+const MODULES = "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,mcp";
+
+async function connect(token: string) {
+  const client = new Client({ name: "test", version: "1.0.0" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+    }),
+  );
+  return client;
+}
+const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0]?.text ?? "") as string;
+
+beforeAll(async () => {
+  t = await createTestApp({
+    env: { LORZ_MODULES: MODULES },
+    setupSql: () =>
+      "create table public.notes (id serial primary key, body text); insert into public.notes (body) values ('hi');",
+    functions: [
+      defineFunction({
+        name: "reindex",
+        auth: "internal",
+        input: z.object({ full: z.boolean().default(false) }),
+        handler: ({ input, principal }) => {
+          ran++;
+          return { full: input.full, as: principal.type };
+        },
+      }),
+    ],
+  });
+  const { syncInspectGrants } = await import("@lorzobase/database");
+  await syncInspectGrants(t.dbUrl, t.prefix);
+  await t.lorz.app.listen({ port: 0, host: "127.0.0.1" });
+  base = `http://127.0.0.1:${(t.lorz.app.server.address() as { port: number }).port}`;
+  admin = await createAdmin(t);
+  const mk = async (scope: string) => {
+    const r = await t.lorz.app.inject({
+      method: "POST",
+      url: "/api/v1/admin/mcp/tokens",
+      headers: { cookie: admin, ...ORIGIN },
+      payload: { name: `assistant ${scope}`, scope },
+    });
+    expect(r.statusCode).toBe(201);
+    return r.json().token as string;
+  };
+  readToken = await mk("read");
+  writeToken = await mk("write");
+});
+afterAll(async () => {
+  await t?.close();
+});
+
+describe("MCP server", () => {
+  it("requires a valid token", async () => {
+    const body = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+    const post = (auth?: string) =>
+      fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+          ...(auth ? { authorization: auth } : {}),
+        },
+        body: JSON.stringify(body),
+      });
+    expect((await post()).status).toBe(401);
+    expect((await post("Bearer lorz_mcp_nope")).status).toBe(401);
+    expect((await post(`Bearer ${readToken}`)).status).toBe(200);
+    // tokens are stored hashed only
+    const { rows } = await t.admin.query("select token_hash from lorz.mcp_tokens");
+    expect(JSON.stringify(rows)).not.toContain(readToken);
+  });
+
+  it("offers inspection tools to read tokens and actions only to write tokens", async () => {
+    const r = await connect(readToken);
+    const names = (await r.listTools()).tools.map((x) => x.name);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        "overview",
+        "list_tables",
+        "describe_table",
+        "query",
+        "list_users",
+        "audit_log",
+      ]),
+    );
+    expect(names).not.toContain("invoke_function");
+    const w = await connect(writeToken);
+    expect((await w.listTools()).tools.map((x) => x.name)).toContain("invoke_function");
+    await r.close();
+    await w.close();
+  });
+
+  it("inspects schema and data, read-only and without secrets", async () => {
+    const c = await connect(readToken);
+    const ov = JSON.parse(textOf(await c.callTool({ name: "overview", arguments: {} })));
+    expect(ov.modules).toContain("mcp");
+    expect(textOf(await c.callTool({ name: "list_tables", arguments: { schema: "public" } }))).toContain(
+      "notes",
+    );
+    const q = JSON.parse(
+      textOf(await c.callTool({ name: "query", arguments: { sql: "select body from notes" } })),
+    );
+    expect(q.rows).toEqual([["hi"]]);
+    const denied = await c.callTool({ name: "query", arguments: { sql: "select * from auth.accounts" } });
+    expect(denied.isError).toBe(true);
+    const write = await c.callTool({ name: "query", arguments: { sql: "delete from notes" } });
+    expect(write.isError).toBe(true);
+    const users = textOf(await c.callTool({ name: "list_users", arguments: {} }));
+    expect(users).toContain("root@example.com");
+    expect(users.toLowerCase()).not.toContain("password");
+    const { rows } = await t.admin.query(
+      "select metadata from lorz.audit_log where action = 'database.query' and metadata->>'via' like 'mcp:%'",
+    );
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+    await c.close();
+  });
+
+  it("runs actions only after confirmation, audited", async () => {
+    const c = await connect(writeToken);
+    const args = { name: "reindex", input: { full: true } };
+    const first = textOf(await c.callTool({ name: "invoke_function", arguments: args }));
+    expect(first).toContain("Not executed");
+    expect(ran).toBe(0);
+    const code = /confirmation: "([^"]+)"/.exec(first)?.[1] as string;
+    // a code for other arguments does not work
+    const other = textOf(
+      await c.callTool({
+        name: "invoke_function",
+        arguments: { ...args, input: { full: false }, confirmation: code },
+      }),
+    );
+    expect(other).toContain("Not executed");
+    expect(ran).toBe(0);
+    const done = JSON.parse(
+      textOf(await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } })),
+    );
+    expect(done).toEqual({ output: { full: true, as: "user" } });
+    expect(ran).toBe(1);
+    const { rows } = await t.admin.query(
+      "select count(*)::int as n from lorz.audit_log where action = 'mcp.action_executed'",
+    );
+    expect(rows[0].n).toBe(1);
+    await c.close();
+  });
+
+  it("stops working when the token is revoked or its admin loses the role", async () => {
+    const list = await t.lorz.app.inject({
+      method: "GET",
+      url: "/api/v1/admin/mcp/tokens",
+      headers: { cookie: admin },
+    });
+    const items = list.json().items as { id: string; scope: string; lastUsedAt: string | null }[];
+    expect(items.find((i) => i.scope === "read")?.lastUsedAt).not.toBeNull();
+    const writeId = items.find((i) => i.scope === "write")?.id as string;
+    const del = await t.lorz.app.inject({
+      method: "DELETE",
+      url: `/api/v1/admin/mcp/tokens/${writeId}`,
+      headers: { cookie: admin, ...ORIGIN },
+    });
+    expect(del.statusCode).toBe(204);
+    await expect(connect(writeToken)).rejects.toThrow();
+    await t.admin.query("update auth.users set role = 'user' where email = 'root@example.com'");
+    await expect(connect(readToken)).rejects.toThrow();
+    await t.admin.query("update auth.users set role = 'admin' where email = 'root@example.com'");
+  });
+});

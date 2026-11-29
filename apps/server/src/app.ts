@@ -51,6 +51,8 @@ import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
+import { DatabaseInspector } from "./db-inspector";
+import { registerMcp } from "./mcp";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
 import { type AuthMethod, resolvePrincipal } from "./principal";
@@ -513,7 +515,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       req.url.startsWith("/api/auth/") ||
       req.url.startsWith("/health") ||
       req.url.startsWith("/admin") ||
-      req.url === "/metrics"
+      req.url === "/metrics" ||
+      // The MCP endpoint authenticates its own tokens (lorz_mcp_…); no cookies, so no CSRF.
+      (cfg.modules.has("mcp") && (req.url === "/mcp" || req.url.startsWith("/mcp?")))
     ) {
       req.principal = { type: "anonymous" };
       return;
@@ -646,8 +650,22 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     }),
   });
   if (backups) registerBackupRoutes(app, backups);
-  registerDatabaseRoutes(app, pools);
+  const inspector = new DatabaseInspector(pools);
+  registerDatabaseRoutes(app, inspector);
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
+  if (cfg.modules.has("mcp")) {
+    registerMcp(app, {
+      pools,
+      inspector,
+      storage,
+      functions,
+      backups,
+      requestLog,
+      version: VERSION,
+      modules: [...cfg.modules],
+      authSecret: cfg.AUTH_SECRET,
+    });
+  }
   registerAdminRoutes(app, {
     pools,
     auth,
