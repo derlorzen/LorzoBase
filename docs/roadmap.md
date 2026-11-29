@@ -30,15 +30,15 @@ Erledigt: `/metrics` für Prometheus ([Doku](operations/monitoring.md)), Magic L
 
 Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturprüfung, Idempotenz, Replay-Schutz, DLQ, Reconciliation) mit **Paddle** als erstem Adapter → Entitlements (Feature-Flags, Hard/Soft Limits, Zähler, Credits, Overrides, Kulanzzeiträume) → Stripe-Adapter → Mail-Queue für nicht-sensible Mails.
 
-## 0.4 – Komfort (nächste Stufe)
+## ✅ 0.4 – Komfort (veröffentlicht mit 0.5.0, 29.11.2026)
 
 ~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · ~~E-Mail-Bereich im Admin~~ erledigt · ~~React-Hooks im SDK~~ erledigt · ~~WebSockets/Presence~~ erledigt · ~~Bildtransformationen~~ erledigt · ~~`db diff`~~ erledigt.
 
-## 0.5 – Betrieb
+## ✅ 0.5 – Betrieb (veröffentlicht 29.11.2026)
 
 ~~Storage-Snapshot mit Konsistenzmarke~~ erledigt, ~~automatischer Restore-Test im Job~~ erledigt, ~~PITR-Doku (pgBackRest/WAL-G)~~ erledigt, ~~MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen)~~ erledigt, ~~Assistent für SMTP/Domain im Admin~~ erledigt.
 
-## 1.0 – Stabilisierung
+## 1.0 – Stabilisierung (nächste Stufe)
 
 Vollständige Security-Review (extern), Last- und Restore-Tests auf ARM64 (Oracle Ampere A1), stabile API (v1) mit Deprecation-Policy, Dokumentationsportal.
 

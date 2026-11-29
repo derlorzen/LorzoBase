@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-11-29
+
+Enthält die Roadmap-Stufen 0.4 (Komfort) und 0.5 (Betrieb). Hinweise zum Update: [Updates](docs/operations/upgrade.md#03--05).
+
 ### Hinzugefügt
 
 - Storage: **Verschieben und Kopieren** (auch zwischen Buckets; ohne Dateikopie, wenn möglich) und **signierte Upload-Links** für Uploads ohne Sitzung – nativ und Supabase-kompatibel (`move`, `copy`, `createSignedUploadUrl`, `uploadToSignedUrl`, mit dem offiziellen Client getestet).
