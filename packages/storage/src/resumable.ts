@@ -6,7 +6,7 @@ import { requireAuthenticated } from "@lorzobase/http";
 import { FileStore } from "@tus/file-store";
 import { Server, type Upload } from "@tus/server";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { objectJson, requestTenant } from "./routes";
+import { objectJson, requestTenant } from "./request";
 import type { StorageService } from "./service";
 
 /**

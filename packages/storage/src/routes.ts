@@ -6,38 +6,17 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { isInlineSafe } from "./mime";
 import { fileName } from "./paths";
+import { objectJson, requestTenant } from "./request";
 import { registerResumableUploads } from "./resumable";
+
+export { objectJson, requestTenant };
+
 import { type ObjectRow, parseRange, type StorageService } from "./service";
 import { encodeTransform, hasTransform, type TransformParams, transformQuery } from "./transform";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bucketName = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,62}$/);
 const tags = ["storage"];
-
-/** Tenant for the request: API keys are bound to their tenant; users select one via X-Lorz-Tenant. */
-export function requestTenant(req: FastifyRequest): string | null {
-  if (req.principal?.type === "api_key") return req.principal.tenantId;
-  const h = req.headers["x-lorz-tenant"];
-  if (h === undefined) return null;
-  if (typeof h !== "string" || !UUID.test(h))
-    throw new LorzError("BAD_REQUEST", "invalid X-Lorz-Tenant header");
-  return h;
-}
-
-export function objectJson(o: ObjectRow) {
-  return {
-    id: o.id,
-    path: o.path,
-    tenantId: o.tenant_id,
-    size: Number(o.size),
-    mimeType: o.mime_type,
-    checksumSha256: o.checksum_sha256,
-    metadata: o.metadata,
-    encrypted: Boolean(o.encryption),
-    createdAt: o.created_at.toISOString(),
-    updatedAt: o.updated_at.toISOString(),
-  };
-}
 
 /** Streams an object with safe headers (nosniff, sandbox CSP, attachment for risky types) and Range support. */
 export async function sendObject(
