@@ -69,7 +69,9 @@
       "esbuild"
     ],
     "overrides": {
-      "ws": "8.23.0"
+      "ws": "8.23.0",
+      "@pgkit/migra>zod": "4.6.7",
+      "trpc-cli>zod": "4.6.7"
     }
   }
 }

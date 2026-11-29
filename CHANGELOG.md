@@ -28,6 +28,10 @@ Enthält die Roadmap-Stufen 0.4 (Komfort) und 0.5 (Betrieb). Hinweise zum Update
 - Admin: **Function-Details** mit Aufrufprotokoll (Fehlermeldung, Aufrufer, Request-ID, `ctx.log`-Zeilen) und **Testaufruf** mit JSON-Eingabe (Auslöser `manual`, Audit).
 - Admin: **Dateiansicht** pro Bucket (Ordner, Mandant, Eigentümer, Download, Löschen mit Audit) und **Bucket-Einstellungen** nachträglich ändern.
 
+### Sicherheit
+
+- `@pgkit/migra` (für `db:diff`) brachte zod 3 mit, das von GHSA-mrhx-c7xc-m3w5 betroffen ist (Speichererschöpfung bei übergroßen Eingaben); per Override auf das gepatchte zod 4.6.7 umgestellt.
+
 ### Behoben
 
 - Docker Compose gab nur die in `docker-compose.yml` aufgeführten Variablen an den Container weiter; Einstellungen wie `BACKUP_CRON` aus `.env` wirkten nicht. Die `.env` wird jetzt vollständig übernommen (optional, Compose startet weiterhin ohne).
