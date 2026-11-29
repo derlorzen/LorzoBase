@@ -1,11 +1,12 @@
 import { Readable } from "node:stream";
-import { clampLimit, LorzError } from "@lorzobase/core";
+import { clampLimit, type Logger, LorzError } from "@lorzobase/core";
 import { requireAuthenticated, requirePlatformAdmin, tenantTx, typed } from "@lorzobase/http";
 import { requirePermission } from "@lorzobase/permissions";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { isInlineSafe } from "./mime";
 import { fileName } from "./paths";
+import { registerResumableUploads } from "./resumable";
 import { type ObjectRow, parseRange, type StorageService } from "./service";
 import { encodeTransform, hasTransform, type TransformParams, transformQuery } from "./transform";
 
@@ -156,6 +157,7 @@ export function registerStorageRoutes(
   appRaw: FastifyInstance,
   svc: StorageService,
   hardMaxBytes: number,
+  resumable?: { tmpDir: string; logger: Logger; corsOrigins?: string[] },
 ): void {
   appRaw.register(async (scopeRaw) => {
     await scopeRaw.register(import("@fastify/multipart"), {
@@ -166,6 +168,7 @@ export function registerStorageRoutes(
       done(null, payload),
     );
     const app = typed(scopeRaw);
+    if (resumable) registerResumableUploads(scopeRaw, svc, { ...resumable, hardMaxBytes });
     const objParams = z.object({ bucket: bucketName, "*": z.string().min(1).max(2048) });
 
     const upload = async (

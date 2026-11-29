@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
 import { BackupService } from "@lorzobase/backups";
@@ -690,7 +691,12 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   if (secrets) registerSecretRoutes(app, secrets, pools.get("api"));
-  if (storage) registerStorageRoutes(app, storage, cfg.STORAGE_MAX_UPLOAD_BYTES);
+  if (storage)
+    registerStorageRoutes(app, storage, cfg.STORAGE_MAX_UPLOAD_BYTES, {
+      tmpDir: cfg.STORAGE_TMP_DIR ?? join(tmpdir(), "lorz-uploads"),
+      logger,
+      corsOrigins: cfg.CORS_ORIGINS,
+    });
   if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES, pools });
   if (realtime) registerRealtimeRoutes(app, realtime);
   const moduleContext = { config: cfg, pools, logger, events, catalog, jobs, secrets, storage, realtime };

@@ -61,6 +61,34 @@ Supabase-kompatibel: `POST|PUT /storage/v1/object/<bucket>/<pfad>`, `GET /storag
 - **Kopieren** liest mit den Rechten des Aufrufers und speichert neu: Schreibrecht, Quota, Dateityp-Prüfung, Virenscan und Verschlüsselung gelten am Ziel.
 - **Upload-Links** erlauben z. B. Uploads direkt aus dem Browser, ohne Sitzung. Das Schreibrecht wird beim Erzeugen geprüft; der Link gilt nur für genau diesen Pfad, standardmäßig 2 Stunden, und ohne `upsert` nur einmal. Upload- und Download-Token sind kryptografisch getrennt.
 
+## Fortsetzbare Uploads (tus)
+
+Große Dateien und wackelige Verbindungen: Uploads nach dem [tus-Protokoll](https://tus.io) 1.0 (Server: offizielles `@tus/server`) setzen nach einem Abbruch an der letzten Stelle fort. Client z. B. [`tus-js-client`](https://github.com/tus/tus-js-client) oder Uppy.
+
+| Endpunkt                                  | Metadaten                                                  | Besonderheiten                            |
+| ----------------------------------------- | ---------------------------------------------------------- | ----------------------------------------- |
+| `/api/v1/storage/uploads`                 | `bucket`, `path`, `contentType`, optional `upsert: "true"` | Mandant über `X-Lorz-Tenant`              |
+| `/storage/v1/upload/resumable` (Supabase) | `bucketName`, `objectName`, `contentType`                  | Überschreiben mit Header `x-upsert: true` |
+
+```ts
+import { Upload } from "tus-js-client";
+new Upload(file, {
+  endpoint: "https://api.example.com/storage/v1/upload/resumable",
+  chunkSize: 6 * 1024 * 1024,
+  headers: { authorization: `Bearer ${accessToken}`, "x-upsert": "true" },
+  metadata: { bucketName: "videos", objectName: "2026/intro.mp4", contentType: "video/mp4" },
+}).start();
+```
+
+Ablauf und Schutz:
+
+- Beim Anlegen prüft LorzoBase Bucket, Pfad, Mandant, Schreibrecht und die **angekündigte Größe** (`Upload-Length` ist Pflicht) gegen Bucket- und Serverlimit – bevor ein Byte angenommen wird.
+- Teile landen in `STORAGE_TMP_DIR/tus`. Ist die Datei vollständig, läuft sie durch den **normalen Upload-Pfad** (Typprüfung, Quota, Malware-Scan, Verschlüsselung, Zieltreiber); danach wird die Zwischenablage gelöscht – auch bei Ablehnung.
+- Fortsetzen, Status (`HEAD`) und Abbrechen (`DELETE`) darf nur, wer den Upload begonnen hat; fremde und unbekannte IDs sehen gleich aus (404).
+- Abgebrochene Uploads werden nach 24 Stunden entfernt.
+- CORS folgt `CORS_ORIGINS` (kein `*`).
+- Ein laufender Upload ist an eine Instanz gebunden (In-Memory-Sperre); bei mehreren Instanzen Sticky Sessions verwenden.
+
 ## Bildtransformationen
 
 Bilder (JPEG, PNG, WebP, AVIF, GIF) lassen sich beim Abruf verkleinern und umwandeln – mit [sharp](https://sharp.pixelplumbing.com/) (libvips). Die Parameter heißen wie bei Supabase:

@@ -15,6 +15,8 @@
     "@lorzobase/http": "workspace:*",
     "@lorzobase/permissions": "workspace:*",
     "@lorzobase/secrets": "workspace:*",
+    "@tus/file-store": "2.1.1",
+    "@tus/server": "2.4.6",
     "aws4fetch": "1.0.20",
     "basic-ftp": "6.2.6",
     "fastify": "5.12.8",

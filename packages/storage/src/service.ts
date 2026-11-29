@@ -198,6 +198,26 @@ export class StorageService {
       throw new LorzError("BAD_REQUEST", "this bucket is not tenant-scoped");
   }
 
+  /**
+   * Checks a resumable upload before any byte is accepted: bucket, tenant scope, path,
+   * declared size against the bucket and server limits, and write permission.
+   * The final upload() repeats all checks (type, quota, scan) when the bytes are complete.
+   */
+  async assertResumable(
+    principal: Principal,
+    bucketName: string,
+    tenantId: string | null,
+    rawPath: string,
+    size: number,
+  ): Promise<{ path: string }> {
+    const bucket = await this.bucket(bucketName);
+    const path = normalizeObjectPath(rawPath);
+    if (size > Math.min(Number(bucket.max_file_size), this.settings.hardMaxBytes))
+      throw new LorzError("PAYLOAD_TOO_LARGE", "file exceeds the size limit of the bucket");
+    await this.assertCanWrite(principal, bucket, tenantId);
+    return { path };
+  }
+
   // ---------------------------------------------------------------- upload
   /**
    * Streams the body to a temp file, enforcing the size limit and computing SHA-256 + magic bytes.
