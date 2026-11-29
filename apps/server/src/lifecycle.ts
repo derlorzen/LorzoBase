@@ -1,6 +1,6 @@
 import type { LorzConfig } from "@lorzobase/config";
 import type { Logger } from "@lorzobase/core";
-import { bootstrapDatabase, migrate, roleNames } from "@lorzobase/database";
+import { bootstrapDatabase, migrate, roleNames, syncInspectGrants } from "@lorzobase/database";
 import { migrationRoles, migrationSources } from "./migrations";
 
 export async function runBootstrap(cfg: LorzConfig, logger: Logger): Promise<void> {
@@ -19,7 +19,7 @@ export async function runMigrations(
   dryRun = false,
   appModules: { name: string; migrationsDir?: string | undefined }[] = [],
 ) {
-  return migrate({
+  const result = await migrate({
     url: cfg.DATABASE_URL,
     ownerRole: roleNames(cfg.dbRolePrefix).owner,
     roles: migrationRoles(cfg.dbRolePrefix),
@@ -27,4 +27,10 @@ export async function runMigrations(
     dryRun,
     logger,
   });
+  if (!dryRun) {
+    await syncInspectGrants(cfg.DATABASE_URL, cfg.dbRolePrefix, (schema, reason) =>
+      logger.warn({ schema, reason }, "database browser: schema not readable by the inspect role"),
+    ).catch((err: Error) => logger.warn({ err: err.message }, "database browser: grant sync failed"));
+  }
+  return result;
 }

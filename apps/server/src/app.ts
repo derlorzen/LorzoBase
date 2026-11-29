@@ -49,6 +49,7 @@ import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
 import { registerBackupRoutes } from "./backup-routes";
+import { registerDatabaseRoutes } from "./database-routes";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
 import { type AuthMethod, resolvePrincipal } from "./principal";
@@ -636,6 +637,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     }),
   });
   if (backups) registerBackupRoutes(app, backups);
+  registerDatabaseRoutes(app, pools);
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
   registerAdminRoutes(app, {
     pools,

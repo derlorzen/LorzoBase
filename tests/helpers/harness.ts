@@ -98,7 +98,7 @@ export async function createTestApp(
       const c = new pg.Client({ connectionString: ADMIN_URL });
       await c.connect();
       await c.query(`drop database if exists ${dbName} with (force)`);
-      for (const r of ["owner", "api", "auth", "service"]) {
+      for (const r of ["owner", "api", "auth", "service", "inspect"]) {
         await c.query(`drop role if exists ${prefix}_${r}`).catch(() => undefined);
       }
       await c.end();

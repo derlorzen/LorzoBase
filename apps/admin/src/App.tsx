@@ -1,6 +1,7 @@
 import {
   ArrowRightLeft,
   Building2,
+  Database as DatabaseIcon,
   HardDrive,
   KeyRound,
   LayoutDashboard,
@@ -22,6 +23,7 @@ import { Button, Spinner } from "./components/ui";
 import { api } from "./lib/api";
 import { saveTheme, storedTheme, type Theme, useI18n } from "./lib/i18n";
 import { Dashboard } from "./pages/Dashboard";
+import { Database } from "./pages/Database";
 import { Audit, Jobs, Tenants, Users } from "./pages/Lists";
 import { Login } from "./pages/Login";
 import { Migration } from "./pages/Migration";
@@ -38,6 +40,7 @@ type Route =
   | "dashboard"
   | "users"
   | "tenants"
+  | "database"
   | "storage"
   | "functions"
   | "secrets"
@@ -65,6 +68,7 @@ const NAV_GROUPS: { label: Label | null; items: NavItem[] }[] = [
   {
     label: "nav.groupPlatform",
     items: [
+      { route: "database", icon: DatabaseIcon, label: "nav.database" },
       { route: "storage", icon: HardDrive, label: "nav.storage" },
       { route: "functions", icon: SquareFunction, label: "nav.functions" },
       { route: "secrets", icon: KeyRound, label: "nav.secrets" },
@@ -308,6 +312,7 @@ export function App() {
         {page === "dashboard" && <Dashboard />}
         {page === "users" && <Users selfId={session.user.id} />}
         {page === "tenants" && <Tenants />}
+        {page === "database" && <Database />}
         {page === "storage" && <Storage />}
         {page === "functions" && <Functions />}
         {page === "secrets" && <Secrets />}

@@ -21,7 +21,6 @@ Enthält auch die ursprünglich für 0.4 geplanten Punkte (Metriken, Backups, Au
 ## Später / optional
 
 - **Billing und Entitlements** (Paddle, Stripe) als **optionales Zusatzpaket**, nicht im Kern. Supabase selbst enthält kein Billing.
-- **Datenbank-Ansicht im Admin** (Tabellen, Daten, Policies, SQL-Editor nur lesend); Kandidat für die Introspektion: `@supabase/postgres-meta`.
 - `db diff` (Kandidat `@pgkit/migra`, Wartungszustand prüfen).
 
 ## ✅ Betrieb und Auth-Erweiterungen (in 0.3 enthalten)
@@ -34,7 +33,7 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 ## 0.4 – Komfort (nächste Stufe)
 
-Datenbank-Ansicht im Admin (lesend) · E-Mail-Bereich im Admin · React-Hooks im SDK · WebSockets/Presence (bei Bedarf) · Bildtransformationen (optional) · `db diff`.
+~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · E-Mail-Bereich im Admin · React-Hooks im SDK · WebSockets/Presence (bei Bedarf) · Bildtransformationen (optional) · `db diff`.
 
 ## 0.5 – Betrieb
 

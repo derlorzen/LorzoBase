@@ -7,6 +7,8 @@ import { hmacSha256 } from "@lorzobase/core";
  *  <prefix>_api      LOGIN    NOINHERIT; may only SET ROLE anon / authenticated per transaction
  *  <prefix>_auth     LOGIN    DML on the auth schema only (Better Auth storage)
  *  <prefix>_service  LOGIN    BYPASSRLS; background workers and explicit privileged system tasks
+ *  <prefix>_inspect  LOGIN    read-only; SELECT on application schemas only (admin database browser).
+ *                             Not a member of any other role, so it cannot switch to a privileged one.
  *
  *  anon, authenticated, service_role   NOLOGIN group roles (names compatible with Supabase)
  */
@@ -15,6 +17,7 @@ export interface RoleNames {
   api: string;
   auth: string;
   service: string;
+  inspect: string;
 }
 
 export const GROUP_ROLES = { anon: "anon", authenticated: "authenticated", service: "service_role" } as const;
@@ -25,6 +28,7 @@ export function roleNames(prefix: string): RoleNames {
     api: `${prefix}_api`,
     auth: `${prefix}_auth`,
     service: `${prefix}_service`,
+    inspect: `${prefix}_inspect`,
   };
 }
 

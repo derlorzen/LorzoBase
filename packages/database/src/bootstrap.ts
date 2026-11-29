@@ -79,6 +79,14 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
       );
     }
 
+    // Read-only role for the admin database browser. BYPASSRLS so the platform admin sees all
+    // rows of application tables; it only gets SELECT on application schemas (see syncInspectGrants).
+    await ensureRole(
+      names.inspect,
+      superuser ? "LOGIN NOINHERIT BYPASSRLS" : "LOGIN NOINHERIT",
+      deriveRolePassword(opts.roleSecret, names.inspect),
+    );
+
     // Memberships. The api login can only *switch* to anon/authenticated (NOINHERIT).
     await q(
       `GRANT ${quoteIdent(GROUP_ROLES.anon)}, ${quoteIdent(GROUP_ROLES.authenticated)} TO ${quoteIdent(names.api)}`,
@@ -92,6 +100,7 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
     await q(
       `GRANT CONNECT, TEMPORARY ON DATABASE ${dbi} TO ${quoteIdent(names.api)}, ${quoteIdent(names.auth)}, ${quoteIdent(names.service)}`,
     );
+    await q(`GRANT CONNECT ON DATABASE ${dbi} TO ${quoteIdent(names.inspect)}`);
     await q(`GRANT CONNECT, CREATE ON DATABASE ${dbi} TO ${quoteIdent(names.owner)}`);
     await q(`ALTER DATABASE ${dbi} OWNER TO ${quoteIdent(names.owner)}`).catch((err: Error) => {
       opts.logger?.warn(
@@ -118,6 +127,10 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
       await q(`ALTER ROLE ${quoteIdent(r)} SET idle_in_transaction_session_timeout = '30s'`);
     }
     await q(`ALTER ROLE ${quoteIdent(names.auth)} SET search_path = auth`);
+    await q(`ALTER ROLE ${quoteIdent(names.inspect)} SET default_transaction_read_only = on`);
+    await q(`ALTER ROLE ${quoteIdent(names.inspect)} SET statement_timeout = '10s'`);
+    await q(`ALTER ROLE ${quoteIdent(names.inspect)} SET idle_in_transaction_session_timeout = '15s'`);
+    await q(`ALTER ROLE ${quoteIdent(names.inspect)} SET work_mem = '16MB'`);
     opts.logger?.info({ prefix: opts.prefix, database: db }, "database bootstrap complete");
   } finally {
     await client.end();

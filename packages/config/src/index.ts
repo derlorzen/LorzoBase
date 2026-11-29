@@ -87,6 +87,8 @@ const baseSchema = z.object({
   DATABASE_API_URL: z.string().optional(),
   DATABASE_AUTH_URL: z.string().optional(),
   DATABASE_SERVICE_URL: z.string().optional(),
+  /** Optional read-only connection for the admin database browser (derived from LORZ_DB_ROLE_SECRET if missing). */
+  DATABASE_INSPECT_URL: z.string().optional(),
   LORZ_DB_ROLE_SECRET: secret(32).optional(),
   LORZ_DB_ROLE_PREFIX: z
     .string()
@@ -279,6 +281,7 @@ export const SECRET_KEYS = [
   "DATABASE_API_URL",
   "DATABASE_AUTH_URL",
   "DATABASE_SERVICE_URL",
+  "DATABASE_INSPECT_URL",
   "LORZ_DB_ROLE_SECRET",
   "AUTH_SECRET",
   "GOOGLE_CLIENT_SECRET",

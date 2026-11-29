@@ -1,6 +1,7 @@
 export * from "./bootstrap";
 export * from "./context";
 export * from "./drizzle";
+export * from "./inspect";
 export * from "./migrate";
 export * from "./pools";
 export * from "./roles";

@@ -9,6 +9,7 @@ export interface DatabaseSettings {
   DATABASE_API_URL?: string | undefined;
   DATABASE_AUTH_URL?: string | undefined;
   DATABASE_SERVICE_URL?: string | undefined;
+  DATABASE_INSPECT_URL?: string | undefined;
   LORZ_DB_ROLE_SECRET?: string | undefined;
   dbRolePrefix: string;
   DB_POOL_MAX: number;
@@ -19,7 +20,7 @@ export interface DatabaseSettings {
   DB_SSL: "disable" | "require" | "verify-full";
 }
 
-export type PoolKind = "api" | "auth" | "service";
+export type PoolKind = "api" | "auth" | "service" | "inspect";
 
 export function resolveConnectionStrings(s: DatabaseSettings): Record<PoolKind | "migrate", string> {
   const names = roleNames(s.dbRolePrefix);
@@ -32,6 +33,8 @@ export function resolveConnectionStrings(s: DatabaseSettings): Record<PoolKind |
     api: s.DATABASE_API_URL ?? derive(names.api),
     auth: s.DATABASE_AUTH_URL ?? derive(names.auth),
     service: s.DATABASE_SERVICE_URL ?? derive(names.service),
+    // Optional: the read-only admin database browser is unavailable without it.
+    inspect: s.DATABASE_INSPECT_URL ?? (s.LORZ_DB_ROLE_SECRET ? derive(names.inspect) : ""),
   };
 }
 
@@ -51,21 +54,32 @@ export class Pools {
     this.urls = resolveConnectionStrings(settings);
   }
 
+  /** Whether a connection for this pool is configured (only "inspect" is optional). */
+  has(kind: PoolKind): boolean {
+    return this.urls[kind] !== "";
+  }
+
   get(kind: PoolKind): pg.Pool {
     let pool = this.pools.get(kind);
     if (pool) return pool;
+    if (!this.has(kind)) throw new Error(`no connection configured for the ${kind} pool`);
     const max =
       kind === "api"
         ? this.settings.DB_POOL_MAX
         : kind === "auth"
           ? this.settings.DB_AUTH_POOL_MAX
-          : this.settings.DB_SERVICE_POOL_MAX;
+          : kind === "inspect"
+            ? 2
+            : this.settings.DB_SERVICE_POOL_MAX;
     pool = new pg.Pool({
       connectionString: this.urls[kind],
       max,
       idleTimeoutMillis: this.settings.DB_IDLE_TIMEOUT_MS,
       connectionTimeoutMillis: 10_000,
-      statement_timeout: this.settings.DB_STATEMENT_TIMEOUT_MS,
+      statement_timeout:
+        kind === "inspect"
+          ? Math.min(10_000, this.settings.DB_STATEMENT_TIMEOUT_MS)
+          : this.settings.DB_STATEMENT_TIMEOUT_MS,
       application_name: `${this.appName}:${kind}`,
       ssl: sslOption(this.settings.DB_SSL),
       allowExitOnIdle: false,
