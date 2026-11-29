@@ -26,6 +26,23 @@ export interface StoredObject {
 
 const encPath = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 
+/** Image transformation (only for JPEG, PNG, WebP, AVIF and GIF objects). */
+export interface ImageTransform {
+  width?: number;
+  height?: number;
+  /** cover (default): fill the box and crop; contain: fit inside; fill: stretch. */
+  resize?: "cover" | "contain" | "fill";
+  /** 20–100, default 80. */
+  quality?: number;
+  /** Default: WebP if the client accepts it, otherwise the source format. */
+  format?: "origin" | "webp" | "avif" | "jpeg" | "png";
+}
+const transformQuery = (t?: ImageTransform) => {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(t ?? {})) if (v !== undefined) q.set(k, String(v));
+  return q.toString();
+};
+
 export interface ClientOptions {
   url: string;
   /** "cookie" for browser apps served from the same site; "token" for native/mobile/server clients. */
@@ -230,27 +247,45 @@ export function createClient(options: ClientOptions) {
       return (await res.json()) as StoredObject;
     },
     /** Returns the raw Response (stream it, or call .blob()/.arrayBuffer()). */
-    download: (bucket: string, path: string, opts: { range?: [number, number] } = {}) =>
-      http.raw(
+    download: (
+      bucket: string,
+      path: string,
+      opts: { range?: [number, number]; transform?: ImageTransform } = {},
+    ) => {
+      const q = transformQuery(opts.transform);
+      return http.raw(
         "GET",
-        `/api/v1/storage/${bucket}/object/${encPath(path)}`,
+        `/api/v1/storage/${bucket}/object/${encPath(path)}${q ? `?${q}` : ""}`,
         opts.range ? { headers: { range: `bytes=${opts.range[0]}-${opts.range[1]}` } } : {},
-      ),
+      );
+    },
     remove: (bucket: string, path: string) =>
       http.raw("DELETE", `/api/v1/storage/${bucket}/object/${encPath(path)}`).then(() => undefined),
     list: (bucket: string, opts: { prefix?: string; cursor?: string; limit?: number } = {}) =>
       get<{ items: StoredObject[]; nextCursor: string | null }>(`/api/v1/storage/${bucket}/list`, opts),
-    async createSignedUrl(bucket: string, path: string, expiresIn = 3600, download = false): Promise<string> {
+    async createSignedUrl(
+      bucket: string,
+      path: string,
+      expiresIn = 3600,
+      download = false,
+      transform?: ImageTransform,
+    ): Promise<string> {
       const r = await send<{ url: string }>("POST", `/api/v1/storage/${bucket}/sign`, {
         path,
         expiresIn,
         download,
+        ...(transform ? { transform } : {}),
       });
       return new URL(r.url, options.url).toString();
     },
     /** URL of an object in a public bucket (tenantId null for non-tenant buckets). */
-    publicUrl: (bucket: string, path: string, tenantId: string | null = null) =>
-      new URL(`/api/v1/storage/public/${bucket}/${tenantId ?? "_"}/${encPath(path)}`, options.url).toString(),
+    publicUrl: (bucket: string, path: string, tenantId: string | null = null, transform?: ImageTransform) => {
+      const q = transformQuery(transform);
+      return new URL(
+        `/api/v1/storage/public/${bucket}/${tenantId ?? "_"}/${encPath(path)}${q ? `?${q}` : ""}`,
+        options.url,
+      ).toString();
+    },
     usage: (tenantId: string) =>
       get<{ bytes: number; objects: number; quota: number }>(`/api/v1/tenants/${tenantId}/storage/usage`),
   };

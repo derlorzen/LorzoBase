@@ -60,4 +60,16 @@ describe("sdk", () => {
     await expect(c.tenants.get("x")).rejects.toMatchObject({ code: "TENANT_ACCESS_DENIED", status: 403 });
     await expect(c.tenants.get("x")).rejects.toBeInstanceOf(LorzClientError);
   });
+
+  it("adds image transformations to download, public and signed URLs", async () => {
+    const { f, calls } = fakeFetch(() => new Response(JSON.stringify({ url: "/api/v1/storage/signed/t" })));
+    const c = createClient({ url: "https://api.example.com", authMode: "token", fetch: f });
+    expect(c.storage.publicUrl("img", "a b.png", null, { width: 80, format: "webp" })).toBe(
+      "https://api.example.com/api/v1/storage/public/img/_/a%20b.png?width=80&format=webp",
+    );
+    await c.storage.download("img", "a.png", { transform: { width: 10, resize: "contain" } });
+    expect(calls.at(-1)?.url.search).toBe("?width=10&resize=contain");
+    await c.storage.createSignedUrl("img", "a.png", 60, false, { height: 20 });
+    expect(JSON.parse(String(calls.at(-1)?.init.body))).toMatchObject({ transform: { height: 20 } });
+  });
 });

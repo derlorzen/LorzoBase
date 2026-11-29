@@ -193,6 +193,12 @@ const baseSchema = z.object({
   STORAGE_SFTP_URL: z.string().optional(),
   STORAGE_SFTP_PRIVATE_KEY_PATH: z.string().optional(),
   STORAGE_SFTP_HOST_FINGERPRINT: z.string().optional(),
+  /** On-the-fly image transformations (resize, WebP/AVIF) via sharp. */
+  STORAGE_IMAGE_TRANSFORM: bool.default(true),
+  STORAGE_TRANSFORM_MAX_SOURCE_BYTES: z.coerce.number().int().positive().default(26_214_400),
+  STORAGE_TRANSFORM_MAX_PIXELS: z.coerce.number().int().positive().default(40_000_000),
+  STORAGE_TRANSFORM_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+  STORAGE_TRANSFORM_CACHE_MB: z.coerce.number().int().min(0).default(64),
   STORAGE_CLAMAV_HOST: z.string().optional(),
   STORAGE_CLAMAV_PORT: z.coerce.number().int().default(3310),
 

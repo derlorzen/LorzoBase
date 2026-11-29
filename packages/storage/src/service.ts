@@ -22,6 +22,14 @@ import type { StorageDriver } from "./drivers/types";
 import { mimeAllowed, resolveMime, sniffMime } from "./mime";
 import { normalizeObjectPath } from "./paths";
 import { clamScan } from "./scan";
+import {
+  decodeTransform,
+  encodeTransform,
+  hasTransform,
+  ImageTransformer,
+  type TransformParams,
+  type TransformSettings,
+} from "./transform";
 
 export interface Bucket {
   id: string;
@@ -60,6 +68,8 @@ export interface StorageSettings {
   clamav?: { host: string; port: number } | undefined;
   /** Absolute upper bound for any upload. */
   hardMaxBytes: number;
+  /** Image transformations; undefined disables them. */
+  transform?: TransformSettings | undefined;
 }
 
 export interface UploadInput {
@@ -77,13 +87,18 @@ const COLS = `o.id, o.bucket_id, o.tenant_id, o.owner_id, o.path, o.storage_key,
   o.checksum_sha256, o.metadata, o.encryption, o.created_at, o.updated_at`;
 
 export class StorageService {
+  /** On-the-fly image transformations (null when disabled). */
+  readonly images: ImageTransformer | null;
+
   constructor(
     private readonly pools: Pools,
     private readonly drivers: Map<string, StorageDriver>,
     private readonly settings: StorageSettings,
     private readonly logger: Logger,
     private readonly keyring: KeyRing | null,
-  ) {}
+  ) {
+    this.images = settings.transform ? new ImageTransformer(settings.transform) : null;
+  }
 
   apiPool(): pg.Pool {
     return this.pools.get("api");
@@ -549,14 +564,16 @@ export class StorageService {
   }
 
   // ---------------------------------------------------------------- signed URLs
-  sign(objectId: string, expiresInSeconds: number, download: boolean): string {
+  /** Download link token; an optional transformation is part of the signed payload. */
+  sign(objectId: string, expiresInSeconds: number, download: boolean, transform?: TransformParams): string {
     const exp = Math.floor(Date.now() / 1000) + expiresInSeconds;
-    const payload = `${objectId}.${exp}.${download ? 1 : 0}`;
+    const t = transform && hasTransform(transform) ? `.${encodeTransform(transform)}` : "";
+    const payload = `${objectId}.${exp}.${download ? 1 : 0}${t}`;
     const mac = createHmac("sha256", this.settings.signingSecret).update(payload).digest("base64url");
     return `${Buffer.from(payload).toString("base64url")}.${mac}`;
   }
 
-  verify(token: string): { objectId: string; download: boolean } {
+  verify(token: string): { objectId: string; download: boolean; transform: TransformParams | null } {
     const [p, mac] = token.split(".");
     if (!p || !mac) throw new LorzError("FORBIDDEN", "invalid link");
     const payload = Buffer.from(p, "base64url").toString("utf8");
@@ -564,9 +581,9 @@ export class StorageService {
     const given = Buffer.from(mac, "base64url");
     if (given.length !== expected.length || !timingSafeEqual(given, expected))
       throw new LorzError("FORBIDDEN", "invalid link");
-    const [objectId, exp, dl] = payload.split(".");
+    const [objectId, exp, dl, t] = payload.split(".");
     if (!objectId || Number(exp) < Date.now() / 1000) throw new LorzError("GONE", "link expired");
-    return { objectId, download: dl === "1" };
+    return { objectId, download: dl === "1", transform: t ? decodeTransform(t) : null };
   }
 
   // ---------------------------------------------------------------- write check

@@ -15,6 +15,13 @@ COPY . .
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter @lorzobase/admin build \
  && node apps/server/build.mjs
+# Image transformations: sharp ships prebuilt libvips binaries. They are downloaded here for the
+# *target* platform (no emulation) and copied next to the bundle.
+ARG TARGETARCH
+ARG SHARP_VERSION=0.35.5
+RUN mkdir -p /sharp && cd /sharp && echo '{"private":true}' > package.json \
+ && npm install --omit=dev --no-audit --no-fund --os=linux --libc=musl \
+      --cpu="$(if [ "$TARGETARCH" = "arm64" ]; then echo arm64; else echo x64; fi)" "sharp@${SHARP_VERSION}"
 
 FROM ${NODE_IMAGE} AS runtime
 ARG PG_CLIENT
@@ -24,9 +31,10 @@ ENV NODE_ENV=production \
     LORZ_ADMIN_DIR=/app/admin \
     PORT=3000
 WORKDIR /app
-# The bundle contains all JavaScript dependencies – no node_modules, no package manager at runtime.
+# The bundle contains all JavaScript dependencies; node_modules only holds the native sharp module.
 COPY --from=build --chown=node:node /src/apps/server/dist/ /app/
 COPY --from=build --chown=node:node /src/apps/admin/dist/ /app/admin/
+COPY --from=build /sharp/node_modules/ /app/node_modules/
 COPY --from=build /src/LICENSE /app/LICENSE
 # Writable data directory (mounted as volume): local storage and upload temp files.
 RUN mkdir -p /data/storage /data/tmp /data/backups /app/functions && chown -R node:node /data

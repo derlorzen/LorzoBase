@@ -7,6 +7,7 @@ import { z } from "zod";
 import { isInlineSafe } from "./mime";
 import { fileName } from "./paths";
 import { type ObjectRow, parseRange, type StorageService } from "./service";
+import { encodeTransform, hasTransform, type TransformParams, transformQuery } from "./transform";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const bucketName = z.string().regex(/^[a-z0-9][a-z0-9_-]{1,62}$/);
@@ -83,6 +84,54 @@ export async function sendObject(
   }
   reply.header("content-length", String(size));
   return reply.send(await svc.open(o));
+}
+
+/**
+ * Like sendObject, but applies an image transformation when one is requested. Without
+ * transformation parameters the original is streamed (including Range support).
+ */
+export async function sendImage(
+  svc: StorageService,
+  req: FastifyRequest,
+  reply: FastifyReply,
+  o: ObjectRow,
+  t: TransformParams | null,
+  opts: { cache: "private" | "public"; forceDownload?: boolean },
+) {
+  if (!t || !hasTransform(t)) return sendObject(svc, req, reply, o, opts);
+  if (!svc.images) throw new LorzError("SERVICE_UNAVAILABLE", "image transformation is disabled");
+  const accept = req.headers.accept;
+  const out = await svc.images.render(
+    `${o.id}:${o.checksum_sha256}`,
+    { mime: o.mime_type, size: Number(o.size), open: () => svc.open(o) },
+    t,
+    accept,
+  );
+  const etag = `"${o.checksum_sha256.slice(0, 32)}-${encodeTransform(t)}-${out.mime.slice(6)}"`;
+  reply.header("etag", etag);
+  if (!t.format) reply.header("vary", "accept");
+  reply.header("x-content-type-options", "nosniff");
+  reply.header("content-security-policy", "default-src 'none'; sandbox");
+  reply.header(
+    "cache-control",
+    opts.cache === "public" ? "public, max-age=3600" : "private, max-age=0, must-revalidate",
+  );
+  const name = encodeURIComponent(fileName(o.path));
+  reply.header(
+    "content-disposition",
+    `${opts.forceDownload ? "attachment" : "inline"}; filename*=UTF-8''${name}`,
+  );
+  reply.type(out.mime);
+  if (req.headers["if-none-match"] === etag) return reply.status(304).send();
+  return reply.send(out.body);
+}
+
+/** Transformation parameters of a query string (unknown keys are ignored). */
+function queryTransform(q: unknown): TransformParams | null {
+  const r = transformQuery.safeParse(q);
+  if (!r.success)
+    throw new LorzError("VALIDATION_FAILED", "invalid image transformation", { issues: r.error.issues });
+  return hasTransform(r.data) ? r.data : null;
 }
 
 async function uploadBody(req: FastifyRequest): Promise<{ stream: Readable; type?: string }> {
@@ -177,7 +226,10 @@ export function registerStorageRoutes(
         requestTenant(req),
         req.params["*"],
       );
-      return sendObject(svc, req, reply, o, { cache: "private", forceDownload: req.query.download === "1" });
+      const forceDownload = req.query.download === "1";
+      if (req.method === "GET")
+        return sendImage(svc, req, reply, o, queryTransform(req.query), { cache: "private", forceDownload });
+      return sendObject(svc, req, reply, o, { cache: "private", forceDownload });
     };
     app.get(
       "/api/v1/storage/:bucket/object/*",
@@ -186,7 +238,7 @@ export function registerStorageRoutes(
         schema: {
           tags,
           params: objParams,
-          querystring: z.object({ download: z.enum(["0", "1"]).optional() }),
+          querystring: transformQuery.extend({ download: z.enum(["0", "1"]).optional() }),
         },
       },
       download as never,
@@ -248,6 +300,8 @@ export function registerStorageRoutes(
             path: z.string().min(1).max(1024),
             expiresIn: z.number().int().min(10).max(604_800).default(3600),
             download: z.boolean().default(false),
+            /** Image transformation bound to the link (width, height, resize, quality, format). */
+            transform: transformQuery.optional(),
           }),
         },
       },
@@ -258,7 +312,7 @@ export function registerStorageRoutes(
           requestTenant(req),
           req.body.path,
         );
-        const token = svc.sign(o.id, req.body.expiresIn, req.body.download);
+        const token = svc.sign(o.id, req.body.expiresIn, req.body.download, req.body.transform);
         return { url: `/api/v1/storage/signed/${token}`, expiresIn: req.body.expiresIn };
       },
     );
@@ -367,7 +421,8 @@ export function registerStorageRoutes(
         const t = svc.verify(req.params.token);
         const o = await svc.findById(t.objectId);
         if (!o) throw new LorzError("NOT_FOUND", "object not found");
-        return sendObject(svc, req, reply, o, { cache: "private", forceDownload: t.download });
+        // The transformation comes from the signed token only, never from the query string.
+        return sendImage(svc, req, reply, o, t.transform, { cache: "private", forceDownload: t.download });
       },
     );
 
@@ -382,13 +437,14 @@ export function registerStorageRoutes(
             scope: z.string().max(40),
             "*": z.string().min(1).max(2048),
           }),
+          querystring: transformQuery,
         },
       },
       async (req, reply) => {
         const tenant = req.params.scope === "_" ? null : req.params.scope;
         if (tenant !== null && !UUID.test(tenant)) throw new LorzError("NOT_FOUND");
         const o = await svc.findPublic(req.params.bucket, tenant, req.params["*"]);
-        return sendObject(svc, req, reply, o, { cache: "public" });
+        return sendImage(svc, req, reply, o, queryTransform(req.query), { cache: "public" });
       },
     );
 
@@ -608,7 +664,9 @@ export function registerStorageRoutes(
         schema: {
           hide: true,
           params: compatParams,
-          body: z.object({ expiresIn: z.number().int().min(1).max(604_800) }).loose(),
+          body: z
+            .object({ expiresIn: z.number().int().min(1).max(604_800), transform: transformQuery.optional() })
+            .loose(),
         },
       },
       async (req) => {
@@ -618,8 +676,10 @@ export function registerStorageRoutes(
           requestTenant(req),
           req.params["*"],
         );
-        const token = svc.sign(o.id, req.body.expiresIn, false);
-        return { signedURL: `/object/sign/${req.params.bucket}/${req.params["*"]}?token=${token}` };
+        const t = req.body.transform && hasTransform(req.body.transform) ? req.body.transform : undefined;
+        const token = svc.sign(o.id, req.body.expiresIn, false, t);
+        const kind = t ? "render/image/sign" : "object/sign";
+        return { signedURL: `/${kind}/${req.params.bucket}/${req.params["*"]}?token=${token}` };
       },
     );
     app.get(
@@ -636,6 +696,55 @@ export function registerStorageRoutes(
         const o = await svc.findById(v.objectId);
         if (!o) throw new LorzError("NOT_FOUND", "object not found");
         return sendObject(svc, req, reply, o, {
+          cache: "private",
+          forceDownload: req.query.download !== undefined || v.download,
+        });
+      },
+    );
+    // supabase-js image transformations: download({ transform }), getPublicUrl({ transform }),
+    // createSignedUrl({ transform }).
+    const renderQuery = transformQuery.extend({ download: z.string().optional() });
+    app.get(
+      "/storage/v1/render/image/authenticated/:bucket/*",
+      { schema: { hide: true, params: compatParams, querystring: renderQuery } },
+      async (req, reply) => {
+        const o = await svc.find(
+          requireAuthenticated(req),
+          req.params.bucket,
+          requestTenant(req),
+          req.params["*"],
+        );
+        return sendImage(svc, req, reply, o, queryTransform(req.query), {
+          cache: "private",
+          forceDownload: req.query.download !== undefined,
+        });
+      },
+    );
+    app.get(
+      "/storage/v1/render/image/public/:bucket/*",
+      { schema: { hide: true, params: compatParams, querystring: renderQuery } },
+      async (req, reply) => {
+        const o = await svc.findPublic(req.params.bucket, null, req.params["*"]);
+        return sendImage(svc, req, reply, o, queryTransform(req.query), {
+          cache: "public",
+          forceDownload: req.query.download !== undefined,
+        });
+      },
+    );
+    app.get(
+      "/storage/v1/render/image/sign/:bucket/*",
+      {
+        schema: {
+          hide: true,
+          params: compatParams,
+          querystring: z.object({ token: z.string().max(400), download: z.string().optional() }),
+        },
+      },
+      async (req, reply) => {
+        const v = svc.verify(req.query.token);
+        const o = await svc.findById(v.objectId);
+        if (!o) throw new LorzError("NOT_FOUND", "object not found");
+        return sendImage(svc, req, reply, o, v.transform, {
           cache: "private",
           forceDownload: req.query.download !== undefined || v.download,
         });

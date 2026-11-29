@@ -61,6 +61,25 @@ Supabase-kompatibel: `POST|PUT /storage/v1/object/<bucket>/<pfad>`, `GET /storag
 - **Kopieren** liest mit den Rechten des Aufrufers und speichert neu: Schreibrecht, Quota, Dateityp-Prüfung, Virenscan und Verschlüsselung gelten am Ziel.
 - **Upload-Links** erlauben z. B. Uploads direkt aus dem Browser, ohne Sitzung. Das Schreibrecht wird beim Erzeugen geprüft; der Link gilt nur für genau diesen Pfad, standardmäßig 2 Stunden, und ohne `upsert` nur einmal. Upload- und Download-Token sind kryptografisch getrennt.
 
+## Bildtransformationen
+
+Bilder (JPEG, PNG, WebP, AVIF, GIF) lassen sich beim Abruf verkleinern und umwandeln – mit [sharp](https://sharp.pixelplumbing.com/) (libvips). Die Parameter heißen wie bei Supabase:
+
+| Parameter         | Werte                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `width`, `height` | 1–2500 Pixel; nie größer als das Original                                                                          |
+| `resize`          | `cover` (Standard, füllt und schneidet zu), `contain` (passt hinein), `fill` (verzerrt)                            |
+| `quality`         | 20–100, Standard 80                                                                                                |
+| `format`          | `origin`, `webp`, `avif`, `jpeg`, `png`; ohne Angabe WebP, wenn der Client es akzeptiert, sonst das Originalformat |
+
+- Nativ: `GET /api/v1/storage/<bucket>/object/<pfad>?width=300&format=webp`, öffentliche URLs genauso; signierte Links übernehmen die Transformation aus `POST …/sign` mit `transform: { … }` (im Token signiert, Query-Parameter werden ignoriert).
+- SDK: `storage.download(b, p, { transform })`, `storage.publicUrl(b, p, null, transform)`, `storage.createSignedUrl(b, p, 3600, false, transform)`.
+- supabase-js: `download(path, { transform })`, `getPublicUrl(path, { transform })`, `createSignedUrl(path, s, { transform })` über `/storage/v1/render/image/{authenticated,public,sign}/…` – mit dem offiziellen Client getestet.
+
+Schutz: keine SVG-Verarbeitung, Quelle höchstens `STORAGE_TRANSFORM_MAX_SOURCE_BYTES` (25 MB) und `STORAGE_TRANSFORM_MAX_PIXELS` (40 MP, gegen Dekompressionsbomben), höchstens `STORAGE_TRANSFORM_CONCURRENCY` (2) gleichzeitige Umwandlungen mit je einem libvips-Thread. EXIF/GPS-Metadaten werden entfernt, die Ausrichtung wird angewendet. Ergebnisse landen in einem LRU-Zwischenspeicher im Arbeitsspeicher (`STORAGE_TRANSFORM_CACHE_MB`, 64 MB) und haben ein eigenes ETag (bedingte Anfragen → 304). Abschalten: `STORAGE_IMAGE_TRANSFORM=false`.
+
+Das Docker-Image enthält sharp. Bei eigenem Build ohne sharp antworten Transformationen mit `503`, Originale bleiben abrufbar.
+
 ## Administration
 
 Admin → Storage: Bucket anklicken öffnet die **Dateiansicht** mit Ordnern (aus den Pfaden), Mandant, Eigentümer, Größe, Typ; Download und Löschen (im Audit-Log als Plattform-Admin). **Einstellungen** eines Buckets lassen sich nachträglich ändern: maximale Dateigröße, erlaubte Typen, Aufbewahrung, öffentlich (nicht bei verschlüsselten Buckets). Treiber, Mandantenbezug und Verschlüsselung sind fest. Änderungen gelten für neue Uploads.

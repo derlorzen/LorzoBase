@@ -256,6 +256,14 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
           ? { host: cfg.STORAGE_CLAMAV_HOST, port: cfg.STORAGE_CLAMAV_PORT }
           : undefined,
         hardMaxBytes: cfg.STORAGE_MAX_UPLOAD_BYTES,
+        transform: cfg.STORAGE_IMAGE_TRANSFORM
+          ? {
+              maxSourceBytes: cfg.STORAGE_TRANSFORM_MAX_SOURCE_BYTES,
+              maxPixels: cfg.STORAGE_TRANSFORM_MAX_PIXELS,
+              concurrency: cfg.STORAGE_TRANSFORM_CONCURRENCY,
+              cacheBytes: cfg.STORAGE_TRANSFORM_CACHE_MB * 1024 * 1024,
+            }
+          : undefined,
       },
       logger,
       keyring,

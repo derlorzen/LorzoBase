@@ -1,5 +1,6 @@
 import { defineFunction } from "@lorzobase/functions";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fridgeExposure, fridgeSql } from "../helpers/fridge-fixture";
 import { createAdmin, createTestApp, ORIGIN, signUpVerified, type TestContext } from "../helpers/harness";
@@ -37,6 +38,12 @@ beforeAll(async () => {
     url: "/api/v1/admin/storage/buckets",
     headers: { cookie: admin, ...ORIGIN },
     payload: { name: "receipts", tenantScoped: false },
+  });
+  await t.lorz.app.inject({
+    method: "POST",
+    url: "/api/v1/admin/storage/buckets",
+    headers: { cookie: admin, ...ORIGIN },
+    payload: { name: "images", tenantScoped: false, public: true },
   });
   const alice = await signUpVerified(t, "alice@example.com");
   const r = await t.admin.query(`
@@ -142,6 +149,35 @@ describe("supabase-js compatibility", () => {
     expect(await (await fetch(signed.data?.signedUrl as string)).text()).toBe("Kassenbon");
     const rm = await bucket.remove(["2026/bon.txt"]);
     expect(rm.error).toBeNull();
+  });
+
+  it("storage: image transformations via download, getPublicUrl and createSignedUrl", async () => {
+    const png = await sharp({ create: { width: 400, height: 300, channels: 3, background: "#f80" } })
+      .png()
+      .toBuffer();
+    const bucket = sb.storage.from("images");
+    expect((await bucket.upload("cat.png", new Blob([png], { type: "image/png" }))).error).toBeNull();
+    const dl = await bucket.download("cat.png", {
+      transform: { width: 100, height: 100, resize: "contain" },
+    });
+    expect(dl.error).toBeNull();
+    const m1 = await sharp(Buffer.from(await (dl.data as Blob).arrayBuffer())).metadata();
+    expect([m1.width, m1.height]).toEqual([100, 75]);
+
+    const pub = bucket.getPublicUrl("cat.png", { transform: { width: 80, quality: 60 } });
+    expect(pub.data.publicUrl).toContain("/storage/v1/render/image/public/images/cat.png?width=80");
+    const pr = await fetch(pub.data.publicUrl);
+    expect(pr.status).toBe(200);
+    expect((await sharp(Buffer.from(await pr.arrayBuffer())).metadata()).width).toBe(80);
+
+    const signed = await bucket.createSignedUrl("cat.png", 60, {
+      transform: { width: 50, format: "origin" },
+    });
+    expect(signed.error).toBeNull();
+    expect(signed.data?.signedUrl).toContain("/render/image/sign/images/cat.png?token=");
+    const sr = await fetch(signed.data?.signedUrl as string);
+    expect(sr.headers.get("content-type")).toBe("image/png");
+    expect((await sharp(Buffer.from(await sr.arrayBuffer())).metadata()).width).toBe(50);
   });
 
   it("storage: move, copy and signed upload URLs", async () => {
