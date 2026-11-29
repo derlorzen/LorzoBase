@@ -197,6 +197,8 @@ const baseSchema = z.object({
   STORAGE_SFTP_URL: z.string().optional(),
   STORAGE_SFTP_PRIVATE_KEY_PATH: z.string().optional(),
   STORAGE_SFTP_HOST_FINGERPRINT: z.string().optional(),
+  /** Table editor in the admin UI (schema changes and row edits by platform admins). */
+  ADMIN_DATABASE_EDIT: bool.default(true),
   /** On-the-fly image transformations (resize, WebP/AVIF) via sharp. */
   STORAGE_IMAGE_TRANSFORM: bool.default(true),
   STORAGE_TRANSFORM_MAX_SOURCE_BYTES: z.coerce.number().int().positive().default(26_214_400),

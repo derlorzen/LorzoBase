@@ -1,6 +1,6 @@
-# Datenbank-Ansicht (Admin)
+# Datenbank-Ansicht und Tabelleneditor (Admin)
 
-Plattform-Admins sehen unter **Admin → Datenbank** alle Schemas und Tabellen und können lesende Abfragen ausführen. Nichts hier kann Daten verändern.
+Plattform-Admins sehen unter **Admin → Datenbank** alle Schemas und Tabellen, führen lesende Abfragen aus und können Tabellen und Daten bearbeiten (Tabelleneditor, abschaltbar mit `ADMIN_DATABASE_EDIT=false`).
 
 ## Funktionen
 
@@ -9,6 +9,25 @@ Plattform-Admins sehen unter **Admin → Datenbank** alle Schemas und Tabellen u
 - **Struktur**: Spalten mit Typ, `NOT NULL`, Standardwert, Identity/Generated, Primärschlüssel und Kommentar; Indizes mit Definition und Größe; Constraints; Trigger; View-Definition.
 - **Zugriff**: RLS (an/aus/erzwungen), Policies mit Befehl, Rollen, `USING` und `WITH CHECK`, Grants pro Rolle.
 - **SQL-Editor**: `SELECT`, `WITH … SELECT`, `VALUES`, `TABLE`; höchstens 500 Zeilen, 10 Sekunden. `Strg/⌘ + Enter` führt aus; die letzten Abfragen merkt sich der Browser lokal.
+
+## Tabelleneditor
+
+- **Neue Tabelle**: Name, Primärschlüssel (`uuid` oder `bigint identity`), Spalten (Typ aus einer festen Liste, Pflicht, eindeutig, Standardwert, Fremdschlüssel mit `on delete`), optional `created_at`/`updated_at` mit Trigger. Zugriff als Vorlage:
+  - **Mandantendaten**: Spalte `tenant_id` (→ `lorz.tenants`, Index), RLS-Policies für Lesen (`data.read`) und Schreiben (`data.write`) über `lorz.has_permission`, Grants für `authenticated`.
+  - **Nur Admins und Server**: RLS an, keine Policies, keine Grants.
+  - **Öffentlich lesbar**: Lese-Policy und Grant für `anon` und `authenticated`.
+- **Struktur**: Spalte hinzufügen, umbenennen, Pflicht/Standardwert ändern, löschen; Tabelle umbenennen oder löschen (Name zur Bestätigung eintippen).
+- **Daten**: Zeile anlegen; Zeile anklicken zum Bearbeiten oder Löschen. Werte werden als Text gesendet und von PostgreSQL in den Spaltentyp umgewandelt (JSON als Text, Arrays als `{a,b}`).
+- Neue Tabellen sind über die Data API erst erreichbar, wenn sie in `data-api.json` freigegeben sind.
+
+**Wie Änderungen laufen**
+
+- Jede Schemaänderung zeigt zuerst das erzeugte SQL; erst danach wird sie ausgeführt.
+- Ausführung **wie eine Migration**: dieselbe Sperre wie der Migrations-Runner, Owner-Rolle, eine Transaktion. Gespeichert wird sie als Modul `studio` in `lorz_meta.schema_migrations`, das SQL in `lorz_meta.studio_migrations`. Der Migrations-Runner kennt dieses Modul und bricht deshalb beim nächsten Start nicht wegen „unbekannter Migrationen“ ab.
+- **Verlauf**: Reiter _Verlauf_ mit allen Änderungen; _Als SQL herunterladen_ liefert ein Skript, um die Änderungen als Migrationsdatei ins Projekt zu übernehmen. Der Editor ist für schnelle Änderungen an einer Instanz gedacht; für mehrere Umgebungen bleiben Migrationsdateien der Weg.
+- Es wird nie freies SQL ausgeführt: Bezeichner nur `[a-z_][a-z0-9_]*`, Typen und Standardwerte aus festen Listen, Werte als Literale mit Typumwandlung. Interne Schemas lassen sich nicht ändern.
+- Zeilen werden als Owner-Rolle über den Primärschlüssel geändert (Tabellen ohne Primärschlüssel nur lesend), alle Werte als Parameter.
+- Audit: `database.schema_changed` (mit Migrationsname) sowie `database.row_inserted`, `database.row_updated`, `database.row_deleted` (Tabelle, Schlüssel, geänderte Spalten – keine Werte).
 
 ## Sicherheitsmodell
 

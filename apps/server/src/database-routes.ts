@@ -2,6 +2,7 @@ import { isInternalSchema } from "@lorzobase/database";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { schemaOp, type TableEditor } from "./db-editor";
 import { type DatabaseInspector, MAX_ROWS } from "./db-inspector";
 
 /** Admin API of the read-only database browser (see DatabaseInspector for the security model). */
@@ -12,13 +13,17 @@ const IDENT = z
   .max(63)
   .regex(/^[A-Za-z_][A-Za-z0-9_$]*$/);
 
-export function registerDatabaseRoutes(appRaw: FastifyInstance, db: DatabaseInspector): void {
+export function registerDatabaseRoutes(
+  appRaw: FastifyInstance,
+  db: DatabaseInspector,
+  editor: TableEditor | null,
+): void {
   const app = typed(appRaw);
 
   app.get("/api/v1/admin/database/schemas", { schema: { tags } }, async (req) => {
     requirePlatformAdmin(req);
     const [schemas, dataAccess] = await Promise.all([db.schemas(), db.dataAccess()]);
-    return { dataAccess, schemas };
+    return { dataAccess, schemas, editable: editor !== null };
   });
 
   app.get(
@@ -74,6 +79,74 @@ export function registerDatabaseRoutes(appRaw: FastifyInstance, db: DatabaseInsp
     async (req) => {
       const admin = requirePlatformAdmin(req);
       return db.query(admin.userId, req.body.sql);
+    },
+  );
+
+  if (!editor) return;
+  const row = z.record(
+    z.string().max(63),
+    z.union([z.string().max(1_000_000), z.number(), z.boolean(), z.null()]),
+  );
+
+  app.post(
+    "/api/v1/admin/database/schema/preview",
+    { schema: { tags, body: z.object({ op: schemaOp }) } },
+    async (req) => {
+      requirePlatformAdmin(req);
+      return editor.preview(req.body.op);
+    },
+  );
+  app.post(
+    "/api/v1/admin/database/schema/apply",
+    {
+      schema: { tags, body: z.object({ op: schemaOp }) },
+      config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+    },
+    async (req) => {
+      const admin = requirePlatformAdmin(req);
+      return editor.apply(admin.userId, req.body.op);
+    },
+  );
+  app.get("/api/v1/admin/database/ref-targets", { schema: { tags } }, async (req) => {
+    requirePlatformAdmin(req);
+    return { items: await db.refTargets() };
+  });
+  app.get("/api/v1/admin/database/schema/history", { schema: { tags } }, async (req) => {
+    requirePlatformAdmin(req);
+    return { items: await editor.history() };
+  });
+
+  app.post(
+    "/api/v1/admin/database/tables/:schema/:table/rows",
+    { schema: { tags, params: tableParams, body: z.object({ values: row }) } },
+    async (req, reply) => {
+      const admin = requirePlatformAdmin(req);
+      const r = await editor.insertRow(admin.userId, req.params.schema, req.params.table, req.body.values);
+      return reply.status(201).send(r);
+    },
+  );
+  app.patch(
+    "/api/v1/admin/database/tables/:schema/:table/rows",
+    { schema: { tags, params: tableParams, body: z.object({ key: row, values: row }) } },
+    async (req, reply) => {
+      const admin = requirePlatformAdmin(req);
+      await editor.updateRow(
+        admin.userId,
+        req.params.schema,
+        req.params.table,
+        req.body.key,
+        req.body.values,
+      );
+      return reply.status(204).send();
+    },
+  );
+  app.post(
+    "/api/v1/admin/database/tables/:schema/:table/rows/delete",
+    { schema: { tags, params: tableParams, body: z.object({ key: row }) } },
+    async (req, reply) => {
+      const admin = requirePlatformAdmin(req);
+      await editor.deleteRow(admin.userId, req.params.schema, req.params.table, req.body.key);
+      return reply.status(204).send();
     },
   );
 }

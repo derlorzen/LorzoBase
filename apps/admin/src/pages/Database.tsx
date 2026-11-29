@@ -1,14 +1,34 @@
-import { ArrowDown, ArrowUp, Database as DbIcon, Lock, Play, Search, Table2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Database as DbIcon,
+  Lock,
+  Pencil,
+  Play,
+  Plus,
+  Search,
+  Table2,
+  Trash2,
+} from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
-import { Badge, Button, Card, EmptyState, ErrorBanner, PageHeader, Spinner } from "../components/ui";
+import { Badge, Button, Card, EmptyState, ErrorBanner, Input, PageHeader, Spinner } from "../components/ui";
 import { ApiError, api, formatBytes } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import {
+  ChangeDialog,
+  ColumnActions,
+  ColumnAdd,
+  CreateTable,
+  RowEditor,
+  SchemaHistory,
+  useEditCopy,
+} from "./DatabaseEdit";
 
 const COPY = {
   de: {
     title: "Datenbank",
     description:
-      "Tabellen, Strukturen und Zugriffsregeln ansehen und lesende Abfragen ausführen. Nichts hier kann Daten verändern.",
+      "Tabellen, Strukturen und Zugriffsregeln ansehen, lesende Abfragen ausführen und Tabellen und Daten bearbeiten. Schemaänderungen laufen als Migration und stehen im Verlauf.",
     tables: "Tabellen",
     sql: "SQL-Editor",
     schema: "Schema",
@@ -65,7 +85,7 @@ const COPY = {
   en: {
     title: "Database",
     description:
-      "Browse tables, structure and access rules and run read-only queries. Nothing here can change data.",
+      "Browse tables, structure and access rules, run read-only queries and edit tables and data. Schema changes run as migrations and are kept in the history.",
     tables: "Tables",
     sql: "SQL editor",
     schema: "Schema",
@@ -197,11 +217,13 @@ function ResultGrid({
   grid,
   sort,
   onSort,
+  onRow,
   c,
 }: {
   grid: Grid;
   sort?: { col: string; dir: "asc" | "desc" } | null;
   onSort?: (col: string) => void;
+  onRow?: (index: number) => void;
   c: Copy;
 }) {
   if (!grid.rows.length && !grid.columns.length)
@@ -238,8 +260,12 @@ function ResultGrid({
         </thead>
         <tbody>
           {grid.rows.map((r, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: result rows have no identity
-            <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
+            <tr
+              // biome-ignore lint/suspicious/noArrayIndexKey: result rows have no identity
+              key={i}
+              className={`border-b border-border/60 last:border-0 hover:bg-muted/40 ${onRow ? "cursor-pointer" : ""}`}
+              onClick={onRow ? () => onRow(i) : undefined}
+            >
               {r.map((v, j) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: columns can repeat names
                 <td key={j} className="px-3 py-1.5 align-top">
@@ -295,7 +321,9 @@ function Tabs<T extends string>({
 export function Database() {
   const { lang } = useI18n();
   const c = COPY[lang];
-  const [mode, setMode] = useState<"tables" | "sql">("tables");
+  const e = useEditCopy();
+  const [mode, setMode] = useState<"tables" | "sql" | "history">("tables");
+  const [editable, setEditable] = useState(false);
   const [schemas, setSchemas] = useState<SchemaInfo[] | null>(null);
   const [access, setAccess] = useState<DataAccess | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -303,10 +331,11 @@ export function Database() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const r = await api<{ schemas: SchemaInfo[]; dataAccess: DataAccess }>(
+      const r = await api<{ schemas: SchemaInfo[]; dataAccess: DataAccess; editable?: boolean }>(
         "/api/v1/admin/database/schemas",
       );
       setSchemas(r.schemas);
+      setEditable(Boolean(r.editable));
       setAccess(r.dataAccess);
     } catch (e) {
       setError(e);
@@ -328,6 +357,7 @@ export function Database() {
             items={[
               ["tables", c.tables],
               ["sql", c.sql],
+              ...(editable ? ([["history", e.history]] as ["history", string][]) : []),
             ]}
           />
         }
@@ -346,7 +376,9 @@ export function Database() {
       {!schemas ? (
         !error && <Spinner />
       ) : mode === "tables" ? (
-        <TablesView schemas={schemas} c={c} />
+        <TablesView schemas={schemas} c={c} editable={editable} onSchemaChanged={() => void load()} />
+      ) : mode === "history" ? (
+        <SchemaHistory />
       ) : (
         <SqlEditor c={c} />
       )}
@@ -354,8 +386,21 @@ export function Database() {
   );
 }
 
-function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
+function TablesView({
+  schemas,
+  c,
+  editable,
+  onSchemaChanged,
+}: {
+  schemas: SchemaInfo[];
+  c: Copy;
+  editable: boolean;
+  onSchemaChanged: () => void;
+}) {
   const { fmtNumber } = useI18n();
+  const e = useEditCopy();
+  const [creating, setCreating] = useState(false);
+  const [version, setVersion] = useState(0);
   const [schema, setSchema] = useState(() =>
     schemas.some((s) => s.name === "public") ? "public" : (schemas[0]?.name ?? ""),
   );
@@ -364,14 +409,19 @@ function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
   const [table, setTable] = useState<string | null>(null);
   const [error, setError] = useState<unknown>(null);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` forces a reload after changes
   useEffect(() => {
     setItems(null);
-    setTable(null);
     setError(null);
     api<{ items: TableItem[] }>(`/api/v1/admin/database/schemas/${encodeURIComponent(schema)}/tables`)
       .then((r) => setItems(r.items))
       .catch(setError);
-  }, [schema]);
+  }, [schema, version]);
+  const reload = (select?: string | null) => {
+    if (select !== undefined) setTable(select);
+    setVersion((v) => v + 1);
+    onSchemaChanged();
+  };
 
   const shown = useMemo(
     () => (items ?? []).filter((i) => i.name.toLowerCase().includes(filter.toLowerCase())),
@@ -387,7 +437,10 @@ function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
             {c.schema}
             <select
               value={schema}
-              onChange={(e) => setSchema(e.target.value)}
+              onChange={(ev) => {
+                setTable(null);
+                setSchema(ev.target.value);
+              }}
               className="h-9 rounded-lg border border-border bg-surface px-2 text-sm text-fg"
             >
               {schemas.map((s) => (
@@ -405,12 +458,18 @@ function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
             <input
               type="search"
               value={filter}
-              onChange={(e) => setFilter(e.target.value)}
+              onChange={(ev) => setFilter(ev.target.value)}
               placeholder={c.filter}
               aria-label={c.filter}
               className="h-9 w-full rounded-lg border border-border bg-surface pr-2 pl-8 text-sm"
             />
           </div>
+          {editable && !internal && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-4" aria-hidden />
+              {e.newTable}
+            </Button>
+          )}
         </div>
         <ErrorBanner error={error} />
         {!items ? (
@@ -443,7 +502,14 @@ function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
         )}
       </Card>
       {table ? (
-        <TableView key={`${schema}.${table}`} schema={schema} table={table} c={c} />
+        <TableView
+          key={`${schema}.${table}.${version}`}
+          schema={schema}
+          table={table}
+          c={c}
+          editable={editable && !internal}
+          onChanged={reload}
+        />
       ) : (
         <Card>
           <EmptyState icon={DbIcon} title={c.pick}>
@@ -451,12 +517,34 @@ function TablesView({ schemas, c }: { schemas: SchemaInfo[]; c: Copy }) {
           </EmptyState>
         </Card>
       )}
+      <CreateTable
+        open={creating}
+        schema={schema}
+        onClose={() => setCreating(false)}
+        onDone={(t) => reload(t)}
+      />
     </div>
   );
 }
 
-function TableView({ schema, table, c }: { schema: string; table: string; c: Copy }) {
+function TableView({
+  schema,
+  table,
+  c,
+  editable,
+  onChanged,
+}: {
+  schema: string;
+  table: string;
+  c: Copy;
+  editable: boolean;
+  /** After a schema change: reload the list (and select a renamed/dropped table). */
+  onChanged: (select?: string | null) => void;
+}) {
   const { fmtNumber } = useI18n();
+  const e = useEditCopy();
+  const [dialog, setDialog] = useState<"rename" | "drop" | null>(null);
+  const [newName, setNewName] = useState("");
   const [tab, setTab] = useState<"data" | "structure" | "access">("data");
   const [d, setD] = useState<TableDetail | null>(null);
   const [error, setError] = useState<unknown>(null);
@@ -484,10 +572,49 @@ function TableView({ schema, table, c }: { schema: string; table: string; c: Cop
             <Badge tone={d.rlsEnabled ? "ok" : "warn"}>RLS {d.rlsEnabled ? c.rlsOn : c.rlsOff}</Badge>
           )}
         </div>
-        <div className="ml-auto text-xs text-fg-muted tabular-nums">
+        <div className="ml-auto flex items-center gap-2 text-xs text-fg-muted tabular-nums">
           ~{fmtNumber(d.rowEstimate)} {c.rowsCount} · {formatBytes(d.sizeBytes)}
+          {editable && d.kind === "table" && (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => (setNewName(table), setDialog("rename"))}>
+                <Pencil className="size-3.5" aria-hidden />
+                <span className="sr-only sm:not-sr-only">{e.rename}</span>
+              </Button>
+              <Button size="sm" variant="dangerSubtle" onClick={() => setDialog("drop")}>
+                <Trash2 className="size-3.5" aria-hidden />
+                <span className="sr-only sm:not-sr-only">{e.dropTable}</span>
+              </Button>
+            </>
+          )}
         </div>
       </div>
+      <ChangeDialog
+        open={dialog === "rename"}
+        title={`${e.rename}: ${table}`}
+        onClose={() => setDialog(null)}
+        onDone={() => onChanged(newName)}
+        build={() => ({ op: "rename_table", schema, table, to: newName.trim() })}
+      >
+        <Input
+          label={e.newName}
+          name="to"
+          value={newName}
+          onChange={(ev) => setNewName(ev.target.value.toLowerCase())}
+          pattern="[a-z_][a-z0-9_]*"
+          required
+          className="font-mono"
+        />
+      </ChangeDialog>
+      <ChangeDialog
+        open={dialog === "drop"}
+        title={`${e.dropTable}: ${table}`}
+        onClose={() => setDialog(null)}
+        onDone={() => onChanged(null)}
+        build={() => ({ op: "drop_table", schema, table })}
+        confirmText={table}
+      >
+        <p className="text-sm text-fg-muted">{e.dropTableText.split(".")[0]}.</p>
+      </ChangeDialog>
       {d.comment && <p className="-mt-2 text-sm text-fg-muted">{d.comment}</p>}
       <Tabs
         value={tab}
@@ -506,21 +633,39 @@ function TableView({ schema, table, c }: { schema: string; table: string; c: Cop
             </EmptyState>
           </Card>
         ) : (
-          <RowsView schema={schema} table={table} c={c} />
+          <RowsView schema={schema} table={table} c={c} editable={editable} columns={d.columns} />
         ))}
-      {tab === "structure" && <StructureView d={d} c={c} />}
+      {tab === "structure" && (
+        <StructureView d={d} c={c} editable={editable && d.kind === "table"} onChanged={() => onChanged()} />
+      )}
       {tab === "access" && <AccessView d={d} c={c} />}
     </div>
   );
 }
 
-function RowsView({ schema, table, c }: { schema: string; table: string; c: Copy }) {
+function RowsView({
+  schema,
+  table,
+  c,
+  editable,
+  columns,
+}: {
+  schema: string;
+  table: string;
+  c: Copy;
+  editable: boolean;
+  columns: TableDetail["columns"];
+}) {
   const PAGE = 50;
+  const e = useEditCopy();
+  const [editing, setEditing] = useState<Record<string, unknown> | "new" | null>(null);
+  const [version, setVersion] = useState(0);
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<{ col: string; dir: "asc" | "desc" } | null>(null);
   const [grid, setGrid] = useState<(Grid & { hasMore: boolean }) | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` forces a reload after edits
   useEffect(() => {
     setLoading(true);
     setError(null);
@@ -535,7 +680,9 @@ function RowsView({ schema, table, c }: { schema: string; table: string; c: Copy
       .then(setGrid)
       .catch(setError)
       .finally(() => setLoading(false));
-  }, [schema, table, offset, sort]);
+  }, [schema, table, offset, sort, version]);
+  const rowObject = (i: number) =>
+    Object.fromEntries((grid?.columns ?? []).map((col, j) => [col.name, grid?.rows[i]?.[j] ?? null]));
 
   const onSort = (col: string) => {
     setOffset(0);
@@ -549,11 +696,23 @@ function RowsView({ schema, table, c }: { schema: string; table: string; c: Copy
         loading && <Spinner />
       ) : (
         <div className={loading ? "opacity-60 transition-opacity" : ""}>
-          <ResultGrid grid={grid} sort={sort} onSort={onSort} c={c} />
+          <ResultGrid
+            grid={grid}
+            sort={sort}
+            onSort={onSort}
+            onRow={editable ? (i) => setEditing(rowObject(i)) : undefined}
+            c={c}
+          />
         </div>
       )}
       <div className="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-fg-muted">
-        <span className="tabular-nums">
+        {editable && (
+          <Button size="sm" onClick={() => setEditing("new")}>
+            <Plus className="size-4" aria-hidden />
+            {e.addRow}
+          </Button>
+        )}
+        <span className="mr-auto tabular-nums">
           {c.page} {grid?.rows.length ? `${offset + 1}–${offset + grid.rows.length}` : "0"}
         </span>
         <div className="flex gap-1">
@@ -575,14 +734,36 @@ function RowsView({ schema, table, c }: { schema: string; table: string; c: Copy
           </Button>
         </div>
       </div>
+      {editable && (
+        <RowEditor
+          open={editing !== null}
+          schema={schema}
+          table={table}
+          columns={columns}
+          row={editing === "new" ? null : editing}
+          onClose={() => setEditing(null)}
+          onDone={() => setVersion((v) => v + 1)}
+        />
+      )}
     </Card>
   );
 }
 
-function Section({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+function Section({
+  title,
+  count,
+  children,
+  actions,
+}: {
+  title: string;
+  count?: number;
+  children: ReactNode;
+  actions?: ReactNode;
+}) {
   return (
     <Card
       flush
+      actions={actions}
       title={
         <span>
           {title}
@@ -595,15 +776,29 @@ function Section({ title, count, children }: { title: string; count?: number; ch
   );
 }
 
-function StructureView({ d, c }: { d: TableDetail; c: Copy }) {
+function StructureView({
+  d,
+  c,
+  editable,
+  onChanged,
+}: {
+  d: TableDetail;
+  c: Copy;
+  editable: boolean;
+  onChanged: () => void;
+}) {
   return (
     <div className="grid gap-4">
-      <Section title={c.columns} count={d.columns.length}>
+      <Section
+        title={c.columns}
+        count={d.columns.length}
+        actions={editable ? <ColumnAdd schema={d.schema} table={d.name} onChanged={onChanged} /> : undefined}
+      >
         <ul className="divide-y divide-border text-sm">
           {d.columns.map((col) => (
             <li
               key={col.name}
-              className="grid gap-1 px-4 py-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,12rem)_1fr]"
+              className="grid items-center gap-1 px-4 py-2.5 sm:grid-cols-[minmax(0,14rem)_minmax(0,12rem)_1fr_auto]"
             >
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="truncate font-mono text-xs font-medium">{col.name}</span>
@@ -620,6 +815,9 @@ function StructureView({ d, c }: { d: TableDetail; c: Copy }) {
                 {col.identity ? "identity" : col.generated ? "generated" : (col.default ?? "")}
                 {col.comment && <span className="ml-2 font-sans">— {col.comment}</span>}
               </div>
+              {editable && !col.primaryKey && !col.identity && (
+                <ColumnActions schema={d.schema} table={d.name} col={col} onChanged={onChanged} />
+              )}
             </li>
           ))}
         </ul>

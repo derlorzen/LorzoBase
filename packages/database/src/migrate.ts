@@ -55,8 +55,18 @@ export function renderMigration(sql: string, roles: Record<string, string>): str
   });
 }
 
+/** Module name of schema changes made in the admin table editor (stored in the database). */
+export const STUDIO_MODULE = "studio";
+
 async function ensureMetaTable(client: pg.ClientBase): Promise<void> {
   await client.query(`create schema if not exists lorz_meta`);
+  await client.query(`create table if not exists lorz_meta.studio_migrations (
+    name text primary key,
+    summary text not null,
+    sql text not null,
+    created_by text,
+    created_at timestamptz not null default now()
+  )`);
   await client.query(`create table if not exists lorz_meta.schema_migrations (
     module text not null,
     name text not null,
@@ -113,8 +123,9 @@ export async function migrate(opts: MigrateOptions): Promise<MigrationPlan> {
         );
       }
     }
+    // Table-editor changes live in the database itself (lorz_meta.studio_migrations), not in files.
     const unknown = rows
-      .filter((r) => !known.has(`${r.module}/${r.name}`))
+      .filter((r) => r.module !== STUDIO_MODULE && !known.has(`${r.module}/${r.name}`))
       .map(({ module, name }) => ({ module, name }));
     if (unknown.length && (opts.failOnUnknown ?? true)) {
       throw new Error(
@@ -150,6 +161,56 @@ export async function migrate(opts: MigrateOptions): Promise<MigrationPlan> {
       }
     }
     return plan;
+  } finally {
+    await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => undefined);
+    await client.end();
+  }
+}
+
+/**
+ * Applies one schema change from the admin table editor like a migration: same advisory
+ * lock (never concurrent with migrations), owner role, one transaction, recorded in
+ * lorz_meta.schema_migrations (module "studio") and stored with its SQL for export.
+ */
+export async function applyStudioMigration(opts: {
+  url: string;
+  ownerRole: string;
+  sql: string;
+  summary: string;
+  createdBy: string;
+}): Promise<{ name: string }> {
+  const client = new pg.Client({ connectionString: opts.url, application_name: "lorzobase-studio" });
+  await client.connect();
+  try {
+    await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
+    await client.query(`set role ${quoteIdent(opts.ownerRole)}`);
+    await ensureMetaTable(client);
+    const stamp = new Date().toISOString().replace(/\D/g, "").slice(0, 14);
+    const slug =
+      opts.summary
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_|_$/g, "")
+        .slice(0, 50) || "change";
+    const name = `${stamp}_${slug}_${Math.random().toString(36).slice(2, 6)}.sql`;
+    const started = Date.now();
+    await client.query("BEGIN");
+    try {
+      await client.query(opts.sql);
+      await client.query(
+        "insert into lorz_meta.studio_migrations (name, summary, sql, created_by) values ($1, $2, $3, $4)",
+        [name, opts.summary, opts.sql, opts.createdBy],
+      );
+      await client.query(
+        "insert into lorz_meta.schema_migrations (module, name, checksum, duration_ms) values ($1, $2, $3, $4)",
+        [STUDIO_MODULE, name, sha256Hex(opts.sql), Date.now() - started],
+      );
+      await client.query("COMMIT");
+    } catch (err) {
+      await client.query("ROLLBACK");
+      throw err;
+    }
+    return { name };
   } finally {
     await client.query("select pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => undefined);
     await client.end();

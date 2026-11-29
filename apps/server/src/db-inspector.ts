@@ -154,6 +154,20 @@ export class DatabaseInspector {
     }));
   }
 
+  /** Single-column primary keys usable as foreign key targets ("schema.table.column"). */
+  async refTargets(): Promise<string[]> {
+    const { rows } = await this.service().query<{ t: string }>(
+      `select n.nspname || '.' || c.relname || '.' || a.attname as t
+       from pg_index i join pg_class c on c.oid = i.indrelid join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[0]
+       where i.indisprimary and i.indnatts = 1 and c.relkind in ('r','p')
+         and n.nspname !~ '^pg_' and n.nspname not in ('information_schema', 'lorz_meta', 'pgboss')
+         and (n.nspname <> 'lorz' or c.relname = 'tenants') and (n.nspname <> 'auth' or c.relname = 'users')
+       order by 1`,
+    );
+    return rows.map((r) => r.t);
+  }
+
   async tables(schema: string) {
     const { rows } = await this.service().query(
       `select c.relname as name,
