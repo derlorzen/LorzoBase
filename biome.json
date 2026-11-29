@@ -68,6 +68,16 @@
           }
         }
       }
+    },
+    {
+      "includes": ["packages/react/test/**"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noComponentHookFactories": "off"
+          }
+        }
+      }
     }
   ],
   "css": {

@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 - Storage: **Verschieben und Kopieren** (auch zwischen Buckets; ohne Dateikopie, wenn möglich) und **signierte Upload-Links** für Uploads ohne Sitzung – nativ und Supabase-kompatibel (`move`, `copy`, `createSignedUploadUrl`, `uploadToSignedUrl`, mit dem offiziellen Client getestet).
 - Admin: **Datenbank-Ansicht** – Schemas, Tabellen, Spalten, Indizes, Constraints, Trigger, RLS-Policies und Grants; Tabellendaten seitenweise und sortierbar; **SQL-Editor nur lesend** (500 Zeilen, 10 s, Audit). Läuft über die neue Rolle `<prefix>_inspect` ohne Zugriff auf interne Schemas ([Doku](docs/modules/database-browser.md)). Bestehende Installationen: einmal `lorz db:bootstrap`.
+- **React-Hooks** `@lorzobase/react` ([Doku](docs/modules/react.md)): `LorzProvider`, `useSession`, `useTenant`, `useQuery`, `useRealtime`, `useLiveQuery`, `useMutation`, `useUpload`. SDK: `auth.onChange` und `tenants.onSwitch`; `verifyTotp` speichert jetzt das Token.
 - Admin: **Function-Details** mit Aufrufprotokoll (Fehlermeldung, Aufrufer, Request-ID, `ctx.log`-Zeilen) und **Testaufruf** mit JSON-Eingabe (Auslöser `manual`, Audit).
 - Admin: **Dateiansicht** pro Bucket (Ordner, Mandant, Eigentümer, Download, Löschen mit Audit) und **Bucket-Einstellungen** nachträglich ändern.
 

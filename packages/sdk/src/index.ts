@@ -36,6 +36,8 @@ export interface ClientOptions {
   fetch?: typeof fetch;
 }
 
+export type AuthEvent = "SIGNED_IN" | "SIGNED_OUT";
+
 export interface User {
   id: string;
   email: string;
@@ -59,6 +61,12 @@ export function createClient(options: ClientOptions) {
   }
   let activeTenant: string | null = null;
   const tokens = options.tokenStore ?? memoryStore();
+  // Listeners for UI bindings (e.g. @lorzobase/react): sign-in/out and tenant switches.
+  const authListeners = new Set<(event: AuthEvent) => void>();
+  const tenantListeners = new Set<(tenantId: string | null) => void>();
+  const emitAuth = (event: AuthEvent) => {
+    for (const l of authListeners) l(event);
+  };
   const http = new Http({
     url: options.url,
     fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
@@ -79,6 +87,7 @@ export function createClient(options: ClientOptions) {
         ...input,
       });
       if (r.token) tokens.set(r.token);
+      emitAuth("SIGNED_IN");
       return r;
     },
     async signIn(input: { email: string; password: string }) {
@@ -88,13 +97,27 @@ export function createClient(options: ClientOptions) {
         input,
       );
       if (r.token) tokens.set(r.token);
+      if (!r.twoFactorRedirect) emitAuth("SIGNED_IN");
       return r;
     },
-    verifyTotp: (code: string) =>
-      send<{ token?: string }>("POST", "/api/auth/two-factor/verify-totp", { code }),
+    async verifyTotp(code: string) {
+      const r = await send<{ token?: string }>("POST", "/api/auth/two-factor/verify-totp", { code });
+      if (r.token) tokens.set(r.token);
+      emitAuth("SIGNED_IN");
+      return r;
+    },
     async signOut() {
-      await send("POST", "/api/auth/sign-out", {});
-      tokens.set(null);
+      try {
+        await send("POST", "/api/auth/sign-out", {});
+      } finally {
+        tokens.set(null);
+        emitAuth("SIGNED_OUT");
+      }
+    },
+    /** Called after sign-in, sign-out and account deletion. Returns an unsubscribe function. */
+    onChange(listener: (event: AuthEvent) => void): () => void {
+      authListeners.add(listener);
+      return () => authListeners.delete(listener);
     },
     getSession: () =>
       get<{ user: User; session: { id: string; expiresAt: string } } | null>("/api/auth/get-session"),
@@ -109,7 +132,11 @@ export function createClient(options: ClientOptions) {
       send("POST", "/api/auth/reset-password", { token, newPassword }),
     me: () => get<Record<string, unknown>>("/api/v1/me"),
     exportData: () => get<Record<string, unknown>>("/api/v1/me/export"),
-    deleteAccount: () => send("DELETE", "/api/v1/me", { confirm: "DELETE" }),
+    async deleteAccount() {
+      await send("DELETE", "/api/v1/me", { confirm: "DELETE" });
+      tokens.set(null);
+      emitAuth("SIGNED_OUT");
+    },
   };
 
   const tenants = {
@@ -121,7 +148,14 @@ export function createClient(options: ClientOptions) {
       send<Tenant>("PATCH", `/api/v1/tenants/${id}`, input),
     /** Sets the tenant sent with data API requests; the server verifies membership on every request. */
     switch(id: string | null) {
+      if (id === activeTenant) return;
       activeTenant = id;
+      for (const l of tenantListeners) l(id);
+    },
+    /** Called whenever switch() changes the active tenant. Returns an unsubscribe function. */
+    onSwitch(listener: (tenantId: string | null) => void): () => void {
+      tenantListeners.add(listener);
+      return () => tenantListeners.delete(listener);
     },
     get active() {
       return activeTenant;
