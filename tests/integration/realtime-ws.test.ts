@@ -98,7 +98,10 @@ describe("realtime over WebSocket (native protocol)", () => {
     c.send({ type: "auth", token: bob.token });
     await c.waitFor((m) => m.type === "ok");
     c.send({ type: "join", channel: `tenant:${tenantId}:orders`, ref: "x" });
-    expect(await c.waitFor((m) => m.type === "error")).toMatchObject({ message: "not allowed to join", ref: "x" });
+    expect(await c.waitFor((m) => m.type === "error")).toMatchObject({
+      message: "not allowed to join",
+      ref: "x",
+    });
     c.send({ type: "join", channel: `user:${alice.userId}:inbox` });
     expect((await c.waitFor((m) => m.type === "error")).message).toBe("not allowed to join");
     const anon = await client();
@@ -116,19 +119,26 @@ describe("realtime over WebSocket (native protocol)", () => {
       await c.waitFor((m) => m.type === "ok");
     }
     a.send({ type: "broadcast", channel: "lobby", event: "cursor", payload: { x: 1 } });
-    expect(await b.waitFor((m) => m.type === "broadcast")).toMatchObject({ event: "cursor", payload: { x: 1 } });
+    expect(await b.waitFor((m) => m.type === "broadcast")).toMatchObject({
+      event: "cursor",
+      payload: { x: 1 },
+    });
     await sleep(50);
     expect(a.inbox.find((m) => m.type === "broadcast")).toBeUndefined(); // no echo without self
 
     a.send({ type: "track", channel: "lobby", key: "alice", state: { status: "online" } });
     const diff = await b.waitFor((m) => m.type === "presence_diff");
-    expect((diff.joins as Record<string, { metas: { status: string }[] }>).alice?.metas[0]?.status).toBe("online");
+    expect((diff.joins as Record<string, { metas: { status: string }[] }>).alice?.metas[0]?.status).toBe(
+      "online",
+    );
     const late = await client();
     late.send({ type: "join", channel: "lobby" });
     const state = await late.waitFor((m) => m.type === "presence_state");
     expect(Object.keys(state.state as object)).toEqual(["alice"]);
     a.sock.close();
-    const gone = await b.waitFor((m) => m.type === "presence_diff" && Object.keys(m.leaves as object).length > 0);
+    const gone = await b.waitFor(
+      (m) => m.type === "presence_diff" && Object.keys(m.leaves as object).length > 0,
+    );
     expect(Object.keys(gone.leaves as object)).toEqual(["alice"]);
   });
 
@@ -197,7 +207,10 @@ describe("realtime over WebSocket (supabase-js)", () => {
 
   it("delivers stored events on private tenant channels to signed-in members", async () => {
     const c = sb();
-    const { error } = await c.auth.signInWithPassword({ email: "alice-ws@example.com", password: alice.password });
+    const { error } = await c.auth.signInWithPassword({
+      email: "alice-ws@example.com",
+      password: alice.password,
+    });
     expect(error).toBeNull();
     await c.realtime.setAuth();
     const got: { event: string; payload: unknown }[] = [];
@@ -225,7 +238,11 @@ describe("realtime over WebSocket (supabase-js)", () => {
 
 describe("realtime over WebSocket (@lorzobase/sdk)", () => {
   const lorz = (token: string | null) =>
-    createLorzClient({ url: base, authMode: "token", tokenStore: { get: () => token, set: () => undefined } });
+    createLorzClient({
+      url: base,
+      authMode: "token",
+      tokenStore: { get: () => token, set: () => undefined },
+    });
 
   it("receives stored events, broadcasts and presence through channels", async () => {
     const a = lorz(alice.token);
@@ -255,7 +272,9 @@ describe("realtime over WebSocket (@lorzobase/sdk)", () => {
     expect(seen).toEqual(["alice", "guest"]);
 
     // anonymous clients cannot join tenant channels
-    await expect(b.realtime.channel(`tenant:${tenantId}:orders`).subscribe()).rejects.toThrow("not allowed to join");
+    await expect(b.realtime.channel(`tenant:${tenantId}:orders`).subscribe()).rejects.toThrow(
+      "not allowed to join",
+    );
     roomA.unsubscribe();
     await sleep(200);
     expect(seen).toEqual(["guest"]);
