@@ -12,6 +12,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 - **Storage-Dateien im Backup** (`BACKUP_FILES`, Standard an): inkrementell (jede Datei wird einmal kopiert und von allen Backups geteilt), verschlüsselte Dateien bleiben verschlüsselt, nicht mehr benötigte Kopien werden mit alten Backups entfernt; `lorz backup:restore-files <id>` holt fehlende Dateien zurück. Gelöschte Dateien entfernt die Speicherbereinigung erst nach `STORAGE_GC_GRACE_SECONDS` (Konsistenzfenster).
 - **Automatischer Restore-Test**: spielt ein Backup in eine Wegwerf-Datenbank ein, vergleicht die Zeilenzahl jeder Tabelle exakt und prüft eine Stichprobe der Dateien – im Admin (_Restore testen_), per CLI (`lorz backup:test-restore <id|latest>`, Exit-Code für Monitoring) und nach Zeitplan (`BACKUP_RESTORE_TEST_CRON`) ([Doku](docs/operations/backups.md#restore-test)).
 - Doku: **Point-in-Time-Recovery** mit pgBackRest oder WAL-G für Docker Compose ([Doku](docs/operations/pitr.md)).
+- Doku: [Erste Schritte](docs/getting-started.md), [Data API](docs/modules/data-api.md), [Mandanten und Rechte](docs/modules/tenants.md), [Updates](docs/operations/upgrade.md), [Übersicht](docs/README.md) und eine aus dem Code **generierte [Konfigurationsreferenz](docs/reference/configuration.md)** aller Umgebungsvariablen (ein Test schlägt an, wenn sie veraltet ist).
 - **`lorz db:diff`**: Unterschied zwischen Live-Datenbank und Migrationsdateien als SQL (Schattendatenbank + `@pgkit/migra`), mit `--write` als Projektmigration gespeichert und als angewendet markiert; auch im Admin unter _Datenbank → Verlauf_ ([Doku](docs/modules/projects-cli.md#dbdiff)).
 - Admin: **E-Mail-Bereich** mit Zustellprotokoll (ohne Adressen, Suche über Hash), Statistik, Testmail, SMTP-Verbindungstest, Sperre aufheben, **SMTP-Einrichtungsassistent** mit Anbieter-Vorlagen und **DNS-Prüfung** der Absenderdomain (MX, SPF, DKIM, DMARC) mit Erklärungen ([Doku](docs/modules/mail.md)).
 - Admin: **Tabelleneditor** – Tabellen anlegen (Vorlagen für Mandantendaten mit RLS-Policies, nur Admins, öffentlich lesbar), Spalten hinzufügen/ändern/umbenennen/löschen, Zeilen anlegen/bearbeiten/löschen. Schemaänderungen zeigen vorher das SQL, laufen wie Migrationen (Modul `studio`) und stehen im Verlauf mit SQL-Export; alles im Audit-Log ([Doku](docs/modules/database-browser.md#tabelleneditor)). Abschaltbar mit `ADMIN_DATABASE_EDIT=false`.
@@ -25,6 +26,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ### Behoben
 
+- Docker Compose gab nur die in `docker-compose.yml` aufgeführten Variablen an den Container weiter; Einstellungen wie `BACKUP_CRON` aus `.env` wirkten nicht. Die `.env` wird jetzt vollständig übernommen (optional, Compose startet weiterhin ohne).
 - Das Modul `migration` war entgegen der Doku standardmäßig aktiv. Optionale Module (`migration`, `mcp`) sind jetzt nur aktiv, wenn sie in `LORZ_MODULES` stehen.
 
 ## [0.3.0] – 2026-11-28

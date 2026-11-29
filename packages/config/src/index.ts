@@ -252,6 +252,9 @@ const baseSchema = z.object({
   REALTIME_MAX_BROADCAST_BYTES: z.coerce.number().int().min(256).max(1_048_576).default(65_536),
 });
 
+/** Field schemas of all variables (used to generate docs/reference/configuration.md). */
+export const CONFIG_SHAPE = baseSchema.shape;
+
 const KNOWN_KEYS = new Set(Object.keys(baseSchema.shape));
 
 const schema = baseSchema.superRefine((cfg, ctx) => {

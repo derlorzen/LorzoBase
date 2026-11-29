@@ -45,6 +45,11 @@ services:
         condition: service_started
     ports:
       - "${LORZ_PORT:-3000}:3000"
+    # All other settings from .env (BACKUP_*, STORAGE_*, LORZ_PROJECT_DIR …) reach the app too;
+    # the values under "environment" below take precedence.
+    env_file:
+      - path: .env
+        required: false
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lorzobase}
       LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:-}

@@ -13,7 +13,8 @@
       "!.claude",
       "!**/*.sql",
       "!pnpm-lock.yaml",
-      "!benchmarks/results"
+      "!benchmarks/results",
+      "!docs/reference/configuration.md"
     ]
   },
   "formatter": {
