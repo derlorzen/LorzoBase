@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Mail as MailIcon,
   Menu,
   Monitor,
   Moon,
@@ -27,6 +28,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Database } from "./pages/Database";
 import { Audit, Jobs, Tenants, Users } from "./pages/Lists";
 import { Login } from "./pages/Login";
+import { Mail } from "./pages/Mail";
 import { Mcp } from "./pages/Mcp";
 import { Migration } from "./pages/Migration";
 import { Functions, Secrets, Storage } from "./pages/Platform";
@@ -51,7 +53,8 @@ type Route =
   | "security"
   | "system"
   | "migration"
-  | "mcp";
+  | "mcp"
+  | "mail";
 type Label = Parameters<ReturnType<typeof useI18n>["t"]>[0];
 interface NavItem {
   route: Route;
@@ -82,6 +85,7 @@ const NAV_GROUPS: { label: Label | null; items: NavItem[] }[] = [
     label: "nav.groupOperations",
     items: [
       { route: "audit", icon: ScrollText, label: "nav.audit" },
+      { route: "mail", icon: MailIcon, label: "nav.mail" },
       { route: "system", icon: Settings2, label: "nav.system" },
       { route: "migration", icon: ArrowRightLeft, label: "nav.migration", module: "migration" },
       { route: "mcp", icon: Bot, label: "nav.mcp", module: "mcp" },
@@ -324,6 +328,7 @@ export function App() {
         {page === "audit" && <Audit />}
         {page === "migration" && <Migration />}
         {page === "mcp" && <Mcp />}
+        {page === "mail" && <Mail />}
         {page === "security" && (
           <Security
             currentSessionId={session.session.id}

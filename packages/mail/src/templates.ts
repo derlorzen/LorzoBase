@@ -5,7 +5,8 @@ export type TemplateId =
   | "invitation"
   | "account-locked"
   | "magic-link"
-  | "sign-in-code";
+  | "sign-in-code"
+  | "test";
 
 export interface TemplateVars {
   appName: string;
@@ -98,6 +99,18 @@ const COPY: Record<TemplateId, Record<Locale, (v: TemplateVars) => Copy>> = {
       subject: `${v.appName}: Your code is ${v.code ?? ""}`,
       intro: `Your verification code is valid for ${v.minutes ?? 10} minutes.`,
       outro: "Never share this code. If you did not request it, ignore this message.",
+    }),
+  },
+  test: {
+    de: (v) => ({
+      subject: `${v.appName}: Testmail`,
+      intro: "Diese Testmail wurde aus dem Admin-Bereich verschickt. Der E-Mail-Versand funktioniert.",
+      outro: "Du kannst diese Nachricht löschen.",
+    }),
+    en: (v) => ({
+      subject: `${v.appName}: Test email`,
+      intro: "This test email was sent from the admin area. Email delivery works.",
+      outro: "You can delete this message.",
     }),
   },
   "account-locked": {

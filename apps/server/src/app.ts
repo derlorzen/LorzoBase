@@ -53,6 +53,7 @@ import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
 import { TableEditor } from "./db-editor";
 import { DatabaseInspector } from "./db-inspector";
+import { registerMailRoutes } from "./mail-routes";
 import { registerMcp } from "./mcp";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
@@ -673,6 +674,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       authSecret: cfg.AUTH_SECRET,
     });
   }
+  registerMailRoutes(app, { pools, mailer, cfg });
   registerAdminRoutes(app, {
     pools,
     auth,

@@ -33,11 +33,11 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 ## 0.4 – Komfort (nächste Stufe)
 
-~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · E-Mail-Bereich im Admin · ~~React-Hooks im SDK~~ erledigt · ~~WebSockets/Presence~~ erledigt · ~~Bildtransformationen~~ erledigt · `db diff`.
+~~Datenbank-Ansicht im Admin (lesend)~~ erledigt · ~~E-Mail-Bereich im Admin~~ erledigt · ~~React-Hooks im SDK~~ erledigt · ~~WebSockets/Presence~~ erledigt · ~~Bildtransformationen~~ erledigt · `db diff`.
 
 ## 0.5 – Betrieb
 
-Storage-Snapshot mit Konsistenzmarke, automatischer Restore-Test im Job, PITR-Doku (pgBackRest/WAL-G), ~~MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen)~~ erledigt, Assistent für SMTP/Domain im Admin.
+Storage-Snapshot mit Konsistenzmarke, automatischer Restore-Test im Job, PITR-Doku (pgBackRest/WAL-G), ~~MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen)~~ erledigt, ~~Assistent für SMTP/Domain im Admin~~ erledigt.
 
 ## 1.0 – Stabilisierung
 

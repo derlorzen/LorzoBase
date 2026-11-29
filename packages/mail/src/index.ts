@@ -4,6 +4,7 @@ import nodemailer from "nodemailer";
 import type pg from "pg";
 import { type Locale, renderTemplate, type TemplateId, type TemplateVars } from "./templates";
 
+export * from "./dns";
 export * from "./templates";
 export const MIGRATIONS_DIR = new URL("../migrations", import.meta.url).pathname;
 
@@ -17,6 +18,8 @@ export interface OutgoingMail {
 export interface MailTransport {
   readonly name: string;
   send(mail: OutgoingMail & { from: string }): Promise<{ messageId?: string }>;
+  /** Connects and authenticates without sending (SMTP only). */
+  verify?(): Promise<void>;
 }
 
 export class SmtpTransport implements MailTransport {
@@ -29,6 +32,37 @@ export class SmtpTransport implements MailTransport {
     const info = await this.transporter.sendMail(mail);
     return { messageId: info.messageId };
   }
+  async verify(): Promise<void> {
+    await this.transporter.verify();
+  }
+  close(): void {
+    this.transporter.close();
+  }
+}
+
+/** Host, port and security of an SMTP URL – never the credentials. */
+export function describeSmtpUrl(
+  url: string | undefined,
+): { host: string; port: number; secure: boolean; user: boolean } | null {
+  if (!url) return null;
+  try {
+    const u = new URL(url);
+    const secure = u.protocol === "smtps:";
+    return {
+      host: u.hostname,
+      port: Number(u.port || (secure ? 465 : 587)),
+      secure,
+      user: Boolean(u.username),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Removes anything that looks like credentials from transport error messages. */
+export function safeMailError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.replace(/smtps?:\/\/[^\s@]*@/gi, "smtp://***@").slice(0, 300);
 }
 
 /**
@@ -72,6 +106,15 @@ export class Mailer {
 
   get transportName(): string {
     return this.opts.transport.name;
+  }
+
+  get from(): string {
+    return this.opts.from;
+  }
+
+  /** Checks the configured transport (SMTP: connect + authenticate). */
+  async verify(): Promise<void> {
+    await this.opts.transport.verify?.();
   }
 
   async sendTemplate(
