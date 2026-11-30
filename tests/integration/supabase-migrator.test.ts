@@ -2,6 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import {
   analyze,
   connectSource,
@@ -146,12 +147,71 @@ describe("supabase migrator", () => {
     );
   });
 
+  it("reports triggers on auth.users: compatible, unsupported columns, write stops", async () => {
+    const admin = new pg.Client({ connectionString: fake.url });
+    await admin.connect();
+    try {
+      await admin.query(`
+        create function public.ok_new_user() returns trigger language plpgsql as $$
+        begin perform new.raw_user_meta_data ->> 'full_name', new.email, new.created_at; return new; end $$;
+        create function public.odd_new_user() returns trigger language plpgsql as $$
+        begin perform new.confirmation_token; return new; end $$;
+        create function public.stop_writes() returns trigger language plpgsql as $$
+        begin raise exception 'read-only'; end $$;
+        create trigger a_ok after insert on auth.users for each row execute function public.ok_new_user();
+        create trigger b_odd after insert on auth.users for each row execute function public.odd_new_user();
+        create trigger c_stop before insert or update or delete on auth.users for each row execute function public.stop_writes();`);
+      const report = await analyze(source);
+      const find = (name: string) => report.findings.find((f) => f.item.startsWith(`trigger ${name} `));
+      expect(find("a_ok")?.category).toBe("auto");
+      expect(find("b_odd")).toMatchObject({
+        category: "manual",
+        detail: expect.stringContaining("confirmation_token"),
+      });
+      expect(find("c_stop")).toMatchObject({
+        category: "manual",
+        detail: expect.stringMatching(/write stop/),
+      });
+    } finally {
+      await admin.query(`drop trigger a_ok on auth.users; drop trigger b_odd on auth.users; drop trigger c_stop on auth.users;
+        drop function public.ok_new_user(); drop function public.odd_new_user(); drop function public.stop_writes();`);
+      await admin.end();
+    }
+  });
+
   it("imports users with ids and password hashes, idempotently", async () => {
     const dry = await importUsers(source, target, { dryRun: true });
     expect(dry.inserted).toBe(3);
     expect((await target.query("select count(*)::int as n from auth.users")).rows[0].n).toBe(0);
 
+    // Supabase apps bring triggers on auth.users (here: profile on sign-up). The import must not
+    // fire them – those rows come with the data copy – and must leave them enabled afterwards.
+    await t.admin.query(`
+      create table public.mig_profiles (id uuid primary key, full_name text);
+      create function public.mig_new_user() returns trigger language plpgsql as $$
+      begin insert into public.mig_profiles values (new.id, new.raw_user_meta_data ->> 'full_name'); return new; end $$;
+      create trigger on_auth_user_created after insert on auth.users for each row execute function public.mig_new_user();`);
     const r = await importUsers(source, target);
+    expect(r.pausedTriggers).toEqual(["on_auth_user_created"]);
+    expect(r.supabaseColumns).toBe(true);
+    expect((await target.query("select count(*)::int as n from public.mig_profiles")).rows[0].n).toBe(0);
+    expect(
+      (await target.query("select tgenabled from pg_trigger where tgname = 'on_auth_user_created'")).rows[0]
+        .tgenabled,
+    ).toBe("O");
+    const cols = (
+      await target.query(
+        `select raw_user_meta_data, email_confirmed_at is not null as confirmed, created_at from auth.users where id = '11111111-1111-4111-8111-111111111111'`,
+      )
+    ).rows[0];
+    expect(cols).toEqual({
+      raw_user_meta_data: { full_name: "Alice A." },
+      confirmed: true,
+      created_at: new Date("2025-01-01T10:00:00Z"),
+    });
+    await t.admin.query(
+      "drop trigger on_auth_user_created on auth.users; drop function public.mig_new_user(); drop table public.mig_profiles",
+    );
     expect(r).toMatchObject({
       source: 3,
       inserted: 3,
@@ -328,6 +388,82 @@ describe("supabase migrator", () => {
       buckets: ["photos"],
     });
     expect(denied.objects.find((o) => o.name.endsWith("a.png"))?.status).toBe("already-present");
+  });
+
+  it("imports ownerless objects: always from public buckets, from private ones only when allowed", async () => {
+    const storage = t.lorz.storage;
+    if (!storage) throw new Error("storage disabled");
+    const fetcher = supabaseFetcher(apiUrl, "service-key");
+    const admin = new pg.Client({ connectionString: fake.url });
+    await admin.connect();
+    try {
+      // Like SchleiShare: a public bucket with files the service role uploaded (no owner).
+      await admin.query(
+        `insert into storage.buckets values ('media', 'media', true, null, null) on conflict do nothing`,
+      );
+      await admin.query(
+        `insert into storage.objects (bucket_id, name, owner, metadata) values ('media', 'commercial-sources/a.png', null, $1)`,
+        [{ size: FILES["a.png"]?.length, mimetype: "image/png" }],
+      );
+      const pub = await copyStorage(source, storage, fetcher, {
+        driver: "local",
+        layout: "personal",
+        buckets: ["media"],
+      });
+      expect(pub.ok).toBe(true);
+      expect(pub.objects[0]).toMatchObject({ status: "copied", detail: expect.stringMatching(/public URL/) });
+      const row = (
+        await t.admin.query(
+          "select o.owner_id, o.tenant_id from lorz.storage_objects o join lorz.storage_buckets b on b.id = o.bucket_id where b.name = 'media'",
+        )
+      ).rows[0];
+      expect(row).toEqual({ owner_id: null, tenant_id: null });
+      for (const url of [
+        "/api/v1/storage/public/media/_/commercial-sources/a.png",
+        "/storage/v1/object/public/media/commercial-sources/a.png", // what supabase-js getPublicUrl() returns
+      ]) {
+        const served = await t.lorz.app.inject({ method: "GET", url });
+        expect(served.statusCode, url).toBe(200);
+        expect(served.rawPayload.equals(FILES["a.png"] as Buffer)).toBe(true);
+      }
+
+      // Private bucket: still a decision (default fails), imported with allowOwnerless.
+      FILES["orphan.png"] = FILES["a.png"] as Buffer; // served by the fake Storage API
+      const strict = await copyStorage(source, storage, fetcher, {
+        driver: "local",
+        layout: "personal",
+        buckets: ["photos"],
+      });
+      expect(strict.objects.find((o) => o.name === "orphan.png")?.status).toBe("failed");
+      const allowed = await copyStorage(source, storage, fetcher, {
+        driver: "local",
+        layout: "personal",
+        buckets: ["photos"],
+        allowOwnerless: true,
+      });
+      expect(allowed.objects.filter((o) => o.status === "failed")).toEqual([]);
+      expect(allowed.ok).toBe(true);
+      expect(allowed.objects.find((o) => o.name === "orphan.png")).toMatchObject({
+        status: "copied",
+        detail: expect.stringMatching(/signed URLs only/),
+      });
+
+      // Regular uploads into personal buckets still need a user session.
+      await expect(
+        storage.upload({
+          bucket: "photos",
+          tenantId: null,
+          path: "x.png",
+          body: Readable.from([Buffer.from("x")]),
+          principal: { type: "anonymous" },
+        } as never),
+      ).rejects.toThrow();
+    } finally {
+      await admin.query(
+        "delete from storage.objects where bucket_id = 'media'; delete from storage.buckets where id = 'media'",
+      );
+      await admin.end();
+    }
   });
 
   it("imports vault secrets re-encrypted, without exposing values", async () => {

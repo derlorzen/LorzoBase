@@ -255,6 +255,7 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
     z.object({
       step: z.literal("storage"),
       layout: z.enum(["personal", "tenant"]).default("personal"),
+      allowOwnerless: z.boolean().default(false),
       driver: z
         .string()
         .regex(/^[a-z0-9]{2,16}$/)
@@ -382,6 +383,7 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
               {
                 driver: body.driver,
                 layout: body.layout,
+                allowOwnerless: body.allowOwnerless,
                 ...(body.buckets?.length ? { buckets: body.buckets } : {}),
                 onObject: (o) => push({ ...o }),
               },

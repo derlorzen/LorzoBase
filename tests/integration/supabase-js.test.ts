@@ -233,4 +233,76 @@ describe("supabase-js compatibility", () => {
     expect(error).toBeNull();
     expect(data).toEqual({ input: { hello: "world" }, user: "user" });
   });
+
+  it("auth: sign-up triggers on auth.users see Supabase columns (handle_new_user pattern)", async () => {
+    // Typical Supabase app code: a profile is created from raw_user_meta_data on sign-up,
+    // and a login tracker reads last_sign_in_at.
+    await t.admin.query(`
+      create table public.sb_profiles (id uuid primary key references auth.users (id) on delete cascade,
+        full_name text, club text, created_at timestamptz, last_login timestamptz);
+      create function public.sb_handle_new_user() returns trigger language plpgsql security definer
+      set search_path = public as $$
+      begin
+        insert into public.sb_profiles (id, full_name, club, created_at)
+        values (new.id, new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'club', new.created_at);
+        return new;
+      end $$;
+      create trigger on_auth_user_created after insert on auth.users
+        for each row execute function public.sb_handle_new_user();
+      create function public.sb_track_login() returns trigger language plpgsql security definer
+      set search_path = public as $$
+      begin
+        if new.last_sign_in_at is distinct from old.last_sign_in_at then
+          update public.sb_profiles set last_login = new.last_sign_in_at where id = new.id;
+        end if;
+        return new;
+      end $$;
+      create trigger track_auth_user_login after update on auth.users
+        for each row execute function public.sb_track_login();`);
+
+    const { error } = await sb.auth.signUp({
+      email: "Trigger@Example.com",
+      password: "Sehr-sicheres-Passwort-42",
+      options: { data: { full_name: "Toni Trigger", club: "HSG Schlei" } },
+    });
+    expect(error).toBeNull();
+    const user = (
+      await t.admin.query(
+        `select id, name, raw_user_meta_data, raw_app_meta_data, created_at, email_confirmed_at, last_sign_in_at
+         from auth.users where email = 'trigger@example.com'`,
+      )
+    ).rows[0];
+    expect(user.name).toBe("Toni Trigger");
+    expect(user.raw_user_meta_data).toMatchObject({
+      full_name: "Toni Trigger",
+      club: "HSG Schlei",
+      email: "trigger@example.com",
+      sub: user.id,
+    });
+    expect(user.raw_app_meta_data).toEqual({ provider: "email", providers: ["email"] });
+    expect(user.created_at).toBeInstanceOf(Date);
+    expect(user.email_confirmed_at).toBeNull();
+    const profile = (await t.admin.query("select * from public.sb_profiles where id = $1", [user.id]))
+      .rows[0];
+    expect(profile).toMatchObject({ full_name: "Toni Trigger", club: "HSG Schlei" });
+    expect((await t.admin.query("select count(*)::int as n from auth.signup_metadata")).rows[0].n).toBe(0);
+
+    await t.admin.query(`update auth.users set "emailVerified" = true where id = $1`, [user.id]);
+    const signIn = await sb.auth.signInWithPassword({
+      email: "trigger@example.com",
+      password: "Sehr-sicheres-Passwort-42",
+    });
+    expect(signIn.error).toBeNull();
+    expect(signIn.data.user?.user_metadata).toMatchObject({ full_name: "Toni Trigger", club: "HSG Schlei" });
+    const after = (
+      await t.admin.query(
+        `select u.email_confirmed_at, u.last_sign_in_at, p.last_login from auth.users u join public.sb_profiles p on p.id = u.id where u.id = $1`,
+        [user.id],
+      )
+    ).rows[0];
+    expect(after.email_confirmed_at).toBeInstanceOf(Date);
+    expect(after.last_sign_in_at).toBeInstanceOf(Date);
+    expect(after.last_login).toEqual(after.last_sign_in_at);
+    await sb.auth.signOut();
+  });
 });

@@ -37,6 +37,26 @@ const EXTENSIONS: Record<string, [Category, string]> = {
   wrappers: ["unsupported", "foreign data wrappers are not provided"],
 };
 
+/** Columns of Supabase's auth.users that LorzoBase provides (supabase-compat migration 0002). */
+const SUPABASE_USER_COLUMNS = new Set([
+  "id",
+  "email",
+  "phone",
+  "raw_user_meta_data",
+  "raw_app_meta_data",
+  "created_at",
+  "updated_at",
+  "email_confirmed_at",
+  "phone_confirmed_at",
+  "confirmed_at",
+  "last_sign_in_at",
+  "banned_until",
+  "deleted_at",
+  "is_anonymous",
+  "is_sso_user",
+  "aud",
+]);
+
 const SUPABASE_SCHEMAS = new Set([
   "auth",
   "storage",
@@ -188,7 +208,10 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       "auto",
       "provided; claims contain sub, role, email, session_id, is_anonymous (no app_metadata)",
     ],
-    "auth.users": ["auto", "auth.users exists (UUID ids); Supabase-only columns differ – check usages"],
+    "auth.users": [
+      "auto",
+      "auth.users exists with the same ids; supabase-compat adds the Supabase columns (raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at, phone, …)",
+    ],
     "storage.": ["manual", "storage schema differs: use lorz.storage_objects or the storage API"],
     "vault.": [
       "manual",
@@ -319,9 +342,41 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       add(
         "auth",
         `${meta.n} users with custom app_metadata (${meta.keys})`,
-        "manual",
-        "not migrated and not in auth.jwt(): move to an application table or tenant roles/permissions",
+        "adapter",
+        "copied to auth.users.raw_app_meta_data by supabase:users (readable in SQL); not part of auth.jwt() claims – code that reads auth.jwt()->'app_metadata' must read the column instead",
       );
+    // Supabase apps hook into sign-ups with triggers on auth.users. They keep working when every
+    // column they read is one of the Supabase columns supabase-compat provides.
+    const triggers = await q<{ name: string; fn: string; cols: string[] | null; blocks: boolean }>(
+      `select t.tgname as name, format('%I.%I', p.pronamespace::regnamespace, p.proname) as fn,
+              p.prosrc ~* 'raise\\s+exception' and p.prosrc !~* '(new|old)\\.' as blocks,
+              (select array_agg(distinct lower(m[2]) order by lower(m[2]))
+                 from regexp_matches(p.prosrc, '(new|old)\\.("?[a-z_]+"?)', 'gi') m) as cols
+       from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+       where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal order by 1`,
+    );
+    for (const t of triggers) {
+      if (t.blocks) {
+        add(
+          "auth",
+          `trigger ${t.name} on auth.users (${t.fn})`,
+          "manual",
+          "raises an exception for every write (a write stop?) – make sure it is not part of the migrated schema, otherwise no one can sign up",
+        );
+        continue;
+      }
+      const unsupported = (t.cols ?? [])
+        .map((c) => c.replace(/"/g, ""))
+        .filter((c) => !SUPABASE_USER_COLUMNS.has(c));
+      add(
+        "auth",
+        `trigger ${t.name} on auth.users (${t.fn})`,
+        unsupported.length ? "manual" : "auto",
+        unsupported.length
+          ? `reads columns LorzoBase does not provide (${unsupported.join(", ")}) – adapt the function, otherwise sign-ups fail`
+          : "recreated by the schema migration; fires on LorzoBase sign-ups (Supabase columns via supabase-compat; supabase:users pauses it during the import)",
+      );
+    }
     if (await hasRelation(db, "auth.identities")) {
       for (const p of await q<{ provider: string; n: number }>(
         "select provider, count(*)::int as n from auth.identities where provider <> 'email' group by 1 order by 1",

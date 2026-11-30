@@ -68,7 +68,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * - `layout: "personal"` keeps `storage.objects.owner` as owner (users must be imported
  *   first); `layout: "tenant"` takes the first path segment as tenant id (e.g.
  *   `<household_id>/photo.jpg`) – that tenant must exist in LorzoBase. Objects uploaded by the
- *   service role have no owner and therefore need the tenant layout.
+ *   service role have no owner: in public buckets they are imported without owner (served
+ *   via the public URL, as before); in private buckets only with `allowOwnerless`, because
+ *   their access in Supabase came from storage policies.
  * - Every object is verified: the SHA-256 computed while downloading must match the
  *   checksum LorzoBase stored, and the size must match Supabase's metadata.
  * - Resumable: objects already present with the same size are skipped.
@@ -80,6 +82,8 @@ export async function copyStorage(
   opts: {
     driver: string;
     layout: "personal" | "tenant";
+    /** Import ownerless objects of private buckets too (public buckets always import them). */
+    allowOwnerless?: boolean;
     buckets?: string[];
     maxFileSize?: number;
     onObject?: (r: ObjectResult) => void;
@@ -157,12 +161,12 @@ export async function copyStorage(
         }
         tenantId = first.toLowerCase();
         path = rest.join("/");
-      } else if (!o.owner || !UUID.test(o.owner)) {
+      } else if ((!o.owner || !UUID.test(o.owner)) && !b.public && !opts.allowOwnerless) {
         report({
           status: "failed",
           bytes: 0,
           detail:
-            "object has no owner (uploaded by the service role) – LorzoBase buckets without tenant need an owner: use --layout tenant (tenants with the ids of the first path segment) or assign an owner",
+            "object has no owner (service-role upload) in a private bucket – its Supabase access came from storage policies LorzoBase does not replicate: use --layout tenant, assign an owner, or --allow-ownerless (server-side and signed-URL access only)",
         });
         continue;
       }
@@ -209,7 +213,17 @@ export async function copyStorage(
           report({ status: "failed", bytes, detail: "verification failed (size or checksum)" });
           continue;
         }
-        report({ status: "copied", bytes });
+        report({
+          status: "copied",
+          bytes,
+          ...(opts.layout === "personal" && !ownerId
+            ? {
+                detail: b.public
+                  ? "no owner (service-role upload): imported without owner, served via public URL"
+                  : "no owner (service-role upload): imported without owner, reachable server-side and via signed URLs only",
+              }
+            : {}),
+        });
       } catch (e) {
         report({ status: "failed", bytes: 0, detail: (e as Error).message });
       }

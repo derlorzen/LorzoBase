@@ -64,7 +64,7 @@ supabase migration (the source is only ever opened read-only)
   supabase:data --source URL [--schema name]... [--exclude table]... [--truncate]
                                  copy table data in FK order, verified by row count and checksum
   supabase:storage --source URL --api-url https://<ref>.supabase.co [--driver local]
-                   [--layout personal|tenant] [--bucket name]...
+                   [--layout personal|tenant] [--bucket name]... [--allow-ownerless]
                                  copy buckets and objects (key: SUPABASE_SERVICE_KEY or --service-key-file)
   supabase:secrets --source URL --confirm-secret-values
                                  re-encrypt Vault secrets into LorzoBase secrets (values are never printed)
@@ -349,6 +349,7 @@ async function supabase(cmd: string): Promise<void> {
       "service-key-file": { type: "string" },
       driver: { type: "string" },
       layout: { type: "string" },
+      "allow-ownerless": { type: "boolean" },
       bucket: { type: "string", multiple: true },
       "confirm-secret-values": { type: "boolean" },
     },
@@ -506,6 +507,7 @@ async function supabase(cmd: string): Promise<void> {
         const r = await copyStorage(source, lorz.storage, supabaseFetcher(values["api-url"], key), {
           driver: values.driver ?? "local",
           layout,
+          allowOwnerless: values["allow-ownerless"] ?? false,
           ...(values.bucket ? { buckets: values.bucket } : {}),
           onObject: (o) =>
             console.log(

@@ -170,6 +170,9 @@ const COPY = {
     layoutPersonalHint: "Eigentümer aus storage.objects.owner",
     layoutTenant: "Mandant",
     layoutTenantHint: "Erstes Pfadsegment ist die Mandanten-ID",
+    allowOwnerless: "Dateien ohne Eigentümer auch aus privaten Buckets übernehmen",
+    allowOwnerlessHint:
+      "Uploads mit dem Service-Key haben keinen Eigentümer. In öffentlichen Buckets werden sie immer übernommen; in privaten sind sie danach nur serverseitig und per signiertem Link erreichbar.",
     driver: "Ziel-Treiber",
     buckets: "Nur diese Buckets (optional)",
     copyFiles: "Dateien kopieren",
@@ -292,6 +295,9 @@ const COPY = {
     layoutPersonalHint: "Owner from storage.objects.owner",
     layoutTenant: "Tenant",
     layoutTenantHint: "First path segment is the tenant id",
+    allowOwnerless: "Also import ownerless files of private buckets",
+    allowOwnerlessHint:
+      "Uploads made with the service key have no owner. Public buckets always import them; in private buckets they are afterwards reachable server-side and via signed links only.",
     driver: "Target driver",
     buckets: "Only these buckets (optional)",
     copyFiles: "Copy files",
@@ -1073,6 +1079,7 @@ function StorageStep({
             void start({
               step: "storage",
               layout,
+              allowOwnerless: f.get("allowOwnerless") === "on",
               driver: String(f.get("driver")),
               ...(buckets.length ? { buckets } : {}),
             });
@@ -1105,6 +1112,15 @@ function StorageStep({
               ))}
             </div>
           </fieldset>
+          {layout === "personal" && (
+            <label className="flex items-start gap-3 text-sm">
+              <input type="checkbox" name="allowOwnerless" className="mt-0.5 size-4" />
+              <span>
+                <span className="font-medium">{c.allowOwnerless}</span>
+                <span className="block text-xs text-fg-muted">{c.allowOwnerlessHint}</span>
+              </span>
+            </label>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">
               {c.driver}

@@ -91,11 +91,27 @@ Supabase speichert jede angewendete Migration mit ihrem SQL in `supabase_migrati
 6. **Rollback** (innerhalb des Wartungsfensters): Frontend-URL zurücksetzen und die Schreibsperre in Supabase aufheben – fertig, Supabase hat den Stand vor der Umschaltung.
    **Rollback nach Freigabe** (es wurden schon Daten in LorzoBase geschrieben): dieselben Werkzeuge in Gegenrichtung gibt es bewusst nicht. Die seit der Umschaltung geänderten Tabellen per `pg_dump --data-only --table=…` aus LorzoBase exportieren und nach Prüfung von Hand einspielen. Deshalb gilt: Supabase erst abschalten, wenn LorzoBase einige Tage stabil läuft und ein Backup existiert.
 
+## Trigger und Spalten von `auth.users`
+
+Supabase-Apps hängen oft Trigger an `auth.users`, etwa `on_auth_user_created`, das aus `new.raw_user_meta_data` ein Profil anlegt, oder lesen `email_confirmed_at` und `last_sign_in_at`. Mit dem Modul `supabase-compat` hat LorzoBases `auth.users` dieselben Spalten (`raw_user_meta_data`, `raw_app_meta_data`, `created_at`, `email_confirmed_at`, `confirmed_at`, `last_sign_in_at`, `phone`, `banned_until`, `deleted_at`, `is_anonymous` …). Ein Trigger, der vor allen App-Triggern läuft, hält sie mit LorzoBases eigenen Spalten synchron:
+
+- `supabase.auth.signUp({ options: { data } })` landet in `raw_user_meta_data`, bevor App-Trigger laufen (ergänzt um `sub`, `email`, `full_name`, `avatar_url` wie bei GoTrue). `getUser()` liefert es als `user_metadata`.
+- `last_sign_in_at` wird bei jeder Anmeldung gesetzt; Login-Tracker per `UPDATE`-Trigger funktionieren wie in Supabase.
+- `supabase:users` übernimmt diese Spalten aus der Quelle und **pausiert App-Trigger auf `auth.users` während des Imports**: Die Profile kommen mit `supabase:data`, nicht doppelt aus dem Trigger. Danach sind die Trigger wieder aktiv (bei einem Abbruch rollt alles zurück).
+- Die Analyse listet jeden Trigger auf `auth.users`: „automatisch“, wenn er nur unterstützte Spalten liest; „manuell“ mit den fehlenden Spalten, sonst; und „manuell“ bei Triggern, die jeden Schreibzugriff ablehnen (Schreibsperren eines früheren Umzugs).
+
+## Dateien ohne Eigentümer
+
+Mit dem Service-Key hochgeladene Dateien haben in Supabase keinen Eigentümer (`owner_id` leer).
+
+- **Öffentliche Buckets:** Sie werden ohne Eigentümer übernommen und weiter über die öffentliche URL ausgeliefert, auch über `getPublicUrl()` von supabase-js.
+- **Private Buckets:** Ihr Zugriff kam in Supabase aus Storage-Policies, die LorzoBase nicht nachbildet. Ohne Entscheidung schlägt die Übernahme fehl. Mit `--allow-ownerless` (im Assistenten: Häkchen) werden sie übernommen und sind dann nur serverseitig und per signiertem Link erreichbar. Alternativ `--layout tenant`.
+
 ## Grenzen
 
 - **SQL, das Vault-Werte liest oder per pg_net HTTP aufruft, muss portiert werden.** LorzoBase hält den Master-Key bewusst außerhalb der Datenbank, SQL kann Secrets also nicht entschlüsseln. Solche Logik gehört in Functions (`ctx.secret`, `ctx.fetch`); die Platzhalter sorgen dafür, dass Vergessenes sofort auffällt.
 - Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
 - Policies auf `storage.objects` werden nicht übersetzt; Zugriff auf Dateien regeln LorzoBase-Buckets (`tenantScoped` bzw. persönlich).
-- `raw_app_meta_data` (eigene Claims) wird nicht übernommen und steht nicht in `auth.jwt()`.
+- `raw_app_meta_data` (eigene Claims) wird nach `auth.users.raw_app_meta_data` übernommen und ist in SQL lesbar, steht aber nicht in `auth.jwt()`.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
 - Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert; `postgres_changes` muss auf Datensatz-Ereignisse (`lorz.realtime_row_change`) umgestellt werden.

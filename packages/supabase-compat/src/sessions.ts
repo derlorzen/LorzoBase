@@ -13,10 +13,14 @@ export interface SessionRow {
   is_anonymous: boolean | null;
   created_at: string;
   updated_at: string;
+  /** Supabase metadata (columns added by the supabase-compat migration). */
+  user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
 }
 
 const COLS = `s.id as session_id, s.token, s."userId" as user_id, u.email, u."emailVerified" as email_verified,
-  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at`;
+  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at,
+  u.raw_user_meta_data as user_metadata, u.raw_app_meta_data as app_metadata`;
 
 /** Direct, indexed session lookups on the auth pool (immediate revocation semantics). */
 export class SessionStore {
@@ -38,6 +42,18 @@ export class SessionStore {
       [id],
     );
     return rows[0] ?? null;
+  }
+
+  /**
+   * Hands supabase-js sign-up data (signUp({ options: { data } })) to the database: the
+   * auth.users insert trigger moves it into raw_user_meta_data before application triggers run.
+   */
+  async stashSignupMetadata(email: string, data: Record<string, unknown>): Promise<void> {
+    await this.authPool.query(
+      `insert into auth.signup_metadata (email, data) values ($1, $2)
+       on conflict (email) do update set data = excluded.data, created_at = now()`,
+      [email, JSON.stringify(data)],
+    );
   }
 
   async revoke(id: string): Promise<void> {

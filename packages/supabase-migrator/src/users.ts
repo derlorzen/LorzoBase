@@ -9,9 +9,17 @@ export interface UserImportResult {
   skipped: { id: string; reason: string }[];
   /** Imported without a usable sign-in (anonymous, or no email address): their data stays consistent. */
   withoutSignIn: { id: string; reason: string }[];
-  /** Keys of custom raw_app_meta_data (values are never read into the result). Not migrated. */
+  /** Keys of custom raw_app_meta_data (values are never read into the result). */
   appMetadataKeys: string[];
   appMetadataUsers: number;
+  /**
+   * Whether the target has the Supabase columns of auth.users (module supabase-compat):
+   * raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at and phone
+   * are then copied as well.
+   */
+  supabaseColumns: boolean;
+  /** Application triggers on auth.users that were paused during the import (e.g. "on_auth_user_created"). */
+  pausedTriggers: string[];
   identities: number;
   verified: boolean;
 }
@@ -27,6 +35,10 @@ interface SrcUser {
   banned_until: Date | null;
   is_anonymous: boolean;
   app_keys: string[] | null;
+  app_meta: Record<string, unknown> | null;
+  last_sign_in_at: Date | null;
+  phone: string | null;
+  phone_confirmed_at: Date | null;
 }
 
 /**
@@ -49,7 +61,9 @@ export async function importUsers(
               raw_user_meta_data as meta, banned_until,
               coalesce((to_jsonb(u) ->> 'is_anonymous')::boolean, false) as is_anonymous,
               (select array_agg(k order by k) from jsonb_object_keys(coalesce(to_jsonb(u) -> 'raw_app_meta_data', '{}'::jsonb)) k
-                where k not in ('provider', 'providers')) as app_keys
+                where k not in ('provider', 'providers')) as app_keys,
+              to_jsonb(u) -> 'raw_app_meta_data' as app_meta, (to_jsonb(u) ->> 'last_sign_in_at')::timestamptz as last_sign_in_at,
+              nullif(to_jsonb(u) ->> 'phone', '') as phone, (to_jsonb(u) ->> 'phone_confirmed_at')::timestamptz as phone_confirmed_at
        from auth.users u where (to_jsonb(u) ->> 'deleted_at') is null order by created_at, id`,
     )
   ).rows;
@@ -73,10 +87,30 @@ export async function importUsers(
     appMetadataUsers: users.filter((u) => u.app_keys?.length).length,
     identities: 0,
     verified: false,
+    supabaseColumns: false,
+    pausedTriggers: [],
   };
 
   await target.query("begin");
   try {
+    res.supabaseColumns =
+      (
+        await target.query<{ n: number }>(
+          `select count(*)::int as n from information_schema.columns
+           where table_schema = 'auth' and table_name = 'users' and column_name in ('raw_user_meta_data', 'raw_app_meta_data')`,
+        )
+      ).rows[0]?.n === 2;
+    // Application triggers on auth.users (Supabase "on_auth_user_created" & co.) would create
+    // profiles etc. for every imported user; those rows come with the data copy instead.
+    // ALTER TABLE is transactional: a rollback restores the triggers as well.
+    res.pausedTriggers = (
+      await target.query<{ name: string }>(
+        `select tgname as name from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal
+           and tgenabled <> 'D' and tgname not like '00\\_lorz%' order by 1`,
+      )
+    ).rows.map((r) => r.name);
+    for (const name of res.pausedTriggers)
+      await target.query(`alter table auth.users disable trigger "${name.replace(/"/g, '""')}"`);
     for (const u of users) {
       // Anonymous and email-less users (e.g. phone sign-in) are imported with a placeholder address
       // so that rows referencing them stay valid; they cannot sign in to LorzoBase.
@@ -129,6 +163,22 @@ export async function importUsers(
           u.is_anonymous,
         ],
       );
+      if (res.supabaseColumns)
+        await target.query(
+          `update auth.users set raw_user_meta_data = $2, raw_app_meta_data = $3, email_confirmed_at = $4,
+                  last_sign_in_at = $5, phone = $6, phone_confirmed_at = $7, created_at = $8
+           where id = $1`,
+          [
+            u.id,
+            JSON.stringify(u.meta ?? {}),
+            JSON.stringify(u.app_meta ?? {}),
+            u.email_confirmed_at,
+            u.last_sign_in_at,
+            u.phone,
+            u.phone_confirmed_at,
+            u.created_at,
+          ],
+        );
       if (u.encrypted_password) {
         await target.query(
           `insert into auth.accounts ("accountId", "providerId", "userId", password, "createdAt", "updatedAt")
@@ -168,7 +218,11 @@ export async function importUsers(
 
     if (opts.dryRun || !res.verified || (res.conflicts.length && !opts.allowConflicts))
       await target.query("rollback");
-    else await target.query("commit");
+    else {
+      for (const name of res.pausedTriggers)
+        await target.query(`alter table auth.users enable trigger "${name.replace(/"/g, '""')}"`);
+      await target.query("commit");
+    }
   } catch (e) {
     await target.query("rollback");
     throw e;

@@ -54,7 +54,17 @@ function mapAuthError(reply: FastifyReply, err: unknown, logger: Logger) {
 }
 
 function userJson(
-  s: Pick<SessionRow, "user_id" | "email" | "email_verified" | "created_at" | "updated_at" | "is_anonymous">,
+  s: Pick<
+    SessionRow,
+    | "user_id"
+    | "email"
+    | "email_verified"
+    | "created_at"
+    | "updated_at"
+    | "is_anonymous"
+    | "user_metadata"
+    | "app_metadata"
+  >,
 ) {
   const anonymous = Boolean(s.is_anonymous);
   return {
@@ -65,8 +75,8 @@ function userJson(
     email_confirmed_at: s.email_verified ? s.updated_at : null,
     created_at: s.created_at,
     updated_at: s.updated_at,
-    app_metadata: anonymous ? {} : { provider: "email", providers: ["email"] },
-    user_metadata: {},
+    app_metadata: s.app_metadata ?? (anonymous ? {} : { provider: "email", providers: ["email"] }),
+    user_metadata: s.user_metadata ?? {},
     identities: [],
     is_anonymous: anonymous,
   };
@@ -124,7 +134,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
     scope.addHook("onRequest", requireApiKey);
 
     scope.post("/auth/v1/signup", { schema: { hide: true } }, async (req, reply) => {
-      const body = (req.body ?? {}) as { email?: string; password?: string; data?: { name?: string } };
+      const body = (req.body ?? {}) as { email?: string; password?: string; data?: Record<string, unknown> };
       // supabase-js signInAnonymously(): POST /signup without credentials.
       if (
         body.email === undefined &&
@@ -147,12 +157,21 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       if (typeof body.email !== "string" || typeof body.password !== "string") {
         return gotrueError(reply, 400, "validation_failed", "email and password are required");
       }
+      const data = body.data;
+      if (data !== undefined && (typeof data !== "object" || data === null || Array.isArray(data)))
+        return gotrueError(reply, 400, "validation_failed", "data must be an object");
+      if (data && JSON.stringify(data).length > 16_384)
+        return gotrueError(reply, 400, "validation_failed", "data is too large (max 16 KB)");
       try {
+        // Before the insert: the auth.users trigger moves it into raw_user_meta_data, so
+        // application triggers (e.g. "on_auth_user_created") see it like in Supabase.
+        if (data && Object.keys(data).length)
+          await sessions.stashSignupMetadata(body.email.trim().toLowerCase(), data);
         const res = await auth.api.signUpEmail({
           body: {
             email: body.email.trim().toLowerCase(),
             password: body.password,
-            name: body.data?.name ?? "",
+            name: String(data?.name ?? data?.full_name ?? data?.display_name ?? "").slice(0, 200),
           },
           headers: forwardHeaders(req),
         });
