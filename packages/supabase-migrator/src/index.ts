@@ -11,7 +11,14 @@ export { type CronModule, generateCronFunctions } from "./cron";
 export { copyData, type DataCopyResult, orderByForeignKeys, type TableResult } from "./data";
 export { generateGrants } from "./grants";
 export { exportSchema, referencedObjects, type SchemaExport, type SchemaFile } from "./schema";
-export { importSecrets, type SecretImportResult, type SecretTarget, secretName } from "./secrets";
+export {
+  importSecrets,
+  importVault,
+  type SecretImportResult,
+  type SecretTarget,
+  secretName,
+  targetHasVault,
+} from "./secrets";
 export { connectSource, hasRelation, readOnlyUrl } from "./source";
 export {
   copyStorage,

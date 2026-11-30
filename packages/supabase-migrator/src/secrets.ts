@@ -91,3 +91,78 @@ export async function importSecrets(
   }
   return res;
 }
+
+/** Whether the target runs the Vault compatibility of the module supabase-db. */
+export async function targetHasVault(target: pg.ClientBase): Promise<boolean> {
+  const { rows } = await target.query<{ ok: boolean }>(
+    `select coalesce(obj_description(to_regnamespace('vault'), 'pg_namespace'), '') = 'lorzobase:supabase-db'
+            and to_regprocedure('vault._lorz_import(uuid,text,text,text)') is not null as ok`,
+  );
+  return Boolean(rows[0]?.ok);
+}
+
+/**
+ * Imports Supabase Vault secrets into the Vault compatibility of the module supabase-db, with
+ * the same ids, names and descriptions – SQL reading vault.decrypted_secrets and ids stored in
+ * application tables keep working. Every value is verified by decrypting it on the target.
+ * Values never appear in the result, logs or errors.
+ */
+export async function importVault(source: pg.ClientBase, target: pg.ClientBase): Promise<SecretImportResult> {
+  const res: SecretImportResult = { secrets: [], ok: true };
+  if (!(await hasRelation(source, "vault.decrypted_secrets"))) return res;
+  const rows = (
+    await source.query<{
+      name: string | null;
+      id: string;
+      secret: string | null;
+      description: string | null;
+    }>(
+      "select id::text, name, decrypted_secret as secret, description from vault.decrypted_secrets order by name, id",
+    )
+  ).rows;
+  for (const r of rows) {
+    const src = r.name ?? r.id;
+    const push = (status: "imported" | "unchanged" | "failed", detail?: string) => {
+      res.secrets.push({
+        id: r.id,
+        source: src,
+        target: `vault ${r.id}`,
+        status,
+        ...(detail ? { detail } : {}),
+      });
+      if (status === "failed") res.ok = false;
+    };
+    if (r.secret === null) {
+      push("failed", "secret could not be decrypted on the source");
+      continue;
+    }
+    try {
+      const current = (
+        await target.query<{ v: string }>(
+          "select decrypted_secret as v from vault.decrypted_secrets where id = $1",
+          [r.id],
+        )
+      ).rows[0];
+      if (current?.v === r.secret) {
+        push("unchanged");
+        continue;
+      }
+      await target.query("select vault._lorz_import($1, $2, $3, $4)", [
+        r.id,
+        r.name,
+        r.description,
+        r.secret,
+      ]);
+      const check = (
+        await target.query<{ ok: boolean }>(
+          "select decrypted_secret = $2 and name is not distinct from $3 as ok from vault.decrypted_secrets where id = $1",
+          [r.id, r.secret, r.name],
+        )
+      ).rows[0];
+      push(check?.ok ? "imported" : "failed", check?.ok ? undefined : "verification after import failed");
+    } catch (e) {
+      push("failed", (e as Error).message.split(r.secret).join("***"));
+    }
+  }
+  return res;
+}

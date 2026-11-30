@@ -14,8 +14,10 @@ import {
   generateGrants,
   importSecrets,
   importUsers,
+  importVault,
   renderReport,
   supabaseFetcher,
+  targetHasVault,
 } from "@lorzobase/supabase-migrator";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import pg from "pg";
@@ -283,7 +285,8 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
             "files need the Supabase API URL and service key (step 1)",
           );
       }
-      if (body.step === "secrets" && !deps.secrets)
+      // With the module supabase-db, Vault secrets go into its Vault (same ids, no master key needed).
+      if (body.step === "secrets" && !deps.secrets && !deps.cfg.modules.has("supabase-db"))
         throw new LorzError("SERVICE_UNAVAILABLE", "the secrets module is not enabled (LORZ_MASTER_KEYS)");
 
       const run: Run = {
@@ -397,9 +400,20 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
             );
           });
         } else {
-          const secrets = deps.secrets as SecretStore;
           await withSource(s, async (source) => {
-            const r = await importSecrets(source, secrets);
+            const target = new pg.Client({
+              connectionString: deps.cfg.DATABASE_URL,
+              application_name: "lorz-migration",
+            });
+            await target.connect();
+            const r = await (async () => {
+              try {
+                if (await targetHasVault(target)) return await importVault(source, target);
+              } finally {
+                await target.end();
+              }
+              return importSecrets(source, deps.secrets as SecretStore);
+            })();
             for (const x of r.secrets) push({ ...x });
             finish(
               r.ok,

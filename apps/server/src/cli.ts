@@ -16,9 +16,11 @@ import {
   generateGrants,
   importSecrets,
   importUsers,
+  importVault,
   readOnlyUrl,
   renderReport,
   supabaseFetcher,
+  targetHasVault,
 } from "@lorzobase/supabase-migrator";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
 import { generateTypescript } from "@supabase/postgrest-typegen/generation";
@@ -524,10 +526,16 @@ async function supabase(cmd: string): Promise<void> {
       case "supabase:secrets": {
         if (!values["confirm-secret-values"])
           throw new Error("this reads decrypted Vault values from the source: pass --confirm-secret-values");
-        const lorz = await openLorz();
-        if (!lorz.secrets)
-          throw new Error("the secrets module is not enabled (LORZ_MODULES, LORZ_MASTER_KEYS)");
-        const r = await importSecrets(source, lorz.secrets);
+        // With the module supabase-db, Vault stays Vault (same ids); otherwise LorzoBase secrets.
+        const tgt = await openTarget();
+        const r = (await targetHasVault(tgt))
+          ? await importVault(source, tgt)
+          : await (async () => {
+              const lorz = await openLorz();
+              if (!lorz.secrets)
+                throw new Error("the secrets module is not enabled (LORZ_MODULES, LORZ_MASTER_KEYS)");
+              return importSecrets(source, lorz.secrets);
+            })();
         for (const x of r.secrets)
           console.log(
             `${x.status.padEnd(10)} ${x.source} (vault id ${x.id}) → ${x.target}${x.detail ? `  (${x.detail})` : ""}`,
