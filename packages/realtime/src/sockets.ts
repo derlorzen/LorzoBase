@@ -12,7 +12,7 @@ import type { PresenceMap, RoomMember, Rooms } from "./rooms";
  *  - Supabase `/realtime/v1/websocket` – Phoenix protocol (vsn 2.0.0 and 1.0.0) as spoken by
  *    supabase-js `channel()`: broadcast, presence, access_token refresh, heartbeat. Stored
  *    events of `tenant:` / `user:` / `public:` channels arrive as broadcast messages.
- *    `postgres_changes` is not offered (use row change events on tenant channels instead).
+ *    `postgres_changes` with the opt-in module supabase-db (rows re-read per subscriber with RLS).
  *
  * Channels: names in the LorzoBase scheme (`tenant:<id>:…`, `user:<id>:…`, `public:…`) are
  * authorized like SSE (receive: realtime.subscribe / own user; send: data.write / own user /
@@ -37,6 +37,22 @@ export interface SocketDeps {
   openChannels: boolean;
   maxChannelsPerConnection?: number;
   maxMessagesPerSecond?: number;
+  /** Supabase `postgres_changes` (module supabase-db); without it such joins are rejected. */
+  postgresChanges?: PostgresChangesProvider | null;
+}
+
+/** Narrow interface of the postgres_changes provider (implemented in @lorzobase/supabase-db). */
+export interface PostgresChangesProvider {
+  subscribe(
+    principal: () => Principal,
+    bindings: {
+      event: "*" | "INSERT" | "UPDATE" | "DELETE";
+      schema: string;
+      table?: string;
+      filter?: string;
+    }[],
+    deliver: (payload: unknown, ids: number[]) => void,
+  ): { ids: number[]; close(): void };
 }
 
 const OPEN_RE = /^[A-Za-z0-9_.:-]{1,120}$/;
@@ -341,6 +357,15 @@ export function registerRealtimeSockets(app: FastifyInstance, deps: SocketDeps):
         };
         const name = (topic: string) => (topic.startsWith("realtime:") ? topic.slice(9) : topic);
         const configs = new Map<string, { presenceKey: string; ack: boolean }>();
+        const changes = new Map<string, { close(): void }>();
+        const closeChanges = (channel: string) => {
+          changes.get(channel)?.close();
+          changes.delete(channel);
+        };
+        socket.on("close", () => {
+          for (const c of changes.values()) c.close();
+          changes.clear();
+        });
         conn.onBroadcast = (channel, event, payload) =>
           out(null, null, `realtime:${channel}`, "broadcast", { type: "broadcast", event, payload });
         conn.onPresenceDiff = (channel, joins, leaves) =>
@@ -384,10 +409,11 @@ export function registerRealtimeSockets(app: FastifyInstance, deps: SocketDeps):
                   if (!(await conn.authenticate(p.access_token)))
                     return reply(m, "error", { reason: "Invalid token" });
                 }
-                if (Array.isArray(config.postgres_changes) && config.postgres_changes.length) {
+                const bindings = Array.isArray(config.postgres_changes) ? config.postgres_changes : [];
+                if (bindings.length && !deps.postgresChanges) {
                   return reply(m, "error", {
                     reason:
-                      "postgres_changes is not supported by LorzoBase; use row change events (lorz.realtime_row_change) on tenant channels",
+                      "postgres_changes needs the module supabase-db (LORZ_MODULES); alternatively use row change events (lorz.realtime_row_change) on tenant channels",
                   });
                 }
                 const kind = config.private
@@ -397,6 +423,18 @@ export function registerRealtimeSockets(app: FastifyInstance, deps: SocketDeps):
                   : classify(channel, deps.openChannels);
                 if (!kind || !(await conn.canReceive(channel, kind)))
                   return reply(m, "error", { reason: "Unauthorized" });
+                closeChanges(channel);
+                let changeIds: number[] = [];
+                if (bindings.length && deps.postgresChanges) {
+                  // Rows are re-read with the subscriber's current identity (RLS), as in Supabase.
+                  const sub = deps.postgresChanges.subscribe(
+                    () => conn.principal,
+                    bindings as Parameters<PostgresChangesProvider["subscribe"]>[1],
+                    (data, ids) => out(null, null, m.topic, "postgres_changes", { ids, data }),
+                  );
+                  changes.set(channel, sub);
+                  changeIds = sub.ids;
+                }
                 await conn.join(
                   channel,
                   kind,
@@ -413,12 +451,25 @@ export function registerRealtimeSockets(app: FastifyInstance, deps: SocketDeps):
                   presenceKey: config.presence?.key || "",
                   ack: config.broadcast?.ack === true,
                 });
-                reply(m, "ok", { postgres_changes: [] });
+                reply(m, "ok", {
+                  postgres_changes: (bindings as Record<string, unknown>[]).map((b, i) => ({
+                    ...b,
+                    id: changeIds[i],
+                  })),
+                });
+                if (changeIds.length)
+                  out(m.join_ref, null, m.topic, "system", {
+                    status: "ok",
+                    message: "Subscribed to PostgreSQL",
+                    extension: "postgres_changes",
+                    channel,
+                  });
                 return out(m.join_ref, null, m.topic, "presence_state", deps.rooms.state(channel));
               }
               case "phx_leave":
                 conn.leave(channel);
                 configs.delete(channel);
+                closeChanges(channel);
                 return reply(m, "ok");
               case "access_token": {
                 const t = m.payload?.access_token;

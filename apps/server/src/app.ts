@@ -38,7 +38,7 @@ import {
   StorageService,
 } from "@lorzobase/storage";
 import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
-import { CronRunner, NetWorker } from "@lorzobase/supabase-db";
+import { CronRunner, NetWorker, PostgresChanges } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
@@ -101,6 +101,8 @@ export interface LorzApp {
   net: NetWorker | null;
   /** pg_cron compatibility (module supabase-db; only where background work runs). */
   cron: CronRunner | null;
+  /** postgres_changes for supabase-js (module supabase-db; where WebSockets are served). */
+  pgChanges: PostgresChanges | null;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -539,6 +541,18 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
+  // Module supabase-db: postgres_changes for supabase-js channels (where WebSockets are served).
+  const pgChanges =
+    cfg.modules.has("supabase-db") && cfg.modules.has("realtime") && cfg.LORZ_MODE !== "worker"
+      ? new PostgresChanges({
+          apiPool: pools.get("api"),
+          ownerUrl: cfg.DATABASE_URL,
+          ownerRole: roleNames(cfg.dbRolePrefix).owner,
+          logger,
+          ssl: sslOption(cfg.DB_SSL),
+        })
+      : null;
+
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -796,6 +810,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       trustedOrigins: [...trustedOrigins],
       isCookieAuth: (req) => req.authMethod === "cookie",
       openChannels: cfg.REALTIME_OPEN_CHANNELS,
+      postgresChanges: pgChanges,
     });
   }
   const moduleContext = { config: cfg, pools, logger, events, catalog, jobs, secrets, storage, realtime };
@@ -848,13 +863,16 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     realtime,
     net,
     cron,
+    pgChanges,
     async start() {
       if (jobs) await jobs.start();
       if (realtime) await realtime.start();
       if (net) await net.start();
       if (cron) await cron.start();
+      if (pgChanges) await pgChanges.start();
     },
     async close() {
+      if (pgChanges) await pgChanges.stop();
       if (cron) await cron.stop();
       if (net) await net.stop();
       if (realtime) await realtime.stop();

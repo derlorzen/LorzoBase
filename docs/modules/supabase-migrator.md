@@ -118,4 +118,4 @@ Mit dem Service-Key hochgeladene Dateien haben in Supabase keinen Eigentümer (`
 - Policies auf `storage.objects` werden nicht übersetzt; Zugriff auf Dateien regeln LorzoBase-Buckets (`tenantScoped` bzw. persönlich).
 - `raw_app_meta_data` (eigene Claims) wird nach `auth.users.raw_app_meta_data` übernommen und ist in SQL lesbar, steht aber nicht in `auth.jwt()`.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
-- Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert; `postgres_changes` muss auf Datensatz-Ereignisse (`lorz.realtime_row_change`) umgestellt werden.
+- Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert, `postgres_changes` mit dem Modul `supabase-db`. Zeilen werden beim Zustellen mit der RLS des Abonnenten nachgeladen (wie die Sichtbarkeitsprüfung von Supabase); wird eine Zeile gelöscht, bevor ihre Änderung zugestellt ist, kommt nur das `DELETE` an. `DELETE` enthält nur den Primärschlüssel und ist nicht filterbar, wie bei Supabase.

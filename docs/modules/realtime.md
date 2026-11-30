@@ -48,7 +48,7 @@ supabase
 - Namen im LorzoBase-Schema (`tenant:<id>:…`, `user:<id>:…`, `public:…`) werden wie bei SSE geprüft. Empfangen: `realtime.subscribe` bzw. nur der eigene Benutzer. Senden (Broadcast, Presence): `data.write`, eigener Benutzer bzw. angemeldet. Gespeicherte Ereignisse dieser Kanäle kommen über WebSocket mit; bei supabase-js als Broadcast-Nachricht.
 - Andere Namen (z. B. `lobby`, `room-1`) sind **offene Räume** für Broadcast und Presence, wie öffentliche Supabase-Kanäle – auch ohne Anmeldung, nur mit dem Publishable Key. Abschaltbar mit `REALTIME_OPEN_CHANNELS=false`.
 - supabase-js `private: true` akzeptiert nur Schema-Namen.
-- `postgres_changes` gibt es nicht. Stattdessen `lorz.realtime_row_change` als Trigger und den Tenant-Kanal abonnieren; die Anmeldung wird mit einer klaren Fehlermeldung abgelehnt.
+- `postgres_changes` gibt es mit dem Opt-in-Modul `supabase-db` für umgezogene Supabase-Projekte: Tabellen in der Publikation `supabase_realtime` bekommen einen Trigger, Änderungen werden pro Abonnent mit dessen RLS nachgeladen, Filter wie `col=eq.wert` funktionieren. Ohne das Modul wird die Anmeldung mit einer klaren Fehlermeldung abgelehnt; für neue Projekte ist `lorz.realtime_row_change` auf Tenant-Kanälen der schlankere Weg.
 
 **Schutz:** Bei Anmeldung per Cookie muss der `Origin` vertrauenswürdig sein (`PUBLIC_URL`, `CORS_ORIGINS`) – kein Cross-Site WebSocket Hijacking. Tokens werden in Nachrichten gesendet, nicht in der URL. Nachrichten pro Verbindung werden der Reihe nach verarbeitet; 50 pro Sekunde, sonst Trennung. Broadcast höchstens `REALTIME_MAX_BROADCAST_BYTES` (64 KB), Presence-Zustand 4 KB, 100 Kanäle pro Verbindung. Zugang und Token werden jede Minute erneut geprüft.
 
