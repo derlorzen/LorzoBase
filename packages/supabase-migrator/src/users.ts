@@ -7,6 +7,11 @@ export interface UserImportResult {
   unchanged: number;
   conflicts: { id: string; email: string; reason: string }[];
   skipped: { id: string; reason: string }[];
+  /** Imported without a usable sign-in (anonymous, or no email address): their data stays consistent. */
+  withoutSignIn: { id: string; reason: string }[];
+  /** Keys of custom raw_app_meta_data (values are never read into the result). Not migrated. */
+  appMetadataKeys: string[];
+  appMetadataUsers: number;
   identities: number;
   verified: boolean;
 }
@@ -21,6 +26,7 @@ interface SrcUser {
   meta: Record<string, unknown> | null;
   banned_until: Date | null;
   is_anonymous: boolean;
+  app_keys: string[] | null;
 }
 
 /**
@@ -41,7 +47,9 @@ export async function importUsers(
     await source.query<SrcUser>(
       `select id::text, lower(email) as email, encrypted_password, email_confirmed_at, created_at, updated_at,
               raw_user_meta_data as meta, banned_until,
-              coalesce((to_jsonb(u) ->> 'is_anonymous')::boolean, false) as is_anonymous
+              coalesce((to_jsonb(u) ->> 'is_anonymous')::boolean, false) as is_anonymous,
+              (select array_agg(k order by k) from jsonb_object_keys(coalesce(to_jsonb(u) -> 'raw_app_meta_data', '{}'::jsonb)) k
+                where k not in ('provider', 'providers')) as app_keys
        from auth.users u where (to_jsonb(u) ->> 'deleted_at') is null order by created_at, id`,
     )
   ).rows;
@@ -60,6 +68,9 @@ export async function importUsers(
     unchanged: 0,
     conflicts: [],
     skipped: [],
+    withoutSignIn: [],
+    appMetadataKeys: [...new Set(users.flatMap((u) => u.app_keys ?? []))].sort(),
+    appMetadataUsers: users.filter((u) => u.app_keys?.length).length,
     identities: 0,
     verified: false,
   };
@@ -67,9 +78,12 @@ export async function importUsers(
   await target.query("begin");
   try {
     for (const u of users) {
+      // Anonymous and email-less users (e.g. phone sign-in) are imported with a placeholder address
+      // so that rows referencing them stay valid; they cannot sign in to LorzoBase.
       if (u.is_anonymous || !u.email) {
-        res.skipped.push({ id: u.id, reason: u.is_anonymous ? "anonymous user" : "no email address" });
-        continue;
+        res.withoutSignIn.push({ id: u.id, reason: u.is_anonymous ? "anonymous user" : "no email address" });
+        u.email = `${u.is_anonymous ? "anon" : "user"}-${u.id}@${u.is_anonymous ? "anonymous" : "no-email"}.invalid`;
+        u.encrypted_password = null;
       }
       const existing = (
         await target.query<{ id: string; email: string }>(
@@ -94,12 +108,14 @@ export async function importUsers(
         continue;
       }
       const meta = u.meta ?? {};
-      const name = String(meta.full_name ?? meta.name ?? meta.display_name ?? u.email.split("@")[0]);
+      const name = u.is_anonymous
+        ? "Anonymous"
+        : String(meta.full_name ?? meta.name ?? meta.display_name ?? u.email.split("@")[0]);
       const image = typeof meta.avatar_url === "string" ? meta.avatar_url : null;
       const banned = u.banned_until !== null && u.banned_until.getTime() > Date.now();
       await target.query(
-        `insert into auth.users (id, name, email, "emailVerified", image, "createdAt", "updatedAt", role, banned, "banExpires")
-         values ($1, $2, $3, $4, $5, $6, $7, 'user', $8, $9)`,
+        `insert into auth.users (id, name, email, "emailVerified", image, "createdAt", "updatedAt", role, banned, "banExpires", "isAnonymous")
+         values ($1, $2, $3, $4, $5, $6, $7, 'user', $8, $9, $10)`,
         [
           u.id,
           name,
@@ -110,6 +126,7 @@ export async function importUsers(
           u.updated_at ?? u.created_at,
           banned,
           banned ? u.banned_until : null,
+          u.is_anonymous,
         ],
       );
       if (u.encrypted_password) {
@@ -130,9 +147,7 @@ export async function importUsers(
     }
 
     // Verification: every imported user exists with the same id, email and password hash.
-    const expected = users.filter(
-      (u) => !u.is_anonymous && u.email && !res.conflicts.some((c) => c.id === u.id),
-    );
+    const expected = users.filter((u) => u.email && !res.conflicts.some((c) => c.id === u.id));
     const check = (
       await target.query<{ id: string; email: string; password: string | null }>(
         `select u.id::text, u.email, a.password from auth.users u

@@ -13,7 +13,14 @@ export interface SecretTarget {
 }
 
 export interface SecretImportResult {
-  secrets: { source: string; target: string; status: "imported" | "unchanged" | "failed"; detail?: string }[];
+  secrets: {
+    /** Vault id: the value columns like `*_secret_id` hold; map them to `target`. */
+    id: string;
+    source: string;
+    target: string;
+    status: "imported" | "unchanged" | "failed";
+    detail?: string;
+  }[];
   ok: boolean;
 }
 
@@ -53,7 +60,7 @@ export async function importSecrets(
     const src = r.name ?? r.id;
     const name = secretName(src);
     const push = (status: "imported" | "unchanged" | "failed", detail?: string) => {
-      res.secrets.push({ source: src, target: name, status, ...(detail ? { detail } : {}) });
+      res.secrets.push({ id: r.id, source: src, target: name, status, ...(detail ? { detail } : {}) });
       if (status === "failed") res.ok = false;
     };
     if (seen.has(name)) {

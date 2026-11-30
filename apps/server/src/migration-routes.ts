@@ -6,6 +6,7 @@ import type { SecretStore } from "@lorzobase/secrets";
 import type { StorageService } from "@lorzobase/storage";
 import {
   analyze,
+  applicationSchemas,
   connectSource,
   copyData,
   copyStorage,
@@ -247,7 +248,7 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
         .array(z.string().regex(/^[a-z_][a-z0-9_]{0,62}$/))
         .min(1)
         .max(10)
-        .default(["public"]),
+        .optional(),
       exclude: z.array(z.string().max(130)).max(200).default([]),
       truncate: z.boolean().default(false),
     }),
@@ -338,7 +339,12 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
                 const ok = r.verified && r.conflicts.length === 0;
                 finish(
                   ok,
-                  { ...r, conflicts: r.conflicts.length, skipped: r.skipped.length },
+                  {
+                    ...r,
+                    conflicts: r.conflicts.length,
+                    skipped: r.skipped.length,
+                    withoutSignIn: r.withoutSignIn.length,
+                  },
                   ok
                     ? null
                     : r.verified
@@ -348,7 +354,8 @@ export function registerMigrationRoutes(appRaw: FastifyInstance, deps: Migration
                 );
               } else {
                 const r = await copyData(source, target, {
-                  schemas: body.schemas,
+                  // default: every application schema (public, private, …), not only public
+                  schemas: body.schemas ?? (await applicationSchemas(source)),
                   exclude: body.exclude,
                   truncate: body.truncate,
                   onTable: (t) => push({ ...t }),

@@ -14,23 +14,26 @@ Mit dem Modul `migration` (`LORZ_MODULES=…,migration`, standardmäßig aus) gi
 
 ## Grundsätze
 
-- **Die Quelle wird nur gelesen.** Jede Verbindung zur Supabase-Datenbank setzt `default_transaction_read_only = on`; Schreibversuche scheitern in PostgreSQL. Ein Test stellt das sicher. Empfohlen ist zusätzlich ein eigener Read-only-Datenbankbenutzer in Supabase.
-- **Kein Erfolg ohne Prüfung.** Benutzer werden nach dem Import per ID, E-Mail und Passwort-Hash verglichen, Tabellen per Zeilenzahl und MD5 über alle Zeilen. Bei Abweichungen wird zurückgerollt und der Befehl endet mit Exit-Code 2.
+- **Die Quelle wird nur gelesen.** Jede Verbindung zur Supabase-Datenbank setzt `default_transaction_read_only = on`; Schreibversuche scheitern in PostgreSQL. Ein Test stellt das sicher.
+- **Verbindung als `postgres`** (oder mit einer Rolle mit `BYPASSRLS`). Ein Benutzer, den Row Level Security einschränkt, sähe nur einen Teil der Zeilen – Kopie und Prüfsumme wären dann scheinbar korrekt. Der Migrator erkennt das und verweigert solche Tabellen (und `storage.objects`); die Analyse meldet es vorab.
+- **Kein Erfolg ohne Prüfung.** Das Schema wird mit der Quelle verglichen (`supabase:verify-schema`), Benutzer per ID, E-Mail und Passwort-Hash, Tabellen per Zeilenzahl und MD5 über alle Zeilen (sortiert nach `"C"`, unabhängig vom Locale), Dateien per SHA-256. Bei Abweichungen wird zurückgerollt und der Befehl endet mit Exit-Code 2.
 - **Wiederaufnehmbar.** Bereits identische Benutzer und Tabellen werden übersprungen. Abweichende, nicht leere Zieltabellen werden nicht überschrieben (`--truncate` nur bewusst).
-- Vault-Werte werden **nie** gelesen, die Analyse zählt nur.
+- **Was LorzoBase nicht kann, schlägt laut fehl.** Für Vault- und pg_net-Objekte, die das Schema benutzt, entstehen Platzhalter, die beim Aufruf mit „not available in LorzoBase – port this code“ abbrechen – nie stilles Fehlverhalten.
+- Vault-Werte werden nur mit `supabase:secrets --confirm-secret-values` gelesen, nie ausgegeben; die Analyse zählt nur.
 
 ## Ablauf
 
 ```bash
-export SUPABASE_DB_URL="postgres://readonly_user:…@db.<ref>.supabase.co:5432/postgres"
+export SUPABASE_DB_URL="postgres://postgres:…@db.<ref>.supabase.co:5432/postgres"
 
 # 1. Bericht (Markdown oder --json)
 lorz supabase:analyze --src ../app/src --functions ../app/supabase/functions --out report.md
 
-# 2. Schema: Supabase-Migrationen in den Projektordner kopieren (Zeitstempel bleiben gültig)
-cp ../app/supabase/migrations/*.sql $LORZ_PROJECT_DIR/migrations/
-lorz supabase:grants --schema public --out $LORZ_PROJECT_DIR/migrations/29991231000000_supabase_grants.sql
+# 2. Schema: genau das SQL, das in Supabase ausgeführt wurde
+lorz supabase:schema                   # schreibt nach $LORZ_PROJECT_DIR/migrations
+lorz supabase:grants --out $LORZ_PROJECT_DIR/migrations/29991231000000_supabase_grants.sql
 lorz db:migrate
+lorz supabase:verify-schema            # Exit-Code 2 bei Abweichungen, mit dem SQL dazu
 
 # 3. Cron-Jobs als Functions
 lorz supabase:cron                     # schreibt nach $LORZ_PROJECT_DIR/functions
@@ -39,12 +42,11 @@ lorz supabase:cron                     # schreibt nach $LORZ_PROJECT_DIR/functio
 lorz supabase:users --dry-run
 lorz supabase:users
 
-# 5. Daten
-lorz supabase:data --schema public
+# 5. Daten (alle Anwendungsschemas, z. B. public und private)
+lorz supabase:data                     # Tabellen mit Stammdaten aus Migrationen: --truncate
 
 # 6. Dateien (Bytes über die Storage-API, Liste aus der Datenbank)
-export SUPABASE_SERVICE_KEY=…          # Secret-/Service-Role-Key, nur für diesen Lauf
-lorz supabase:storage --api-url https://<ref>.supabase.co --driver local --layout personal
+lorz supabase:storage --api-url https://<ref>.supabase.co --service-key-file ./service.key --layout personal
 
 # 7. Vault-Secrets (liest entschlüsselte Werte – ausdrücklich bestätigen)
 lorz supabase:secrets --confirm-secret-values
@@ -52,15 +54,32 @@ lorz supabase:secrets --confirm-secret-values
 
 Für die Schritte 4 und 5 muss `DATABASE_URL` auf die LorzoBase-Datenbank zeigen, mit einem Benutzer, dem die Tabellen gehören (Owner oder Admin), weil während des Kopierens die Benutzer-Trigger der Zieltabellen abgeschaltet werden.
 
+### Warum das Schema aus der Historie und nicht aus dem Repository
+
+Supabase speichert jede angewendete Migration mit ihrem SQL in `supabase_migrations.schema_migrations`. Repositories weichen davon oft ab: zusammengefasste Baselines mit leeren Platzhalterdateien, nachträglich geänderte Dateien, Migrationen, die nur über das Dashboard oder einen MCP-Client angewendet wurden. Beim Test mit FridgeOS ließ sich das Repository gar nicht der Reihe nach einspielen, während die Historie das Live-Schema exakt ergab. Änderungen ganz ohne Migration (direkt im Dashboard) findet `supabase:verify-schema`.
+
+`supabase:schema` erzeugt zusätzlich `00000000000000_supabase_compat.sql`:
+
+| Inhalt                                                                                                                                          | Zweck                                                                                                                                                                      |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema `extensions` mit den portablen Erweiterungen der Quelle (pgcrypto, uuid-ossp, pg_trgm …) und `search_path = "$user", public, extensions` | wie in Supabase, damit `extensions.digest()` und unqualifizierte Aufrufe funktionieren                                                                                     |
+| `storage.buckets`/`storage.objects` (leer, gleiche Spalten) und `storage.foldername()` usw.                                                     | Migrationen, die Buckets und Storage-Policies anlegen, laufen durch. Die Policies wirken nicht – Zugriff regeln LorzoBase-Buckets (Bericht: „policies on storage.objects“) |
+| Platzhalter für benutzte `vault.*`- und `net.*`-Objekte                                                                                         | gleiche Signatur; Aufruf bricht mit „port this code“ ab                                                                                                                    |
+| `cron.job`, `cron.schedule()`, `cron.unschedule()`                                                                                              | Migrationen, die Jobs planen, laufen durch; Jobs werden nur verzeichnet (Warnung) und über `supabase:cron` als Functions umgesetzt                                         |
+
 ## Befehle
 
-| Befehl             | Ergebnis                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `supabase:analyze` | Bericht in vier Kategorien (automatisch / mit Adapter / manuell / nicht unterstützt): Tabellen, Tabellen ohne RLS mit Client-Rechten, `SECURITY DEFINER` ohne `search_path`, Abhängigkeiten auf `auth.*`, `storage.*`, `vault.*`, `net.*`, Erweiterungen, Cron, Vault, Benutzer, Provider, MFA, Buckets, Realtime-Publikation, Migrationshistorie, Edge Functions und supabase-js-Nutzung im Frontend |
-| `supabase:grants`  | Migration mit den tatsächlichen Rechten von `anon`/`authenticated` (Schemas, Tabellen, Sequenzen, Funktionen). `EXECUTE` für `PUBLIC` wird in explizite Grants übersetzt; Erweiterungsfunktionen bleiben außen vor                                                                                                                                                                                    |
-| `supabase:cron`    | Eine Function-Datei pro `cron.job` (`auth: "internal"`, `privileged`, gleicher Zeitplan). Reine SQL-Jobs laufen sofort; Jobs mit `net.http_*`/`vault.*` werden als **MANUAL**-Gerüst mit dem Originalbefehl als Kommentar erzeugt                                                                                                                                                                     |
-| `supabase:users`   | Import in `auth.users`/`auth.accounts` mit identischen IDs, bcrypt-Hashes (Anmeldung ohne Passwort-Reset), `email_confirmed_at` → `emailVerified`, Name/Avatar aus den Metadaten, Sperren, OAuth-Identitäten. Anonyme und gelöschte Benutzer werden übersprungen; Konflikte (E-Mail mit anderer ID) brechen ohne Schreiben ab                                                                         |
-| `supabase:data`    | `COPY` je Tabelle in Fremdschlüssel-Reihenfolge, eine Transaktion pro Tabelle, Sequenzen/Identity-Spalten werden nachgezogen, Prüfsumme danach. Zyklische Fremdschlüssel werden gemeldet                                                                                                                                                                                                              |
+| Befehl                   | Ergebnis                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supabase:analyze`       | Bericht in vier Kategorien (automatisch / mit Adapter / manuell / nicht unterstützt): Tabellen, RLS, `SECURITY DEFINER` ohne `search_path`, Funktionen mit `auth.*`, `storage.*`, `vault.*`, `net.*`, `cron.*` (**namentlich**), Spalten mit Vault-Secret-IDs, nicht sichtbare Zeilen, Erweiterungen, Cron, Vault, Benutzer, eigene `app_metadata`, Provider, MFA, Buckets, Realtime, Migrationshistorie, Edge Functions und supabase-js-Nutzung im Frontend                                                                                                            |
+| `supabase:schema`        | Projektmigrationen aus der Historie plus Kompatibilitätsmigration (siehe oben). Exit-Code 2, wenn Einträge ohne SQL vorliegen (z. B. nach `supabase migration repair`)                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `supabase:verify-schema` | Vergleicht die Anwendungsschemas von Quelle und `DATABASE_URL` mit migra: Tabellen, Spalten, Typen, Constraints, Indizes, Views, Funktionen, Trigger, Policies. Bewusst ersetzte Erweiterungen (pg_net, pg_cron, Vault …) werden ausgewiesen, nicht als Abweichung gezählt                                                                                                                                                                                                                                                                                              |
+| `supabase:grants`        | Migration mit den tatsächlichen Rechten von `anon`/`authenticated` (Schemas, Tabellen, Sequenzen, Funktionen). `EXECUTE` für `PUBLIC` wird in explizite Grants übersetzt; Erweiterungsfunktionen bleiben außen vor                                                                                                                                                                                                                                                                                                                                                      |
+| `supabase:cron`          | Eine Function-Datei pro `cron.job` (`auth: "internal"`, `privileged`, gleicher Zeitplan). Reine SQL-Jobs laufen sofort. Nutzt der Job – direkt oder über aufgerufene Funktionen (bis drei Ebenen) – `net.http_*`/`vault.*`, entsteht ein **MANUAL**-Gerüst mit Originalbefehl und den betroffenen Funktionen                                                                                                                                                                                                                                                            |
+| `supabase:users`         | Import in `auth.users`/`auth.accounts` mit identischen IDs, bcrypt-Hashes (Anmeldung ohne Passwort-Reset), `email_confirmed_at` → `emailVerified`, Name/Avatar aus den Metadaten, Sperren, OAuth-Identitäten. Anonyme Benutzer und Konten ohne E-Mail werden mit Platzhalteradresse übernommen (`withoutSignIn`), damit Daten, die auf sie verweisen, gültig bleiben; anmelden können sie sich nicht. Eigene `app_metadata` werden nur als Schlüsselnamen gemeldet. Gelöschte Benutzer werden übersprungen; Konflikte (E-Mail mit anderer ID) brechen ohne Schreiben ab |
+| `supabase:data`          | `COPY` je Tabelle aller Anwendungsschemas in Fremdschlüssel-Reihenfolge, eine Transaktion pro Tabelle, Sequenzen/Identity-Spalten werden nachgezogen, Prüfsumme danach. `--truncate` ersetzt abweichende Tabellen, bei Primärschlüssel zeilenweise (aktualisieren, einfügen, fehlende löschen) – so bleiben Stammdaten, auf die schon kopierte Tabellen verweisen, gültig. Zyklische Fremdschlüssel werden gemeldet                                                                                                                                                     |
+| `supabase:storage`       | Buckets und Dateien, `--layout personal` (Eigentümer aus `owner`) oder `tenant` (erster Pfadteil = Mandanten-ID). Dateien ohne Eigentümer (vom Service-Role-Key hochgeladen) brauchen `tenant`                                                                                                                                                                                                                                                                                                                                                                          |
+| `supabase:secrets`       | Vault-Secrets → LorzoBase-Secrets (`UPPER_SNAKE_CASE`), Ausgabe mit Vault-ID → Name, damit Spalten wie `dispatch_secret_id` umgestellt werden können                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ## Runbook: Umschaltung und Rollback
 
@@ -74,6 +93,9 @@ Für die Schritte 4 und 5 muss `DATABASE_URL` auf die LorzoBase-Datenbank zeigen
 
 ## Grenzen
 
+- **SQL, das Vault-Werte liest oder per pg_net HTTP aufruft, muss portiert werden.** LorzoBase hält den Master-Key bewusst außerhalb der Datenbank, SQL kann Secrets also nicht entschlüsseln. Solche Logik gehört in Functions (`ctx.secret`, `ctx.fetch`); die Platzhalter sorgen dafür, dass Vergessenes sofort auffällt.
 - Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
+- Policies auf `storage.objects` werden nicht übersetzt; Zugriff auf Dateien regeln LorzoBase-Buckets (`tenantScoped` bzw. persönlich).
+- `raw_app_meta_data` (eigene Claims) wird nicht übernommen und steht nicht in `auth.jwt()`.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
 - Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert; `postgres_changes` muss auf Datensatz-Ereignisse (`lorz.realtime_row_change`) umgestellt werden.

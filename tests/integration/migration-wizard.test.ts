@@ -117,7 +117,7 @@ describe("migration wizard API", () => {
     ).toBe(0);
     const users = await runStep({ step: "users", dryRun: false });
     expect(users.status).toBe("ok");
-    expect(users.result.inserted).toBe(2);
+    expect(users.result.inserted).toBe(3); // incl. the anonymous user (kept for its rows)
 
     const data = await runStep({ step: "data", schemas: ["public"] });
     expect(data.status).toBe("ok");

@@ -89,7 +89,13 @@ const COPY = {
       "Die Sitzung gehört nur dir und läuft nach 2 Stunden Inaktivität ab.",
     ],
     safety: "Sicherheit",
-    userStats: { source: "In Supabase", inserted: "Neu", unchanged: "Unverändert", conflicts: "Konflikte" },
+    userStats: {
+      source: "In Supabase",
+      inserted: "Neu",
+      unchanged: "Unverändert",
+      conflicts: "Konflikte",
+      withoutSignIn: "Ohne Anmeldung",
+    },
     connected: "Verbunden mit",
     disconnect: "Trennen",
     expires: "läuft ab",
@@ -149,6 +155,8 @@ const COPY = {
     dataIntro:
       "Kopiert alle Tabellen in Fremdschlüssel-Reihenfolge per COPY und prüft jede Tabelle mit Zeilenzahl und Prüfsumme. Benutzer vorher importieren.",
     schemas: "Schemas (kommagetrennt)",
+    allSchemas: "leer = alle Anwendungsschemas",
+    appMetadata: "Nicht übernommene app_metadata-Schlüssel",
     exclude: "Tabellen auslassen (optional)",
     truncate: "Abweichende Zieltabellen ersetzen",
     truncateHint: "Nur für einen erneuten Lauf, z. B. das Delta im Wartungsfenster.",
@@ -205,7 +213,13 @@ const COPY = {
       "The session belongs to you and expires after 2 hours of inactivity.",
     ],
     safety: "Safety",
-    userStats: { source: "In Supabase", inserted: "New", unchanged: "Unchanged", conflicts: "Conflicts" },
+    userStats: {
+      source: "In Supabase",
+      inserted: "New",
+      unchanged: "Unchanged",
+      conflicts: "Conflicts",
+      withoutSignIn: "Without sign-in",
+    },
     connected: "Connected to",
     disconnect: "Disconnect",
     expires: "expires",
@@ -263,6 +277,8 @@ const COPY = {
     dataIntro:
       "Copies all tables in foreign-key order with COPY and verifies each table by row count and checksum. Import users first.",
     schemas: "Schemas (comma separated)",
+    allSchemas: "empty = all application schemas",
+    appMetadata: "app_metadata keys not migrated",
     exclude: "Skip tables (optional)",
     truncate: "Replace target tables that differ",
     truncateHint: "Only for a repeated run, e.g. the delta in the maintenance window.",
@@ -930,14 +946,19 @@ function UsersStep({
         {(r) => (
           <>
             {r.result && (
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {(["source", "inserted", "unchanged", "conflicts"] as const).map((k) => (
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                {(["source", "inserted", "unchanged", "conflicts", "withoutSignIn"] as const).map((k) => (
                   <div key={k} className="rounded-lg border border-border p-3">
                     <dt className="text-xs text-fg-muted">{c.userStats[k]}</dt>
                     <dd className="text-xl font-semibold tabular-nums">{String(r.result?.[k] ?? 0)}</dd>
                   </div>
                 ))}
               </dl>
+            )}
+            {Array.isArray(r.result?.appMetadataKeys) && r.result.appMetadataKeys.length > 0 && (
+              <p className="text-sm text-fg-muted">
+                {c.appMetadata}: {(r.result.appMetadataKeys as string[]).join(", ")}
+              </p>
             )}
             <ItemList
               items={r.items}
@@ -975,13 +996,14 @@ function DataStep({ c, session, busy, start }: { c: Copy; session: Session; busy
               .filter(Boolean);
           void start({
             step: "data",
-            schemas: list(f.get("schemas")),
+            // empty: every application schema of the source (public, private, …)
+            schemas: list(f.get("schemas")).length ? list(f.get("schemas")) : undefined,
             exclude: list(f.get("exclude")),
             truncate: f.get("truncate") === "on",
           });
         }}
       >
-        <Input label={c.schemas} name="schemas" defaultValue="public" required />
+        <Input label={c.schemas} name="schemas" placeholder={c.allSchemas} />
         <Input label={c.exclude} name="exclude" placeholder="public.audit_log" />
         <label className="flex items-start gap-2 text-sm sm:col-span-2">
           <input type="checkbox" name="truncate" className="mt-0.5 size-4" />

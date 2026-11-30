@@ -7,13 +7,16 @@ import { Pools } from "@lorzobase/database";
 import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import {
   analyze,
+  applicationSchemas,
   connectSource,
   copyData,
   copyStorage,
+  exportSchema,
   generateCronFunctions,
   generateGrants,
   importSecrets,
   importUsers,
+  readOnlyUrl,
   renderReport,
   supabaseFetcher,
 } from "@lorzobase/supabase-migrator";
@@ -22,7 +25,7 @@ import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
 import pg from "pg";
 import { buildApp } from "./app";
-import { dbDiff, writeDiffMigration } from "./db-diff";
+import { dbDiff, migraDiff, writeDiffMigration } from "./db-diff";
 import { runBootstrap, runMigrations } from "./lifecycle";
 import { resolveModules } from "./project";
 
@@ -46,13 +49,19 @@ database
 supabase migration (the source is only ever opened read-only)
   supabase:analyze --source URL [--src DIR] [--functions DIR] [--out report.md] [--json]
                                  compatibility report: automatic / adapter / manual / unsupported
+  supabase:schema --source URL [--out-dir DIR] [--force]
+                                 project migrations from the migration history Supabase executed
+                                 (plus extensions, search_path and stubs for vault/pg_net/pg_cron)
+  supabase:verify-schema --source URL [--schema name]...
+                                 compare the source schema with DATABASE_URL (tables, columns, types,
+                                 constraints, indexes, functions, triggers, policies); exit 2 on differences
   supabase:grants --source URL [--schema public]... [--out file.sql]
                                  migration replicating anon/authenticated privileges
   supabase:cron --source URL [--out-dir DIR]
                                  function modules for pg_cron jobs (default $LORZ_PROJECT_DIR/functions)
   supabase:users --source URL [--dry-run] [--allow-conflicts]
                                  import auth.users with ids and password hashes into DATABASE_URL
-  supabase:data --source URL [--schema public]... [--exclude table]... [--truncate]
+  supabase:data --source URL [--schema name]... [--exclude table]... [--truncate]
                                  copy table data in FK order, verified by row count and checksum
   supabase:storage --source URL --api-url https://<ref>.supabase.co [--driver local]
                    [--layout personal|tenant] [--bucket name]...
@@ -329,6 +338,7 @@ async function supabase(cmd: string): Promise<void> {
       functions: { type: "string" },
       out: { type: "string" },
       "out-dir": { type: "string" },
+      force: { type: "boolean" },
       json: { type: "boolean" },
       schema: { type: "string", multiple: true },
       exclude: { type: "string", multiple: true },
@@ -345,8 +355,9 @@ async function supabase(cmd: string): Promise<void> {
   });
   const url = values.source ?? process.env.SUPABASE_DB_URL;
   if (!url) throw new Error("--source <postgres url> (or SUPABASE_DB_URL) is required");
-  const schemas = values.schema ?? ["public"];
   const source = await connectSource(url);
+  // Default: every schema the application created (public, private, …), not only public.
+  const schemas = values.schema ?? (await applicationSchemas(source));
   let target: pg.Client | undefined;
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
   const openLorz = async () => {
@@ -371,6 +382,66 @@ async function supabase(cmd: string): Promise<void> {
         console.error(
           `auto ${s.auto} · adapter ${s.adapter} · manual ${s.manual} · unsupported ${s.unsupported}`,
         );
+        break;
+      }
+      case "supabase:schema": {
+        const dir =
+          values["out-dir"] ??
+          (process.env.LORZ_PROJECT_DIR ? join(process.env.LORZ_PROJECT_DIR, "migrations") : undefined);
+        if (!dir) throw new Error("--out-dir or LORZ_PROJECT_DIR is required");
+        const r = await exportSchema(source);
+        mkdirSync(dir, { recursive: true });
+        for (const f of r.files) {
+          writeFileSync(join(dir, f.file), f.content, { flag: values.force ? "w" : "wx" });
+          console.log(`created ${join(dir, f.file)}`);
+        }
+        console.error(
+          `${r.files.length - 1} of ${r.migrations} migrations exported; extensions: ${r.extensions.join(", ") || "none"}`,
+        );
+        if (r.skippedExtensions.length)
+          console.error(`not created (replaced or unavailable): ${r.skippedExtensions.join(", ")}`);
+        if (r.stubs.length)
+          console.error(`stubs (must be ported, see supabase:analyze): ${r.stubs.join(", ")}`);
+        if (r.withoutStatements.length) {
+          console.error(
+            `INCOMPLETE: ${r.withoutStatements.length} migrations have no recorded SQL (${r.withoutStatements.join(", ")}) – add them from your repository`,
+          );
+          process.exitCode = 2;
+        }
+        console.error("next: lorz db:migrate, then lorz supabase:verify-schema");
+        break;
+      }
+      case "supabase:verify-schema": {
+        const cfg = loadConfig();
+        const all = new Set<string>();
+        for (const db of [source, await openTarget()])
+          for (const r of (await db.query<{ s: string }>("select nspname as s from pg_namespace")).rows)
+            all.add(r.s);
+        const sourceUrl = readOnlyUrl(url);
+        // migra prints the SQL that turns the target into the source: empty = identical.
+        const raw = await migraDiff(cfg.DATABASE_URL, sourceUrl, {
+          excludeSchema: [...all].filter((s) => !schemas.includes(s)),
+        });
+        // Supabase extensions LorzoBase replaces on purpose (stubs, jobs, secrets) are not drift.
+        const replaced =
+          /^create extension if not exists "(pg_net|pg_cron|supabase_vault|pgsodium|pg_graphql|pgjwt|pg_stat_statements|pg_stat_monitor|index_advisor|hypopg|wrappers)"/i;
+        const lines = raw.split("\n");
+        const skipped = lines.filter((l) => replaced.test(l.trim()));
+        const diff = lines
+          .filter((l) => !replaced.test(l.trim()))
+          .join("\n")
+          .trim();
+        if (skipped.length)
+          console.error(
+            `ignored (replaced by LorzoBase): ${skipped.map((l) => l.match(/"([^"]+)"/)?.[1]).join(", ")}`,
+          );
+        if (diff) {
+          process.stdout.write(`${diff}\n`);
+          console.error(
+            `schema DIFFERS from the source in ${schemas.join(", ")} – SQL above would align the target`,
+          );
+          process.exitCode = 2;
+        } else console.error(`schema identical to the source (${schemas.join(", ")})`);
         break;
       }
       case "supabase:grants": {
@@ -456,7 +527,9 @@ async function supabase(cmd: string): Promise<void> {
           throw new Error("the secrets module is not enabled (LORZ_MODULES, LORZ_MASTER_KEYS)");
         const r = await importSecrets(source, lorz.secrets);
         for (const x of r.secrets)
-          console.log(`${x.status.padEnd(10)} ${x.source} → ${x.target}${x.detail ? `  (${x.detail})` : ""}`);
+          console.log(
+            `${x.status.padEnd(10)} ${x.source} (vault id ${x.id}) → ${x.target}${x.detail ? `  (${x.detail})` : ""}`,
+          );
         if (!r.ok) process.exitCode = 2;
         break;
       }

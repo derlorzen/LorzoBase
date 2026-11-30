@@ -34,8 +34,13 @@ export function loadMigrations(sources: readonly MigrationSource[]): Migration[]
     let files: string[];
     try {
       files = readdirSync(src.dir).filter((f) => f.endsWith(".sql"));
-    } catch {
-      continue;
+    } catch (err) {
+      // Application modules may have no migrations folder; a missing platform folder means a
+      // broken installation (e.g. LORZ_MIGRATIONS_ROOT wrong) and must not look like "up to date".
+      if (src.module.startsWith("app:") && (err as NodeJS.ErrnoException).code === "ENOENT") continue;
+      throw new Error(
+        `migrations of module ${src.module} not found at ${src.dir} (check LORZ_MIGRATIONS_ROOT): ${(err as Error).message.split("\n")[0]}`,
+      );
     }
     for (const f of files.sort()) {
       if (!FILE_RE.test(f))

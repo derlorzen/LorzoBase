@@ -71,38 +71,20 @@ export async function dbDiff(
     });
     await syncInspectGrants(shadowUrl, cfg.dbRolePrefix);
 
-    // CommonJS packages: named exports directly (Node) or under default (bundle).
-    const clientMod = (await import("@pgkit/client")) as typeof import("@pgkit/client") & {
-      default?: typeof import("@pgkit/client");
-    };
-    const migraMod = (await import("@pgkit/migra")) as typeof import("@pgkit/migra") & {
-      default?: typeof import("@pgkit/migra");
-    };
-    const createClient = clientMod.createClient ?? clientMod.default?.createClient;
-    const run = migraMod.run ?? migraMod.default?.run;
-    if (!createClient || !run) throw new Error("schema diff module could not be loaded");
-    const from = createClient(shadowUrl);
-    const to = createClient(cfg.DATABASE_URL);
-    try {
-      const m = await run(from, to, {
-        unsafe: true,
-        withPrivileges: true,
-        ignoreExtensionVersions: true,
-        ...(opts.includeInternal ? {} : { excludeSchema: [...INTERNAL_SCHEMAS] }),
-      });
-      // Grants for the internal read-only role are managed by LorzoBase itself (and its name
-      // differs per installation), so they never belong in a migration.
-      const inspect = roleNames(cfg.dbRolePrefix).inspect;
-      const sql = m.sql
-        .split("\n")
-        .filter((l) => !new RegExp(`\\b(to|from)\\s+"?${inspect}"?\\s*;\\s*$`, "i").test(l))
-        .join("\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-      return { sql };
-    } finally {
-      await Promise.all([from.end(), to.end()]);
-    }
+    const raw = await migraDiff(shadowUrl, cfg.DATABASE_URL, {
+      withPrivileges: true,
+      ...(opts.includeInternal ? {} : { excludeSchema: [...INTERNAL_SCHEMAS] }),
+    });
+    // Grants for the internal read-only role are managed by LorzoBase itself (and its name
+    // differs per installation), so they never belong in a migration.
+    const inspect = roleNames(cfg.dbRolePrefix).inspect;
+    const sql = raw
+      .split("\n")
+      .filter((l) => !new RegExp(`\\b(to|from)\\s+"?${inspect}"?\\s*;\\s*$`, "i").test(l))
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+    return { sql };
   } finally {
     if (created) {
       const admin = new pg.Client({ connectionString: cfg.DATABASE_URL });
@@ -145,4 +127,39 @@ export async function writeDiffMigration(
     await c.end();
   }
   return join(dir, file);
+}
+
+/**
+ * SQL that turns the schema at `fromUrl` into the one at `toUrl` (@pgkit/migra, a port of
+ * djrobstep/migra). Only reads the catalogs of both databases.
+ */
+export async function migraDiff(
+  fromUrl: string,
+  toUrl: string,
+  opts: { withPrivileges?: boolean; excludeSchema?: string[]; schema?: string } = {},
+): Promise<string> {
+  // CommonJS packages: named exports directly (Node) or under default (bundle).
+  const clientMod = (await import("@pgkit/client")) as typeof import("@pgkit/client") & {
+    default?: typeof import("@pgkit/client");
+  };
+  const migraMod = (await import("@pgkit/migra")) as typeof import("@pgkit/migra") & {
+    default?: typeof import("@pgkit/migra");
+  };
+  const createClient = clientMod.createClient ?? clientMod.default?.createClient;
+  const run = migraMod.run ?? migraMod.default?.run;
+  if (!createClient || !run) throw new Error("schema diff module could not be loaded");
+  const from = createClient(fromUrl);
+  const to = createClient(toUrl);
+  try {
+    const m = await run(from, to, {
+      unsafe: true,
+      ignoreExtensionVersions: true,
+      withPrivileges: opts.withPrivileges ?? false,
+      ...(opts.excludeSchema ? { excludeSchema: opts.excludeSchema } : {}),
+      ...(opts.schema ? { schema: opts.schema } : {}),
+    });
+    return m.sql.trim();
+  } finally {
+    await Promise.all([from.end(), to.end()]);
+  }
 }

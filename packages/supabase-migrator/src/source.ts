@@ -28,3 +28,16 @@ export async function hasRelation(db: pg.ClientBase, qualified: string): Promise
   const { rows } = await db.query<{ ok: boolean }>("select to_regclass($1) is not null as ok", [qualified]);
   return Boolean(rows[0]?.ok);
 }
+
+/**
+ * Connection URL whose sessions start read-only (for tools that open their own
+ * connections, e.g. the schema comparison). Poolers may drop startup options, so those
+ * tools must only read anyway.
+ */
+export function readOnlyUrl(url: string): string {
+  const u = new URL(url);
+  const opt = "-c default_transaction_read_only=on";
+  const prev = u.searchParams.get("options");
+  u.searchParams.set("options", prev ? `${prev} ${opt}` : opt);
+  return u.toString();
+}

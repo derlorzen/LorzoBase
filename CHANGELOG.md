@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- Supabase-Migrator: **`lorz supabase:schema`** exportiert das Schema aus der Migrationshistorie, die Supabase tatsächlich ausgeführt hat (`supabase_migrations.schema_migrations.statements`), statt aus Repository-Dateien, die oft abweichen. Dazu eine Kompatibilitätsmigration: Schema `extensions` mit den portablen Erweiterungen und Supabase-`search_path`, Storage-Tabellen für Bucket- und Policy-Migrationen, Platzhalter für benutzte Vault- und pg_net-Objekte, die beim Aufruf laut abbrechen, und pg_cron-Funktionen, die Jobs nur verzeichnen.
+- **`lorz supabase:verify-schema`**: vergleicht Quelle und Ziel mit migra (Exit-Code 2 und SQL bei Abweichungen).
+- Analysebericht: betroffene Funktionen mit Vault/pg_net/Cron namentlich, Spalten mit Vault-Secret-IDs, eigene `app_metadata`, für die Verbindung unsichtbare RLS-Zeilen, Migrationen ohne gespeichertes SQL. `supabase:secrets` gibt Vault-ID → Secret-Name aus.
+
+### Geändert
+
+- `supabase:data` (CLI und Assistent) kopiert standardmäßig **alle Anwendungsschemas** (z. B. `public` und `private`), nicht nur `public`.
+- `supabase:data --truncate` ersetzt Tabellen mit Primärschlüssel zeilenweise. Stammdaten aus Migrationen, auf die schon kopierte Tabellen verweisen, scheiterten vorher an Fremdschlüsseln.
+- `supabase:users` übernimmt anonyme Benutzer und Konten ohne E-Mail mit Platzhalteradresse (ohne Anmeldemöglichkeit), damit ihre Daten gültig bleiben; vorher scheiterte deren Datenkopie.
+- `supabase:cron` erkennt pg_net/Vault auch in aufgerufenen Funktionen (bis drei Ebenen) und erzeugt dann ein MANUAL-Gerüst.
+- Analyse: anonyme Benutzer und weitere OAuth-Anbieter sind „mit Adapter“ (Gastkonten und OIDC gibt es seit 0.3); Vault in SQL ist „manuell“.
+
+### Behoben
+
+- Migrator: Ein Lesebenutzer ohne `BYPASSRLS` sah in RLS-Tabellen nur einen Teil der Zeilen, und Kopie wie Prüfsumme meldeten trotzdem Erfolg. Solche Tabellen (und `storage.objects`) werden jetzt verweigert.
+- Migrator: Die Prüfsumme hing von der Sortierung (Collation) der Datenbanken ab; jetzt `collate "C"`.
+- Fehlende Migrationsordner eines Plattform-Moduls (z. B. falsches `LORZ_MIGRATIONS_ROOT`) galten stillschweigend als „keine Migrationen“; jetzt bricht der Start mit klarer Meldung ab.
+
 ## [0.5.0] – 2026-11-29
 
 Enthält die Roadmap-Stufen 0.4 (Komfort) und 0.5 (Betrieb). Hinweise zum Update: [Updates](docs/operations/upgrade.md#03--05).

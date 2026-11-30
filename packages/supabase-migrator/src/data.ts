@@ -24,6 +24,8 @@ interface Tbl {
   schema: string;
   name: string;
   q: string;
+  /** Row level security hides rows from the source session (would copy – and verify – a subset). */
+  hidden: boolean;
 }
 
 /** Topological order by foreign keys (parents first). Returns cyclic leftovers separately. */
@@ -58,6 +60,16 @@ async function columns(db: pg.ClientBase, q: string): Promise<string[]> {
   ).rows.map((r) => r.c);
 }
 
+async function primaryKey(db: pg.ClientBase, q: string): Promise<string[]> {
+  return (
+    await db.query<{ c: string }>(
+      `select a.attname as c from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+       where i.indrelid = $1::regclass and i.indisprimary order by array_position(i.indkey, a.attnum)`,
+      [q],
+    )
+  ).rows.map((r) => r.c);
+}
+
 async function fingerprint(
   db: pg.ClientBase,
   q: string,
@@ -65,7 +77,8 @@ async function fingerprint(
 ): Promise<{ n: number; md5: string }> {
   const list = cols.map(ident).join(", ");
   const { rows } = await db.query<{ n: string; md5: string | null }>(
-    `select count(*)::text as n, md5(coalesce(string_agg(r, E'\\n' order by r), '')) as md5
+    // collate "C": the order (and so the checksum) must not depend on each database's locale.
+    `select count(*)::text as n, md5(coalesce(string_agg(r, E'\\n' order by r collate "C"), '')) as md5
      from (select (row(${list}))::text as r from ${q}) t`,
   );
   return { n: Number(rows[0]?.n ?? 0), md5: rows[0]?.md5 ?? "" };
@@ -94,7 +107,10 @@ export async function copyData(
   const exclude = new Set(opts.exclude ?? []);
   const tables = (
     await source.query<Tbl>(
-      `select c.oid::int as oid, n.nspname as schema, c.relname as name, format('%I.%I', n.nspname, c.relname) as q
+      `select c.oid::int as oid, n.nspname as schema, c.relname as name, format('%I.%I', n.nspname, c.relname) as q,
+              c.relrowsecurity and not (
+                (select rolsuper or rolbypassrls from pg_roles where rolname = current_user)
+                or (pg_has_role(current_user, c.relowner, 'USAGE') and not c.relforcerowsecurity)) as hidden
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
        where n.nspname = any($1) and c.relkind in ('r','p') and not c.relispartition
          and not exists (select 1 from pg_depend d where d.objid = c.oid and d.deptype = 'e')
@@ -116,6 +132,18 @@ export async function copyData(
       if (r.status === "failed") res.ok = false;
       opts.onTable?.(r);
     };
+    if (t.hidden) {
+      report({
+        table: t.q,
+        sourceRows: 0,
+        targetRows: 0,
+        checksumMatch: false,
+        status: "failed",
+        detail:
+          "row level security hides rows from the source user – connect as postgres or a role with BYPASSRLS",
+      });
+      continue;
+    }
     const exists = (await target.query<{ ok: boolean }>("select to_regclass($1) is not null as ok", [t.q]))
       .rows[0]?.ok;
     if (!exists) {
@@ -162,19 +190,42 @@ export async function copyData(
         targetRows: before.n,
         checksumMatch: false,
         status: "failed",
-        detail: "target table not empty and differs – rerun with --truncate",
+        detail:
+          "target table not empty and differs – rerun with --truncate (replaces it; rows with a primary key are updated in place)",
       });
       continue;
     }
     const list = srcCols.map(ident).join(", ");
     try {
       await target.query("begin");
-      if (before.n > 0) await target.query(`delete from ${t.q}`);
       await target.query(`alter table ${t.q} disable trigger user`);
-      await pipeline(
-        source.query(copyTo(`copy (select ${list} from ${t.q}) to stdout`)),
-        target.query(copyFrom(`copy ${t.q} (${list}) from stdin`)),
-      );
+      const pk = before.n > 0 ? await primaryKey(target, t.q) : [];
+      if (before.n > 0 && pk.length) {
+        // Replace by primary key (update, insert, delete missing) instead of deleting everything:
+        // rows referenced by already copied child tables (e.g. seed data) keep their identity.
+        await target.query(
+          `create temp table _lorz_copy on commit drop as select ${list} from ${t.q} with no data`,
+        );
+        await pipeline(
+          source.query(copyTo(`copy (select ${list} from ${t.q}) to stdout`)),
+          target.query(copyFrom(`copy _lorz_copy (${list}) from stdin`)),
+        );
+        const keys = pk.map(ident).join(", ");
+        const rest = srcCols.filter((c) => !pk.includes(c));
+        await target.query(
+          `delete from ${t.q} t where not exists (select 1 from _lorz_copy c where ${pk.map((k) => `c.${ident(k)} is not distinct from t.${ident(k)}`).join(" and ")})`,
+        );
+        await target.query(
+          `insert into ${t.q} (${list}) overriding system value select ${list} from _lorz_copy
+           on conflict (${keys}) do ${rest.length ? `update set ${rest.map((c) => `${ident(c)} = excluded.${ident(c)}`).join(", ")}` : "nothing"}`,
+        );
+      } else {
+        if (before.n > 0) await target.query(`delete from ${t.q}`);
+        await pipeline(
+          source.query(copyTo(`copy (select ${list} from ${t.q}) to stdout`)),
+          target.query(copyFrom(`copy ${t.q} (${list}) from stdin`)),
+        );
+      }
       await target.query(`alter table ${t.q} enable trigger user`);
       // Advance sequences / identity columns past the imported values.
       const seqs = (

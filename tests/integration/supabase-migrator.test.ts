@@ -83,7 +83,7 @@ describe("supabase migrator", () => {
     expect(find("push dispatch")?.category).toBe("manual");
     expect(find("2 vault secrets")?.category).toBe("adapter");
     expect(find("2 users")?.category).toBe("auto");
-    expect(find("1 anonymous users")?.category).toBe("unsupported");
+    expect(find("1 anonymous users")?.category).toBe("adapter");
     expect(find("1 google identities")?.category).toBe("adapter");
     expect(find("bucket photos")?.item).toContain("3 objects");
     expect(find("supabase_realtime")?.category).toBe("manual");
@@ -148,19 +148,33 @@ describe("supabase migrator", () => {
 
   it("imports users with ids and password hashes, idempotently", async () => {
     const dry = await importUsers(source, target, { dryRun: true });
-    expect(dry.inserted).toBe(2);
+    expect(dry.inserted).toBe(3);
     expect((await target.query("select count(*)::int as n from auth.users")).rows[0].n).toBe(0);
 
     const r = await importUsers(source, target);
     expect(r).toMatchObject({
       source: 3,
-      inserted: 2,
+      inserted: 3,
       unchanged: 0,
       identities: 1,
       verified: true,
       conflicts: [],
+      skipped: [],
+      appMetadataKeys: [],
     });
-    expect(r.skipped).toEqual([{ id: "33333333-3333-4333-8333-333333333333", reason: "anonymous user" }]);
+    // Anonymous users are kept (their rows reference them) but cannot sign in.
+    expect(r.withoutSignIn).toEqual([
+      { id: "33333333-3333-4333-8333-333333333333", reason: "anonymous user" },
+    ]);
+    const anon = (
+      await target.query(
+        `select email, "isAnonymous" from auth.users where id = '33333333-3333-4333-8333-333333333333'`,
+      )
+    ).rows[0];
+    expect(anon).toEqual({
+      email: "anon-33333333-3333-4333-8333-333333333333@anonymous.invalid",
+      isAnonymous: true,
+    });
     const alice = (
       await target.query(
         `select name, email, "emailVerified" from auth.users where id = '11111111-1111-4111-8111-111111111111'`,
@@ -177,7 +191,7 @@ describe("supabase migrator", () => {
     expect(login.statusCode).toBe(200);
 
     const again = await importUsers(source, target);
-    expect(again).toMatchObject({ inserted: 0, unchanged: 2, verified: true });
+    expect(again).toMatchObject({ inserted: 0, unchanged: 3, verified: true });
   });
 
   it("copies data in FK order with checksums, keeps values and triggers out of the way", async () => {
@@ -219,6 +233,42 @@ describe("supabase migrator", () => {
     const fixed = await copyData(source, target, { schemas: ["public"], truncate: true });
     expect(fixed.ok).toBe(true);
     expect(fixed.tables.find((x) => x.table === "public.categories")?.status).toBe("copied");
+
+    // A changed parent row that child rows already reference is replaced by primary key
+    // (seed data created by migrations) – deleting it would violate the foreign keys.
+    await target.query("update public.households set name = 'seeded by a migration' where name = 'Home'");
+    const parent = await copyData(source, target, { schemas: ["public"], truncate: true });
+    expect(parent.tables.find((x) => x.table === "public.households")).toMatchObject({
+      status: "copied",
+      checksumMatch: true,
+    });
+    expect(parent.ok).toBe(true);
+  });
+
+  it("refuses tables whose rows RLS hides from the source user", async () => {
+    const admin = new pg.Client({ connectionString: fake.url });
+    await admin.connect();
+    await admin.query(`do $$ begin create role lorz_ro_test login password 'ro-test-pw'; exception when duplicate_object then null; end $$;
+      grant usage on schema public to lorz_ro_test; grant select on all tables in schema public to lorz_ro_test;`);
+    await admin.end();
+    const u = new URL(fake.url);
+    u.username = "lorz_ro_test";
+    u.password = "ro-test-pw";
+    const ro = await connectSource(u.toString());
+    try {
+      const r = await copyData(ro, target, { schemas: ["public"] });
+      expect(r.ok).toBe(false);
+      expect(r.tables.find((x) => x.table === "public.items")?.detail).toMatch(
+        /row level security hides rows/,
+      );
+      expect(r.tables.find((x) => x.table === "public.categories")?.status).toBe("already-synced");
+    } finally {
+      await ro.end();
+      const c = new pg.Client({ connectionString: fake.url });
+      await c.connect();
+      await c.query("drop owned by lorz_ro_test; drop role lorz_ro_test");
+      await c.end();
+    }
   });
 
   it("copies storage objects with checksum verification (personal and tenant layout)", async () => {

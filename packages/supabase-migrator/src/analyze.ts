@@ -59,6 +59,17 @@ const SUPABASE_SCHEMAS = new Set([
   "pg_toast",
 ]);
 
+/** Schemas created by the application (everything Supabase or PostgreSQL does not provide). */
+export async function applicationSchemas(db: pg.ClientBase): Promise<string[]> {
+  const { rows } = await db.query<{ s: string }>(
+    `select n.nspname as s from pg_namespace n
+     where n.nspname not like 'pg\\_%' and n.nspname <> 'information_schema'
+       and not exists (select 1 from pg_depend d where d.classid = 'pg_namespace'::regclass and d.objid = n.oid and d.deptype = 'e')
+     order by 1`,
+  );
+  return rows.map((r) => r.s).filter((s) => !SUPABASE_SCHEMAS.has(s));
+}
+
 export interface AnalyzeOptions {
   /** Frontend sources to scan for supabase-js usage. */
   srcDir?: string;
@@ -80,13 +91,7 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
   )[0] as { v: string; d: string; s: string };
 
   // --- application schemas & tables ---------------------------------------------
-  const schemas = (
-    await q<{ s: string }>(
-      "select nspname as s from pg_namespace where nspname not like 'pg_temp%' and nspname not like 'pg_toast_temp%'",
-    )
-  )
-    .map((r) => r.s)
-    .filter((s) => !SUPABASE_SCHEMAS.has(s));
+  const schemas = await applicationSchemas(db);
   const tables = await q<{
     schema: string;
     name: string;
@@ -170,26 +175,71 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       "set search_path before migrating (privilege escalation risk)",
     );
   }
-  const deps = await q<{ dep: string; n: number }>(
-    `select d.dep, count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
+  const deps = await q<{ dep: string; n: number; names: string }>(
+    `select d.dep, count(*)::int as n, string_agg(format('%I.%I', n.nspname, p.proname), ', ' order by n.nspname, p.proname) as names
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace,
        lateral (select unnest(array['auth.uid','auth.jwt','auth.users','storage.','vault.','net.http','cron.','realtime.']) as dep) d
      where n.nspname = any($1) and not exists (select 1 from pg_depend x where x.objid = p.oid and x.deptype = 'e') and p.prosrc like '%' || d.dep || '%' group by d.dep order by 1`,
     [schemas],
   );
   const depCat: Record<string, [Category, string]> = {
     "auth.uid": ["auto", "provided by LorzoBase (supabase-compat)"],
-    "auth.jwt": ["auto", "provided; claims contain sub, role, email, session_id"],
+    "auth.jwt": [
+      "auto",
+      "provided; claims contain sub, role, email, session_id, is_anonymous (no app_metadata)",
+    ],
     "auth.users": ["auto", "auth.users exists (UUID ids); Supabase-only columns differ – check usages"],
     "storage.": ["manual", "storage schema differs: use lorz.storage_objects or the storage API"],
-    "vault.": ["adapter", "use LorzoBase secrets (functions: ctx.secret)"],
-    "net.http": ["manual", "move HTTP calls from SQL into functions (ctx.fetch)"],
-    "cron.": ["adapter", "use LorzoBase jobs / function cron"],
+    "vault.": [
+      "manual",
+      "SQL cannot read LorzoBase secrets (the key never enters the database): move this logic into a function (ctx.secret); supabase:schema creates stubs that raise until ported",
+    ],
+    "net.http": [
+      "manual",
+      "move HTTP calls from SQL into functions (ctx.fetch); supabase:schema creates stubs that raise until ported",
+    ],
+    "cron.": [
+      "manual",
+      "jobs become functions (supabase:cron); SQL that (un)schedules jobs only records them",
+    ],
     "realtime.": ["manual", "use lorz.realtime_publish / realtime_row_change"],
   };
   for (const d of deps) {
     const [cat, detail] = depCat[d.dep] ?? ["manual", ""];
-    add("functions", `${d.n} functions reference ${d.dep}`, cat, detail);
+    const list = cat === "auto" ? "" : ` – ${d.names.length > 400 ? `${d.names.slice(0, 400)}…` : d.names}`;
+    add("functions", `${d.n} functions reference ${d.dep}`, cat, `${detail}${list}`);
   }
+
+  // Columns holding vault secret ids point to nothing after the move (secrets get names in LorzoBase).
+  for (const c of await q<{ col: string }>(
+    `select format('%I.%I.%I', n.nspname, c.relname, a.attname) as col
+     from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = any($1) and c.relkind in ('r','p') and a.attnum > 0 and not a.attisdropped
+       and a.atttypid = 'uuid'::regtype and a.attname ~ '(^|_)(vault_)?secret(_id)?$' order by 1`,
+    [schemas],
+  ))
+    add(
+      "secrets",
+      `${c.col} holds vault secret ids`,
+      "manual",
+      "the ids do not exist in LorzoBase – reference secrets by name (supabase:secrets prints the mapping)",
+    );
+
+  // Rows the source user cannot see are neither copied nor verified.
+  const hidden = await q<{ n: number }>(
+    `select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+     where n.nspname = any($1) and c.relkind in ('r','p') and c.relrowsecurity
+       and not ((select rolsuper or rolbypassrls from pg_roles where rolname = current_user)
+                or (pg_has_role(current_user, c.relowner, 'USAGE') and not c.relforcerowsecurity))`,
+    [schemas],
+  );
+  if (hidden[0]?.n)
+    add(
+      "source",
+      `${hidden[0].n} tables with RLS are not fully visible to this connection`,
+      "manual",
+      "connect as postgres (or a role with BYPASSRLS) – supabase:data refuses these tables",
+    );
 
   // --- triggers / extensions ----------------------------------------------------------------
   const trg = await q<{ n: number }>(
@@ -252,7 +302,26 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       "supabase:users imports ids and password hashes – no password reset needed",
     );
     if (u.anon)
-      add("auth", `${u.anon} anonymous users`, "unsupported", "anonymous sign-in is not available yet");
+      add(
+        "auth",
+        `${u.anon} anonymous users`,
+        "adapter",
+        "imported as anonymous users so their rows stay valid (they cannot resume the old session); AUTH_ANONYMOUS=true for new guests",
+      );
+    const meta = (
+      await q<{ n: number; keys: string | null }>(
+        `select count(distinct u.id)::int as n, string_agg(distinct k, ', ') as keys
+         from auth.users u, lateral jsonb_object_keys(coalesce(to_jsonb(u) -> 'raw_app_meta_data', '{}'::jsonb)) k
+         where k not in ('provider', 'providers')`,
+      )
+    )[0];
+    if (meta?.n)
+      add(
+        "auth",
+        `${meta.n} users with custom app_metadata (${meta.keys})`,
+        "manual",
+        "not migrated and not in auth.jwt(): move to an application table or tenant roles/permissions",
+      );
     if (await hasRelation(db, "auth.identities")) {
       for (const p of await q<{ provider: string; n: number }>(
         "select provider, count(*)::int as n from auth.identities where provider <> 'email' group by 1 order by 1",
@@ -260,10 +329,10 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
         add(
           "auth",
           `${p.n} ${p.provider} identities`,
-          p.provider === "google" ? "adapter" : "manual",
+          "adapter",
           p.provider === "google"
             ? "configure GOOGLE_CLIENT_ID/SECRET; accounts are imported"
-            : "provider not configured in LorzoBase yet",
+            : `add an AUTH_OIDC_PROVIDERS entry with id "${p.provider}"; accounts are imported with that provider id`,
         );
       }
     }
@@ -325,16 +394,21 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
   // --- migrations history -------------------------------------------------------------------------
   if (await hasRelation(db, "supabase_migrations.schema_migrations")) {
     const m = (
-      await q<{ n: number; latest: string }>(
-        "select count(*)::int as n, max(version) as latest from supabase_migrations.schema_migrations",
+      await q<{ n: number; latest: string; without: number }>(
+        `select count(*)::int as n, max(version) as latest,
+                count(*) filter (where jsonb_typeof(to_jsonb(m) -> 'statements') is distinct from 'array'
+                                     or jsonb_array_length(to_jsonb(m) -> 'statements') = 0)::int as without
+         from supabase_migrations.schema_migrations m`,
       )
     )[0];
     if (m)
       add(
         "schema",
-        `${m.n} Supabase migrations (latest ${m.latest})`,
-        "auto",
-        "compare with your repository to detect drift",
+        `${m.n} Supabase migrations (latest ${m.latest})${m.without ? `, ${m.without} without recorded SQL` : ""}`,
+        m.without ? "manual" : "auto",
+        m.without
+          ? "supabase:schema exports the recorded SQL; add the missing migrations from your repository, then verify with supabase:verify-schema"
+          : "supabase:schema exports exactly the SQL that ran (repositories often differ); supabase:verify-schema compares the result",
       );
   }
 

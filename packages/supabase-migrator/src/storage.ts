@@ -67,7 +67,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  *   the Storage API (Supabase keeps blobs in S3, not in Postgres).
  * - `layout: "personal"` keeps `storage.objects.owner` as owner (users must be imported
  *   first); `layout: "tenant"` takes the first path segment as tenant id (e.g.
- *   `<household_id>/photo.jpg`) – that tenant must exist in LorzoBase.
+ *   `<household_id>/photo.jpg`) – that tenant must exist in LorzoBase. Objects uploaded by the
+ *   service role have no owner and therefore need the tenant layout.
  * - Every object is verified: the SHA-256 computed while downloading must match the
  *   checksum LorzoBase stored, and the size must match Supabase's metadata.
  * - Resumable: objects already present with the same size are skipped.
@@ -86,6 +87,18 @@ export async function copyStorage(
 ): Promise<StorageCopyResult> {
   const res: StorageCopyResult = { buckets: [], objects: [], ok: true };
   if (!(await hasRelation(source, "storage.buckets"))) return res;
+  // storage.objects has RLS in Supabase: a user without BYPASSRLS would list only some objects.
+  const hidden = (
+    await source.query<{ hidden: boolean }>(
+      `select c.relrowsecurity and not ((select rolsuper or rolbypassrls from pg_roles where rolname = current_user)
+         or (pg_has_role(current_user, c.relowner, 'USAGE') and not c.relforcerowsecurity)) as hidden
+       from pg_class c where c.oid = 'storage.objects'::regclass`,
+    )
+  ).rows[0]?.hidden;
+  if (hidden)
+    throw new Error(
+      "row level security hides storage objects from the source user – connect as postgres or a role with BYPASSRLS",
+    );
   const buckets = (
     await source.query<{ id: string; public: boolean; limit: string | null; mime: string[] | null }>(
       "select id, public, file_size_limit::text as limit, allowed_mime_types as mime from storage.buckets order by id",
@@ -148,7 +161,8 @@ export async function copyStorage(
         report({
           status: "failed",
           bytes: 0,
-          detail: "object has no owner – use --layout tenant or assign an owner",
+          detail:
+            "object has no owner (uploaded by the service role) – LorzoBase buckets without tenant need an owner: use --layout tenant (tenants with the ids of the first path segment) or assign an owner",
         });
         continue;
       }

@@ -69,9 +69,9 @@ Zugriff auf die FridgeOS-Organisation im Supabase-MCP freigeben oder einen read-
 
 ### M2 – Schema übernehmen
 
-1. Die FridgeOS-Migrationen als **Anwendungsmigrationen** einspielen, als Owner-Rolle (der Migrator setzt `SET ROLE <prefix>_owner`).
+1. Das Schema mit `lorz supabase:schema` **aus der Live-Historie** exportieren (nicht aus dem Repository, siehe Probelauf unten), mit `lorz db:migrate` als Owner-Rolle einspielen und mit `lorz supabase:verify-schema` gegen die Quelle prüfen.
 2. **Grants ergänzen.** Supabase vergibt standardmäßig `EXECUTE` für alle Funktionen und Rechte auf alle Tabellen an `anon` und `authenticated`. LorzoBase vergibt bewusst nichts automatisch. `lorz supabase:grants` erzeugt eine Grant-Migration aus den tatsächlichen Quellrechten; danach auf die genutzten Ressourcen kürzen (29 RPCs, die per REST genutzten Tabellen, Hilfsfunktionen wie `is_household_member`). Der Integrationstest `data-api.test.ts` zeigt dieses Verhalten.
-3. `pg_cron`-/`pg_net`-Aufrufe aus den Migrationen werden durch Jobs-Definitionen ersetzt (eigene Migration, die `cron.*` nicht mehr referenziert).
+3. `pg_cron`-/`pg_net`-Aufrufe: Die Migrationen laufen dank Kompatibilitätsmigration durch (Jobs werden nur verzeichnet). `private.enqueue_and_dispatch_push` und `private.dispatch_camera_retention` rufen `net.http_post` und Vault auf und müssen als Functions portiert werden (`ctx.fetch`, `ctx.secret`); bis dahin brechen ihre Platzhalter laut ab.
 4. Data-API-Exposure-Datei `fridgeos.data-api.json` erzeugen: alle 29 RPCs, die Tabellen `shopping_lists`, `shopping_items`, `purchases`, `household_products`, `inventory_batches`, `recipes`, `leftovers`, `storage_locations`, `devices`, `notifications` usw. mit Spalten-Allowlists sowie `tenantColumn: "household_id"` für indexfreundliche Abfragen.
 
 ### M3 – Daten und Benutzer
@@ -95,6 +95,24 @@ Die 13 Edge Functions als LorzoBaseFunctions portieren. Reihenfolge nach Kritika
 ### Entscheidung: Haushalte bleiben Anwendungsschema
 
 FridgeOS hat ein ausgereiftes, eigenes Haushalts- und Rollenmodell (fünf Rollen, Geräteberechtigungen). Eine sofortige Umstellung auf `lorz.tenants` würde ~85 Funktionen berühren, ohne Nutzen für die Migration. Deshalb laufen Haushalte zunächst unverändert als Anwendungsschema. Die LorzoBaseMandanten können später zusätzlich genutzt werden, etwa für Billing pro Haushalt. Ein Mapping `households.id = lorz.tenants.id` ist dafür vorgesehen.
+
+## Probelauf des Migrators (30.11.2026)
+
+Quelle: lokales `supabase/postgres:17.6.1`-Image mit `auth`/`storage` in der Struktur der Live-Instanz, dem Live-Schema-Snapshot aus dem FridgeOS-Repository (Stand V4) plus den späteren Migrationen und synthetischen Daten (keine echten Benutzer oder Haushalte). Die Live-Datenbank wurde nur lesend abgefragt (Katalog, Zählungen, Prüfsummen).
+
+| Schritt                                                                   | Ergebnis                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository-Migrationen der Reihe nach                                     | **scheitert**: 15 Migrationen sind Platzhalter (Baseline `usable_core`), `add_remaining_foreign_key_indexes` verweist auf erst später angelegte Tabellen, `public.ai_providers` wird nirgends angelegt, `onboarding_operations` fehlt |
+| Live-Historie (`schema_migrations.statements`, 35 Einträge, alle mit SQL) | vollständige Quelle → `lorz supabase:schema`                                                                                                                                                                                          |
+| Schema auf LorzoBase                                                      | 69 Tabellen, 65 Funktionen, 93 Policies, 45 Trigger, 134 Indizes, 16 Enums; `supabase:verify-schema`: identisch                                                                                                                       |
+| Benutzer                                                                  | 4 von 4 (bcrypt, Google-Identität, anonym, unbestätigt), verifiziert                                                                                                                                                                  |
+| Daten                                                                     | 69 Tabellen verifiziert; Stammdaten aus Migrationen (`plans`, `ai_providers`, `ai_credit_costs`) brauchen `--truncate`                                                                                                                |
+| Dateien                                                                   | mit Eigentümer kopiert und per SHA-256 geprüft; vom Service-Role-Key hochgeladene Dateien (ohne Eigentümer) brauchen Haushalte als LorzoBase-Mandanten                                                                                |
+| Secrets                                                                   | übernommen; 5 Spalten mit Vault-IDs (`dispatch_secret_id`, `vault_secret_id`, …) müssen auf Secret-Namen umgestellt werden                                                                                                            |
+
+Behoben im Migrator dabei: Schema aus der Historie, Kompatibilitätsmigration (`extensions`, Storage-Tabellen, Platzhalter für Vault/pg_net/pg_cron), Schema-Abgleich, alle Anwendungsschemas statt nur `public` (FridgeOS hat `private`), RLS-Prüfung der Quellverbindung, locale-unabhängige Prüfsumme, Cron-Erkennung über aufgerufene Funktionen, anonyme Benutzer, `--truncate` per Primärschlüssel, Vault-ID-Zuordnung.
+
+Offen für den echten Umzug (Handarbeit, im Bericht als „manuell“): 13 Edge Functions und die 3 SQL-Funktionen mit Vault/pg_net portieren, 7 Storage-Policies auf Bucket-Regeln abbilden, Vault-ID-Spalten umstellen.
 
 ## 4. Was FridgeOS für LorzoBase lehrt (eingeflossen)
 
