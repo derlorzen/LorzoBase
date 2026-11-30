@@ -156,6 +156,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   NET_ALLOW_PRIVATE_HOSTS:
     "Hosts, die `net.http_*` trotz privater Adresse erreichen darf, durch Komma getrennt; sonst sind private Netze gesperrt.",
   NET_CONCURRENCY: "Gleichzeitige `net.http_*`-Anfragen pro Instanz.",
+  CRON_CONCURRENCY: "Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`).",
 };
 
 interface Entry {

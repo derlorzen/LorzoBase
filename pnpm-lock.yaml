@@ -52,6 +52,9 @@ importers:
       '@lorzobase/storage':
         specifier: workspace:*
         version: link:packages/storage
+      '@lorzobase/supabase-db':
+        specifier: workspace:*
+        version: link:packages/supabase-db
       '@lorzobase/supabase-migrator':
         specifier: workspace:*
         version: link:packages/supabase-migrator
@@ -649,6 +652,9 @@ importers:
       '@lorzobase/functions':
         specifier: workspace:*
         version: link:../functions
+      cron-parser:
+        specifier: 5.10.6
+        version: 5.10.6
       pg:
         specifier: 8.23.1
         version: 8.23.1

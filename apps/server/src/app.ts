@@ -38,7 +38,7 @@ import {
   StorageService,
 } from "@lorzobase/storage";
 import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
-import { NetWorker } from "@lorzobase/supabase-db";
+import { CronRunner, NetWorker } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
@@ -99,6 +99,8 @@ export interface LorzApp {
   realtime: RealtimeHub | null;
   /** pg_net compatibility worker (module supabase-db; only where background work runs). */
   net: NetWorker | null;
+  /** pg_cron compatibility (module supabase-db; only where background work runs). */
+  cron: CronRunner | null;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -525,6 +527,18 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
+  // Module supabase-db: executes pg_cron jobs (cron.job) with the owner role.
+  const cron =
+    cfg.modules.has("supabase-db") && runWorkers
+      ? new CronRunner({
+          url: cfg.DATABASE_URL,
+          ownerRole: roleNames(cfg.dbRolePrefix).owner,
+          logger,
+          concurrency: cfg.CRON_CONCURRENCY,
+          ssl: sslOption(cfg.DB_SSL),
+        })
+      : null;
+
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -833,12 +847,15 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     functions,
     realtime,
     net,
+    cron,
     async start() {
       if (jobs) await jobs.start();
       if (realtime) await realtime.start();
       if (net) await net.start();
+      if (cron) await cron.start();
     },
     async close() {
+      if (cron) await cron.stop();
       if (net) await net.stop();
       if (realtime) await realtime.stop();
       await app.close();

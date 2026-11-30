@@ -20,6 +20,8 @@ export interface TestContext {
   outbox: LogTransport["outbox"];
   dbUrl: string;
   prefix: string;
+  /** Connection string of the test database (admin). */
+  databaseUrl: string;
   storageRoot: string;
   /** Superuser connection to the test database (for assertions and fixtures). */
   admin: pg.Pool;
@@ -91,6 +93,7 @@ export async function createTestApp(
     outbox: transport.outbox,
     dbUrl,
     prefix,
+    databaseUrl: dbUrl,
     storageRoot,
     admin,
     async close() {

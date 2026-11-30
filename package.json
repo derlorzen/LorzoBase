@@ -41,6 +41,7 @@
     "@lorzobase/secrets": "workspace:*",
     "@lorzobase/server": "workspace:*",
     "@lorzobase/storage": "workspace:*",
+    "@lorzobase/supabase-db": "workspace:*",
     "@lorzobase/supabase-migrator": "workspace:*",
     "@lorzobase/tenants": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.2",

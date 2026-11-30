@@ -164,6 +164,7 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `SUPABASE_PROJECT_URL` | Text | – | Adresse des früheren Supabase-Projekts (`https://<ref>.supabase.co`): `net.http_*`-Aufrufe dorthin gehen an LorzoBase selbst (Modul `supabase-db`). |
 | `NET_ALLOW_PRIVATE_HOSTS` | Text | – | Hosts, die `net.http_*` trotz privater Adresse erreichen darf, durch Komma getrennt; sonst sind private Netze gesperrt. |
 | `NET_CONCURRENCY` | Zahl | `8` | Gleichzeitige `net.http_*`-Anfragen pro Instanz. |
+| `CRON_CONCURRENCY` | Zahl | `4` | Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`). |
 | `REALTIME_MAX_BROADCAST_BYTES` | Zahl | `65536` | Höchstgröße einer Broadcast-Nachricht. |
 
 Weitere Pflichtregeln: `LORZ_DB_ROLE_SECRET` oder die drei `DATABASE_*_URL`; `SMTP_URL` bei `MAIL_TRANSPORT=smtp`; in Produktion mit E-Mail-Bestätigung `MAIL_TRANSPORT=smtp`; `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` nur zusammen.
