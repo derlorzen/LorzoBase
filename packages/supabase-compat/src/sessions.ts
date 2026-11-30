@@ -19,16 +19,28 @@ export interface SessionRow {
 }
 
 const COLS = `s.id as session_id, s.token, s."userId" as user_id, u.email, u."emailVerified" as email_verified,
-  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at,
-  u.raw_user_meta_data as user_metadata, u.raw_app_meta_data as app_metadata`;
+  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at`;
+/** Only with the opt-in module "supabase-db", which adds these columns. */
+const META_COLS = `, u.raw_user_meta_data as user_metadata, u.raw_app_meta_data as app_metadata`;
 
 /** Direct, indexed session lookups on the auth pool (immediate revocation semantics). */
 export class SessionStore {
-  constructor(private readonly authPool: pg.Pool) {}
+  private readonly cols: string;
+
+  /**
+   * @param supabaseColumns whether auth.users has the Supabase columns (module "supabase-db"):
+   *   then user_metadata/app_metadata come from the database and sign-up data is stored.
+   */
+  constructor(
+    private readonly authPool: pg.Pool,
+    readonly supabaseColumns = false,
+  ) {
+    this.cols = supabaseColumns ? COLS + META_COLS : COLS;
+  }
 
   async byToken(token: string): Promise<SessionRow | null> {
     const { rows } = await this.authPool.query<SessionRow>(
-      `select ${COLS} from auth.sessions s join auth.users u on u.id = s."userId"
+      `select ${this.cols} from auth.sessions s join auth.users u on u.id = s."userId"
        where s.token = $1 and s."expiresAt" > now() and coalesce(u.banned, false) = false`,
       [token],
     );
@@ -37,7 +49,7 @@ export class SessionStore {
 
   async byId(id: string): Promise<SessionRow | null> {
     const { rows } = await this.authPool.query<SessionRow>(
-      `select ${COLS} from auth.sessions s join auth.users u on u.id = s."userId"
+      `select ${this.cols} from auth.sessions s join auth.users u on u.id = s."userId"
        where s.id = $1 and s."expiresAt" > now() and coalesce(u.banned, false) = false`,
       [id],
     );
@@ -49,6 +61,7 @@ export class SessionStore {
    * auth.users insert trigger moves it into raw_user_meta_data before application triggers run.
    */
   async stashSignupMetadata(email: string, data: Record<string, unknown>): Promise<void> {
+    if (!this.supabaseColumns) return;
     await this.authPool.query(
       `insert into auth.signup_metadata (email, data) values ($1, $2)
        on conflict (email) do update set data = excluded.data, created_at = now()`,

@@ -6,7 +6,7 @@ LorzoBase liest alle Einstellungen aus Umgebungsvariablen. Jede Variable kann au
 
 🔒 = geheimer Wert: wird in Logs, Diagnose und Admin-Oberfläche nie angezeigt. Am besten über `*_FILE` übergeben.
 
-Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabase-compat`, `admin`, `secrets`, `storage`, `functions`, `realtime`, `migration`, `mcp`. Nur auf ausdrücklichen Wunsch aktiv: `migration`, `mcp`.
+Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabase-compat`, `admin`, `secrets`, `storage`, `functions`, `realtime`, `migration`, `mcp`, `supabase-db`. Nur auf ausdrücklichen Wunsch aktiv: `migration`, `mcp`, `supabase-db`.
 
 ## Allgemein
 

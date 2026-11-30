@@ -25,10 +25,16 @@ export const MODULE_IDS = [
   "migration",
   /** MCP server for AI assistants at /mcp (opt-in). */
   "mcp",
+  /**
+   * Database-side Supabase compatibility for migrated projects (opt-in): Supabase columns on
+   * auth.users, pg_net (net.http_*), pg_cron (cron.schedule) and more. New installations do not
+   * need it and pay nothing for it.
+   */
+  "supabase-db",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 /** Modules that are only active when listed explicitly in LORZ_MODULES. */
-export const OPT_IN_MODULES: readonly ModuleId[] = ["migration", "mcp"];
+export const OPT_IN_MODULES: readonly ModuleId[] = ["migration", "mcp", "supabase-db"];
 
 const bool = z
   .enum(["true", "false", "1", "0", "yes", "no"])

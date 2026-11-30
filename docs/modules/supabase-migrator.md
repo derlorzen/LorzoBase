@@ -91,9 +91,13 @@ Supabase speichert jede angewendete Migration mit ihrem SQL in `supabase_migrati
 6. **Rollback** (innerhalb des Wartungsfensters): Frontend-URL zurücksetzen und die Schreibsperre in Supabase aufheben – fertig, Supabase hat den Stand vor der Umschaltung.
    **Rollback nach Freigabe** (es wurden schon Daten in LorzoBase geschrieben): dieselben Werkzeuge in Gegenrichtung gibt es bewusst nicht. Die seit der Umschaltung geänderten Tabellen per `pg_dump --data-only --table=…` aus LorzoBase exportieren und nach Prüfung von Hand einspielen. Deshalb gilt: Supabase erst abschalten, wenn LorzoBase einige Tage stabil läuft und ein Backup existiert.
 
+## Modul `supabase-db`: Supabase-SQL läuft unverändert
+
+Alles, was nur umgezogene Supabase-Projekte brauchen, steckt im Opt-in-Modul `supabase-db`. Neuinstallationen schalten es nicht ein und haben dadurch keine zusätzlichen Trigger, Tabellen oder Hintergrundprozesse. Der Analysebericht sagt, ob ein Projekt das Modul braucht.
+
 ## Trigger und Spalten von `auth.users`
 
-Supabase-Apps hängen oft Trigger an `auth.users`, etwa `on_auth_user_created`, das aus `new.raw_user_meta_data` ein Profil anlegt, oder lesen `email_confirmed_at` und `last_sign_in_at`. Mit dem Modul `supabase-compat` hat LorzoBases `auth.users` dieselben Spalten (`raw_user_meta_data`, `raw_app_meta_data`, `created_at`, `email_confirmed_at`, `confirmed_at`, `last_sign_in_at`, `phone`, `banned_until`, `deleted_at`, `is_anonymous` …). Ein Trigger, der vor allen App-Triggern läuft, hält sie mit LorzoBases eigenen Spalten synchron:
+Supabase-Apps hängen oft Trigger an `auth.users`, etwa `on_auth_user_created`, das aus `new.raw_user_meta_data` ein Profil anlegt, oder lesen `email_confirmed_at` und `last_sign_in_at`. Mit dem Opt-in-Modul `supabase-db` (`LORZ_MODULES=…,supabase-db`) hat LorzoBases `auth.users` dieselben Spalten (`raw_user_meta_data`, `raw_app_meta_data`, `created_at`, `email_confirmed_at`, `confirmed_at`, `last_sign_in_at`, `phone`, `banned_until`, `deleted_at`, `is_anonymous` …). Ein Trigger, der vor allen App-Triggern läuft, hält sie mit LorzoBases eigenen Spalten synchron:
 
 - `supabase.auth.signUp({ options: { data } })` landet in `raw_user_meta_data`, bevor App-Trigger laufen (ergänzt um `sub`, `email`, `full_name`, `avatar_url` wie bei GoTrue). `getUser()` liefert es als `user_metadata`.
 - `last_sign_in_at` wird bei jeder Anmeldung gesetzt; Login-Tracker per `UPDATE`-Trigger funktionieren wie in Supabase.

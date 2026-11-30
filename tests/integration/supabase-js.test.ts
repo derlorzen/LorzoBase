@@ -19,6 +19,10 @@ let batch: string;
 
 beforeAll(async () => {
   t = await createTestApp({
+    env: {
+      LORZ_MODULES:
+        "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,supabase-db",
+    },
     start: true,
     dataApi: fridgeExposure,
     setupSql: fridgeSql,

@@ -13,7 +13,7 @@ export interface UserImportResult {
   appMetadataKeys: string[];
   appMetadataUsers: number;
   /**
-   * Whether the target has the Supabase columns of auth.users (module supabase-compat):
+   * Whether the target has the Supabase columns of auth.users (opt-in module supabase-db):
    * raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at and phone
    * are then copied as well.
    */

@@ -31,7 +31,13 @@ const apiCalls: string[] = [];
 
 beforeAll(async () => {
   fake = await createFakeSupabase();
-  t = await createTestApp({ setupSql: (p) => `set role ${p}_owner;\n${appSchema}\nreset role;` });
+  t = await createTestApp({
+    env: {
+      LORZ_MODULES:
+        "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,supabase-db",
+    },
+    setupSql: (p) => `set role ${p}_owner;\n${appSchema}\nreset role;`,
+  });
   source = await connectSource(fake.url);
   target = new pg.Client({ connectionString: t.dbUrl });
   await target.connect();

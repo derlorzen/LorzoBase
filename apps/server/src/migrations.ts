@@ -11,6 +11,7 @@ import { MIGRATIONS_DIR as REALTIME } from "@lorzobase/realtime";
 import { MIGRATIONS_DIR as SECRETS } from "@lorzobase/secrets";
 import { MIGRATIONS_DIR as STORAGE } from "@lorzobase/storage";
 import { MIGRATIONS_DIR as COMPAT } from "@lorzobase/supabase-compat";
+import { MIGRATIONS_DIR as SUPABASE_DB } from "@lorzobase/supabase-db";
 import { MIGRATIONS_DIR as TENANTS } from "@lorzobase/tenants";
 
 /**
@@ -35,6 +36,7 @@ export function migrationSources(
     ["functions", FUNCTIONS, cfg.modules.has("functions")],
     ["realtime", REALTIME, cfg.modules.has("realtime") && cfg.modules.has("tenants")],
     ["mcp", MCP, cfg.modules.has("mcp")],
+    ["supabase-db", SUPABASE_DB, cfg.modules.has("supabase-db")],
   ];
   const platform = all
     .filter(([, , enabled]) => enabled)

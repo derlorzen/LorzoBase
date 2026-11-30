@@ -37,7 +37,7 @@ const EXTENSIONS: Record<string, [Category, string]> = {
   wrappers: ["unsupported", "foreign data wrappers are not provided"],
 };
 
-/** Columns of Supabase's auth.users that LorzoBase provides (supabase-compat migration 0002). */
+/** Columns of Supabase's auth.users that LorzoBase provides (module supabase-db, migration 0001). */
 const SUPABASE_USER_COLUMNS = new Set([
   "id",
   "email",
@@ -210,7 +210,7 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
     ],
     "auth.users": [
       "auto",
-      "auth.users exists with the same ids; supabase-compat adds the Supabase columns (raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at, phone, …)",
+      "auth.users exists with the same ids; the opt-in module supabase-db adds the Supabase columns (raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at, phone, …)",
     ],
     "storage.": ["manual", "storage schema differs: use lorz.storage_objects or the storage API"],
     "vault.": [
@@ -346,7 +346,7 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
         "copied to auth.users.raw_app_meta_data by supabase:users (readable in SQL); not part of auth.jwt() claims – code that reads auth.jwt()->'app_metadata' must read the column instead",
       );
     // Supabase apps hook into sign-ups with triggers on auth.users. They keep working when every
-    // column they read is one of the Supabase columns supabase-compat provides.
+    // column they read is one of the Supabase columns the module supabase-db provides.
     const triggers = await q<{ name: string; fn: string; cols: string[] | null; blocks: boolean }>(
       `select t.tgname as name, format('%I.%I', p.pronamespace::regnamespace, p.proname) as fn,
               p.prosrc ~* 'raise\\s+exception' and p.prosrc !~* '(new|old)\\.' as blocks,
@@ -374,7 +374,7 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
         unsupported.length ? "manual" : "auto",
         unsupported.length
           ? `reads columns LorzoBase does not provide (${unsupported.join(", ")}) – adapt the function, otherwise sign-ups fail`
-          : "recreated by the schema migration; fires on LorzoBase sign-ups (Supabase columns via supabase-compat; supabase:users pauses it during the import)",
+          : "recreated by the schema migration; fires on LorzoBase sign-ups (Supabase columns via module supabase-db; supabase:users pauses it during the import)",
       );
     }
     if (await hasRelation(db, "auth.identities")) {
