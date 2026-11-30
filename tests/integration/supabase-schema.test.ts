@@ -77,9 +77,9 @@ beforeAll(async () => {
   const root = new pg.Client({ connectionString: ADMIN_URL });
   await root.connect();
   await root.query(`create database ${sourceDb}`);
-  await root.query(`do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
-    do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
-    do $$ begin create role service_role nologin; exception when duplicate_object then null; end $$;`);
+  await root.query(`do $$ begin create role anon nologin; exception when duplicate_object or unique_violation then null; end $$;
+    do $$ begin create role authenticated nologin; exception when duplicate_object or unique_violation then null; end $$;
+    do $$ begin create role service_role nologin; exception when duplicate_object or unique_violation then null; end $$;`);
   await root.end();
   const u = new URL(ADMIN_URL);
   u.pathname = `/${sourceDb}`;

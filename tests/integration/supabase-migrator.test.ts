@@ -248,7 +248,7 @@ describe("supabase migrator", () => {
   it("refuses tables whose rows RLS hides from the source user", async () => {
     const admin = new pg.Client({ connectionString: fake.url });
     await admin.connect();
-    await admin.query(`do $$ begin create role lorz_ro_test login password 'ro-test-pw'; exception when duplicate_object then null; end $$;
+    await admin.query(`do $$ begin create role lorz_ro_test login password 'ro-test-pw'; exception when duplicate_object or unique_violation then null; end $$;
       grant usage on schema public to lorz_ro_test; grant select on all tables in schema public to lorz_ro_test;`);
     await admin.end();
     const u = new URL(fake.url);
