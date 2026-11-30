@@ -128,6 +128,7 @@ async function stubSql(
     if (!fns.length && !rels.length && !types.length) continue;
     const s = ident(schema);
     sql.push(`create schema if not exists ${s};`);
+    const start = sql.length;
     for (const t of types) {
       sql.push(
         `do $lorz$ begin create type ${s}.${ident(t.name)} as ${t.kind === "c" ? `(${t.def})` : `enum (${t.def})`}; exception when duplicate_object then null; end $lorz$;`,
@@ -198,6 +199,7 @@ end $lorz$;`,
         `create or replace function cron.unschedule(job_name text) returns boolean language sql as $lorz$ with d as (delete from cron.job where jobname = job_name returning 1) select exists (select 1 from d) $lorz$;`,
       );
       stubs.push("cron.job", "cron.schedule", "cron.unschedule");
+      guardModuleSchema(sql, schema, start);
       continue;
     }
     sql.push(
@@ -238,8 +240,32 @@ end $lorz$;`,
       );
       if (!stubs.includes(q)) stubs.push(q);
     }
+    guardModuleSchema(sql, schema, start);
   }
   return { sql, stubs };
+}
+
+/** Schemas the opt-in module supabase-db implements for real (marked by a schema comment). */
+export const SUPABASE_DB_SCHEMAS = new Set(["net", "cron", "vault"]);
+export const SUPABASE_DB_MARKER = "lorzobase:supabase-db";
+
+/**
+ * Stubs for net/cron/vault only apply when the target does not run the module supabase-db:
+ * with it, these schemas are the real implementation and must not be overwritten. The same
+ * export therefore works for targets with and without the module.
+ */
+function guardModuleSchema(sql: string[], schema: string, start: number): void {
+  if (!SUPABASE_DB_SCHEMAS.has(schema) || sql.length === start) return;
+  const statements = sql.splice(start, sql.length - start);
+  sql.push(
+    [
+      "do $lorz_guard$ begin",
+      `  if coalesce(obj_description(to_regnamespace(${lit(schema)}), 'pg_namespace'), '') <> ${lit(SUPABASE_DB_MARKER)} then`,
+      ...statements.map((stmt) => `    execute $lorz_stmt$${stmt}$lorz_stmt$;`),
+      "  end if;",
+      "end $lorz_guard$;",
+    ].join("\n"),
+  );
 }
 
 /**

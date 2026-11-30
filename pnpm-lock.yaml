@@ -646,6 +646,9 @@ importers:
       '@lorzobase/database':
         specifier: workspace:*
         version: link:../database
+      '@lorzobase/functions':
+        specifier: workspace:*
+        version: link:../functions
       pg:
         specifier: 8.23.1
         version: 8.23.1

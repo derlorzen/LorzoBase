@@ -10,6 +10,7 @@
   "dependencies": {
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "@lorzobase/functions": "workspace:*"
   }
 }

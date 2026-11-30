@@ -255,6 +255,12 @@ const baseSchema = z.object({
   REALTIME_RETENTION_HOURS: z.coerce.number().int().min(1).default(24),
   /** WebSocket rooms with free names (broadcast/presence, like public Supabase channels). */
   REALTIME_OPEN_CHANNELS: bool.default(true),
+  // --- Supabase compatibility (module supabase-db) ------------------------------------------
+  /** Former Supabase project URL: net.http_* calls to it are sent to LorzoBase itself. */
+  SUPABASE_PROJECT_URL: z.url().optional(),
+  /** Hosts net.http_* may reach although they resolve to private addresses. */
+  NET_ALLOW_PRIVATE_HOSTS: csv(""),
+  NET_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
   REALTIME_MAX_BROADCAST_BYTES: z.coerce.number().int().min(256).max(1_048_576).default(65_536),
 });
 

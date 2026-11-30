@@ -38,6 +38,7 @@ import {
   StorageService,
 } from "@lorzobase/storage";
 import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
+import { NetWorker } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
@@ -96,6 +97,8 @@ export interface LorzApp {
   backups: BackupService | null;
   functions: FunctionRuntime | null;
   realtime: RealtimeHub | null;
+  /** pg_net compatibility worker (module supabase-db; only where background work runs). */
+  net: NetWorker | null;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -507,6 +510,21 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     transform: jsonSchemaTransform,
   });
 
+  // Module supabase-db: sends requests queued by net.http_* (only where background work runs).
+  const net =
+    cfg.modules.has("supabase-db") && runWorkers
+      ? new NetWorker({
+          pool: pools.get("service"),
+          listenUrl: pools.urls.service,
+          logger,
+          supabaseUrl: cfg.SUPABASE_PROJECT_URL,
+          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
+          allowPrivateHosts: cfg.NET_ALLOW_PRIVATE_HOSTS,
+          concurrency: cfg.NET_CONCURRENCY,
+          ssl: sslOption(cfg.DB_SSL),
+        })
+      : null;
+
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -814,11 +832,14 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     backups,
     functions,
     realtime,
+    net,
     async start() {
       if (jobs) await jobs.start();
       if (realtime) await realtime.start();
+      if (net) await net.start();
     },
     async close() {
+      if (net) await net.stop();
       if (realtime) await realtime.stop();
       await app.close();
       if (jobs) await jobs.stop();

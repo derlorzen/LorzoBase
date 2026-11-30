@@ -28,6 +28,7 @@ const SECTION_DE: Record<string, string> = {
   Storage: "Storage",
   "Functions & Realtime": "Functions, Realtime und Admin",
   Backups: "Backups, Metriken und Realtime-Grenzen",
+  "Supabase compatibility (module supabase-db)": "Supabase-Kompatibilität (Modul supabase-db)",
 };
 
 /** German descriptions; every variable needs one (checked by packages/config/test/docs.test.ts). */
@@ -150,6 +151,10 @@ export const DESCRIPTIONS: Record<string, string> = {
   REALTIME_OPEN_CHANNELS:
     "WebSocket-Räume mit frei wählbaren Namen (Broadcast/Presence wie öffentliche Supabase-Channels).",
   REALTIME_MAX_BROADCAST_BYTES: "Höchstgröße einer Broadcast-Nachricht.",
+  SUPABASE_PROJECT_URL:
+    "Adresse des früheren Supabase-Projekts (`https://<ref>.supabase.co`): `net.http_*`-Aufrufe dorthin gehen an LorzoBase selbst (Modul `supabase-db`).",
+  NET_ALLOW_PRIVATE_HOSTS: "Hosts, die `net.http_*` trotz privater Adresse erreichen darf, durch Komma getrennt; sonst sind private Netze gesperrt.",
+  NET_CONCURRENCY: "Gleichzeitige `net.http_*`-Anfragen pro Instanz.",
 };
 
 interface Entry {
