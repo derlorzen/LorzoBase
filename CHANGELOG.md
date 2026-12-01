@@ -28,6 +28,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ### Behoben
 
+- Setup-Diagnose: `TRUST_PROXY` galt immer als nicht gesetzt, auch wenn der Wert griff. Ebenso `AUTH_REQUIRE_EMAIL_VERIFICATION=false`; ein leeres `CORS_ORIGINS` galt dagegen als gesetzt.
 - Migrator: Ein Lesebenutzer ohne `BYPASSRLS` sah in RLS-Tabellen nur einen Teil der Zeilen, und Kopie wie Prüfsumme meldeten trotzdem Erfolg. Solche Tabellen (und `storage.objects`) werden jetzt verweigert.
 - Migrator: Die Prüfsumme hing von der Sortierung (Collation) der Datenbanken ab; jetzt `collate "C"`.
 - Fehlende Migrationsordner eines Plattform-Moduls (z. B. falsches `LORZ_MIGRATIONS_ROOT`) galten stillschweigend als „keine Migrationen“; jetzt bricht der Start mit klarer Meldung ab.

@@ -381,6 +381,23 @@ export function configPresence(env: NodeJS.ProcessEnv = process.env): Record<str
   return out;
 }
 
+/**
+ * Which setup-relevant settings have an effective value in a loaded configuration. `false` counts as a
+ * value (`AUTH_REQUIRE_EMAIL_VERIFICATION=false`), an empty list does not. Values are never returned.
+ */
+export function loadedPresence(cfg: LorzConfig): Record<string, boolean> {
+  const values = cfg as unknown as Record<string, unknown>;
+  const out: Record<string, boolean> = {};
+  for (const k of SETUP_KEYS) {
+    const v = values[k];
+    out[k] = Array.isArray(v) ? v.length > 0 : v !== undefined && v !== "";
+  }
+  // These two are parsed into differently named fields.
+  out.LORZ_MODULES = true;
+  out.TRUST_PROXY = cfg.trustProxy !== false;
+  return out;
+}
+
 export interface LoadConfigOptions {
   env?: NodeJS.ProcessEnv;
   readFile?: (path: string) => string;
