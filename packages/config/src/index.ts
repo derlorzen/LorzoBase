@@ -165,6 +165,8 @@ const baseSchema = z.object({
   LORZ_PROJECT_DIR: z.string().optional(),
   LORZ_ADMIN_DIR: z.string().optional(),
   LORZ_MIGRATIONS_ROOT: z.string().optional(),
+  /** `iss` of access tokens and of auth.jwt(); default <PUBLIC_URL>/auth/v1. */
+  COMPAT_JWT_ISSUER: z.url().optional(),
   COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
 
   // --- Mail -------------------------------------------------------------------

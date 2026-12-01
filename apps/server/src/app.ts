@@ -557,7 +557,12 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
     ? {
-        tokens: new AccessTokens(cfg.AUTH_SECRET, cfg.PUBLIC_URL, cfg.COMPAT_JWT_TTL_SECONDS),
+        tokens: new AccessTokens(
+          cfg.AUTH_SECRET,
+          cfg.PUBLIC_URL,
+          cfg.COMPAT_JWT_TTL_SECONDS,
+          cfg.COMPAT_JWT_ISSUER,
+        ),
         sessions: new SessionStore(pools.get("auth"), cfg.modules.has("supabase-db")),
       }
     : null;

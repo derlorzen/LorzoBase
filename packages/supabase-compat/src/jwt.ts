@@ -16,13 +16,18 @@ export class AccessTokens {
   private readonly key: Uint8Array;
   readonly issuer: string;
 
+  /**
+   * @param issuer `iss` of issued tokens; default `<PUBLIC_URL>/auth/v1`. Migrated projects can
+   *   keep their former Supabase issuer (COMPAT_JWT_ISSUER) when their SQL checks it.
+   */
   constructor(
     secret: string,
     publicUrl: string,
     readonly ttlSeconds: number,
+    issuer?: string,
   ) {
     this.key = new Uint8Array(deriveKey(secret, "compat-jwt"));
-    this.issuer = new URL("/auth/v1", publicUrl).toString();
+    this.issuer = issuer ?? new URL("/auth/v1", publicUrl).toString();
   }
 
   async issue(c: {

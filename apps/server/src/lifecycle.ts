@@ -39,6 +39,11 @@ export async function runMigrations(
       try {
         await c.query(`set role "${roleNames(cfg.dbRolePrefix).owner.replace(/"/g, '""')}"`);
         await c.query("select lorz.supabase_sync_change_triggers()");
+        // auth.jwt() reports the same issuer as the access tokens.
+        await c.query(
+          "insert into lorz.supabase_settings (key, value) values ('jwt_issuer', $1) on conflict (key) do update set value = excluded.value",
+          [cfg.COMPAT_JWT_ISSUER ?? new URL("/auth/v1", cfg.PUBLIC_URL).toString()],
+        );
       } catch (err) {
         logger.warn({ err: (err as Error).message }, "postgres_changes: trigger sync failed");
       } finally {

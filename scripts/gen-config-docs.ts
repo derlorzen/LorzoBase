@@ -92,6 +92,8 @@ export const DESCRIPTIONS: Record<string, string> = {
   LORZ_PROJECT_DIR: "Projektordner mit `migrations/`, `functions/`, `data-api.json`, `lorz.config.mjs`.",
   LORZ_ADMIN_DIR: "Verzeichnis der gebauten Admin-Oberfläche (im Image bereits gesetzt).",
   LORZ_MIGRATIONS_ROOT: "Eigener Ort der Modul-Migrationen (`<pfad>/<modul>`), vor allem für Tests.",
+  COMPAT_JWT_ISSUER:
+    "Aussteller (`iss`) der Access-Tokens und von `auth.jwt()`; Standard `<PUBLIC_URL>/auth/v1`. Für umgezogene Projekte, deren SQL den alten Supabase-Aussteller prüft: `https://<ref>.supabase.co/auth/v1`.",
   COMPAT_JWT_TTL_SECONDS: "Gültigkeit der Access-Tokens (JWT) für supabase-js und das SDK.",
   MAIL_TRANSPORT: "`smtp` zum Versenden, `log` schreibt Mails nur ins Log (Entwicklung).",
   MAIL_FROM: "Absender, z. B. `Firma <no-reply@firma.de>`.",
