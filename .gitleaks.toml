@@ -1,8 +1,18 @@
-# Default gitleaks rules plus one narrow, explicitly approved exception:
-# the fixed fake publishable key used by the integration tests (not a secret).
-# Both conditions must hold (AND): the value AND a path below tests/.
+# Default gitleaks rules plus narrow, explicitly scoped exceptions for public test values
+# (not secrets). Each exception needs both conditions (AND): the exact value AND its path.
 [extend]
 useDefault = true
+
+# The default generic-api-key rule stays as is; only the published test vector of RFC 8291
+# (Web Push encryption, appendix A) is allowed, and only in its unit test.
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "RFC 8291 appendix A test vector in the web push unit test"
+condition = "AND"
+regexTarget = "line"
+regexes = ['''BTBZMqHH6r4Tts7J_aSIgg|q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94|yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw|DGv6ra1nlYgDCS1FRnbzlw''']
+paths = ['''^packages/notify/test/webpush\.test\.ts$''']
 
 [allowlist]
 description = "Fake publishable key used only by the integration tests"
