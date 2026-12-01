@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.6.0] – 2026-12-01
+
+Supabase-Projekte ziehen mit einem Befehl um und laufen danach ohne Codeänderung: Modul `supabase-db` (pg_net, pg_cron, Vault, `postgres_changes`, Storage-Policies, Service-Key, Edge Functions in Deno) und die Konto-Abläufe von supabase-js. Neuinstallationen ohne das Modul bleiben unverändert schlank. Hinweise zum Update: [Updates](docs/operations/upgrade.md#05--06).
+
 ### Hinzugefügt
 
 - Supabase-Migrator: **`lorz supabase:schema`** exportiert das Schema aus der Migrationshistorie, die Supabase tatsächlich ausgeführt hat (`supabase_migrations.schema_migrations.statements`), statt aus Repository-Dateien, die oft abweichen. Dazu eine Kompatibilitätsmigration: Schema `extensions` mit den portablen Erweiterungen und Supabase-`search_path`, Storage-Tabellen für Bucket- und Policy-Migrationen, Platzhalter für benutzte Vault- und pg_net-Objekte, die beim Aufruf laut abbrechen, und pg_cron-Funktionen, die Jobs nur verzeichnen.

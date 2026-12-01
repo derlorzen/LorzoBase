@@ -9,6 +9,19 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## 0.5 → 0.6
+
+Ohne das neue Modul `supabase-db` ändert sich an Datenbank und Betrieb nichts: keine neuen Migrationen, keine neuen Prozesse. Diese Punkte betreffen die Supabase-Kompatibilität (`/auth/v1`, supabase-js):
+
+| Punkt                                                          | Was tun                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Mail-Links von supabase-js führen in die App**               | Passwort-Reset und Registrierungsbestätigung über `/auth/v1` enden jetzt wie bei Supabase auf `redirectTo` bzw. der Site URL – mit Sitzung, supabase-js meldet `PASSWORD_RECOVERY`. Bisher führte der Reset-Link fest auf `<PUBLIC_URL>/reset-password`. `COMPAT_SITE_URL` setzen, wenn die App nicht unter dem ersten Eintrag von `CORS_ORIGINS` läuft; zusätzliche Ziele (z. B. App-Schemas) in `COMPAT_REDIRECT_URLS`. Die Abläufe unter `/api/auth` sind unverändert. |
+| **`updateUser({ password })` beendet andere Sitzungen**        | Die aktuelle Sitzung bleibt; andere Geräte melden sich mit dem neuen Passwort an.                                                                                                                                                                                                                                                                                                                                                                                         |
+| **Modul `supabase-db`** (nur für umgezogene Supabase-Projekte) | Aktivieren mit `LORZ_MODULES=…,supabase-db`. Legt die Schemas `net`, `cron`, `vault`, `storage` und Spalten in `auth.users` an (Migrationen `supabase-db/0001`–`0007`; `0007` erst, wenn auch Storage aktiv ist). Der Umzug selbst: `lorz supabase:migrate` ([Doku](../modules/supabase-migrator.md)).                                                                                                                                                                    |
+| **Image wird größer**                                          | Deno 2.9 für Supabase Edge Functions ist enthalten (amd64 und arm64). Es startet nur, wenn `LORZ_EDGE_FUNCTIONS_DIR` gesetzt ist und eine Funktion aufgerufen wird.                                                                                                                                                                                                                                                                                                       |
+
+Alle neuen Variablen mit Standardwerten: [Konfiguration](../reference/configuration.md).
+
 ## 0.3 → 0.5
 
 0.5.0 enthält die Roadmap-Stufen 0.4 (Komfort) und 0.5 (Betrieb). Es gibt keine Änderungen, die bestehende Clients brechen. Diese Punkte bitte prüfen:

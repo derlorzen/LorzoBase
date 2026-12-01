@@ -12,7 +12,7 @@ LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Au
 | Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
 | Lizenz          | AGPL-3.0                                           |
 
-> Status: **0.5.0**. Billing und Entitlements folgen als optionales Paket laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
+> Status: **0.6.0**. Billing und Entitlements folgen als optionales Paket laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
 
 ## Schnellstart
 

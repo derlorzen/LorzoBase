@@ -38,6 +38,10 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 ~~Storage-Snapshot mit Konsistenzmarke~~ erledigt, ~~automatischer Restore-Test im Job~~ erledigt, ~~PITR-Doku (pgBackRest/WAL-G)~~ erledigt, ~~MCP-Server (read-only Standard, Bestätigung + Audit für Schreibaktionen)~~ erledigt, ~~Assistent für SMTP/Domain im Admin~~ erledigt.
 
+## ✅ 0.6 – Supabase-Umzug ohne Codeänderung (veröffentlicht 01.12.2026)
+
+`lorz supabase:migrate` (ein Befehl, jeder Schritt verifiziert) · Opt-in-Modul `supabase-db`: `auth.users`-Spalten, pg_net, pg_cron, Vault mit gleichen IDs, Realtime `postgres_changes`, `auth.jwt()` wie Supabase, Storage-Policies, Service-Key, Edge Functions in Deno · supabase-js-Konto-Abläufe (`updateUser`, Mail-Links mit `redirectTo`, PKCE, `auth.admin.*`). Geprüft gegen drei reale Supabase-Projekte.
+
 ## 1.0 – Stabilisierung (nächste Stufe)
 
 Vollständige Security-Review (extern), Last- und Restore-Tests auf ARM64 (Oracle Ampere A1), stabile API (v1) mit Deprecation-Policy, Dokumentationsportal.
