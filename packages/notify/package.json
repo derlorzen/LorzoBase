@@ -1,0 +1,21 @@
+{
+  "name": "@lorzobase/notify",
+  "version": "0.6.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lorzobase/core": "workspace:*",
+    "@lorzobase/database": "workspace:*",
+    "@lorzobase/functions": "workspace:*",
+    "@lorzobase/http": "workspace:*",
+    "@lorzobase/mail": "workspace:*",
+    "fastify": "5.12.8",
+    "jose": "6.2.18",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  }
+}

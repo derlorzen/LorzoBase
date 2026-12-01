@@ -7,6 +7,7 @@ import { MIGRATIONS_DIR as CORE, type MigrationSource, roleNames } from "@lorzob
 import { MIGRATIONS_DIR as FUNCTIONS } from "@lorzobase/functions";
 import { MIGRATIONS_DIR as MAIL } from "@lorzobase/mail";
 import { MIGRATIONS_DIR as MCP } from "@lorzobase/mcp";
+import { MIGRATIONS_DIR as NOTIFY } from "@lorzobase/notify";
 import { MIGRATIONS_DIR as REALTIME } from "@lorzobase/realtime";
 import { MIGRATIONS_DIR as SECRETS } from "@lorzobase/secrets";
 import { MIGRATIONS_DIR as STORAGE } from "@lorzobase/storage";
@@ -37,6 +38,7 @@ export function migrationSources(
     ["realtime", REALTIME, cfg.modules.has("realtime") && cfg.modules.has("tenants")],
     ["mcp", MCP, cfg.modules.has("mcp")],
     ["supabase-db", SUPABASE_DB, cfg.modules.has("supabase-db")],
+    ["notify", NOTIFY, cfg.modules.has("notify")],
   ];
   const storage = all.find(([m]) => m === "storage")?.[2] ?? false;
   // Parts of supabase-db that build on other modules wait until those are enabled.

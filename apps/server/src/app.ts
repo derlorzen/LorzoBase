@@ -27,6 +27,13 @@ import { mapPgError, Pools, roleNames, sslOption } from "@lorzobase/database";
 import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from "@lorzobase/functions";
 import { Jobs } from "@lorzobase/jobs";
 import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzobase/mail";
+import {
+  DEFAULT_PUSH_HOSTS,
+  NotifyWorker,
+  registerPushRoutes,
+  resolveVapidKeys,
+  vapidSubject,
+} from "@lorzobase/notify";
 import { PermissionCatalog } from "@lorzobase/permissions";
 import { RealtimeHub, Rooms, registerRealtimeRoutes, registerRealtimeSockets } from "@lorzobase/realtime";
 import { KeyRing, SecretStore } from "@lorzobase/secrets";
@@ -101,6 +108,7 @@ export interface LorzApp {
   realtime: RealtimeHub | null;
   /** pg_net compatibility worker (module supabase-db; only where background work runs). */
   net: NetWorker | null;
+  notify: NotifyWorker | null;
   /** pg_cron compatibility (module supabase-db; only where background work runs). */
   cron: CronRunner | null;
   /** postgres_changes for supabase-js (module supabase-db; where WebSockets are served). */
@@ -545,6 +553,35 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
+  // Module notify: web push and app mails queued in lorz.notify_outbox.
+  const pushHosts = [...DEFAULT_PUSH_HOSTS, ...cfg.PUSH_ALLOWED_HOSTS];
+  const vapid = cfg.modules.has("notify")
+    ? await resolveVapidKeys({
+        pool: pools.get("service"),
+        publicKey: cfg.PUSH_VAPID_PUBLIC_KEY,
+        privateKey: cfg.PUSH_VAPID_PRIVATE_KEY,
+        keyring,
+        logger,
+      })
+    : null;
+  const notify =
+    cfg.modules.has("notify") && runWorkers
+      ? new NotifyWorker({
+          pool: pools.get("service"),
+          listenUrl: pools.urls.service,
+          logger,
+          mailer,
+          vapid: vapid
+            ? { ...vapid, subject: vapidSubject(cfg.PUSH_VAPID_SUBJECT, cfg.MAIL_FROM, cfg.PUBLIC_URL) }
+            : null,
+          pushHosts,
+          concurrency: cfg.NOTIFY_CONCURRENCY,
+          maxAttempts: cfg.NOTIFY_MAX_ATTEMPTS,
+          retentionDays: cfg.NOTIFY_RETENTION_DAYS,
+          ssl: sslOption(cfg.DB_SSL),
+        })
+      : null;
+
   // Module supabase-db: postgres_changes for supabase-js channels (where WebSockets are served).
   const pgChanges =
     cfg.modules.has("supabase-db") && cfg.modules.has("realtime") && cfg.LORZ_MODE !== "worker"
@@ -884,6 +921,12 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       corsOrigins: cfg.CORS_ORIGINS,
     });
   if (functions) registerFunctionRoutes(app, functions, { bodyLimit: cfg.BODY_LIMIT_BYTES, pools });
+  if (cfg.modules.has("notify"))
+    registerPushRoutes(app, {
+      pool: pools.get("service"),
+      publicKey: () => vapid?.publicKey ?? null,
+      pushHosts,
+    });
   if (realtime) {
     registerRealtimeRoutes(app, realtime);
     const rooms = new Rooms(
@@ -961,6 +1004,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     functions,
     realtime,
     net,
+    notify,
     cron,
     pgChanges,
     edge,
@@ -968,6 +1012,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       if (jobs) await jobs.start();
       if (realtime) await realtime.start();
       if (net) await net.start();
+      if (notify) await notify.start();
       if (cron) await cron.start();
       if (pgChanges) await pgChanges.start();
       edge?.start();
@@ -977,6 +1022,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       if (pgChanges) await pgChanges.stop();
       if (cron) await cron.stop();
       if (net) await net.stop();
+      if (notify) await notify.stop();
       if (realtime) await realtime.stop();
       await app.close();
       if (jobs) await jobs.stop();

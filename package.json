@@ -35,6 +35,7 @@
     "@lorzobase/database": "workspace:*",
     "@lorzobase/functions": "workspace:*",
     "@lorzobase/mail": "workspace:*",
+    "@lorzobase/notify": "workspace:*",
     "@lorzobase/permissions": "workspace:*",
     "@lorzobase/realtime": "workspace:*",
     "@lorzobase/sdk": "workspace:*",

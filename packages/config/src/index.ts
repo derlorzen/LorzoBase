@@ -31,10 +31,15 @@ export const MODULE_IDS = [
    * need it and pay nothing for it.
    */
   "supabase-db",
+  /**
+   * Web push and app mails sent from SQL, functions or triggers (opt-in): outbox with retries,
+   * scheduling and deduplication. Without it no worker, connection or table exists.
+   */
+  "notify",
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 /** Modules that are only active when listed explicitly in LORZ_MODULES. */
-export const OPT_IN_MODULES: readonly ModuleId[] = ["migration", "mcp", "supabase-db"];
+export const OPT_IN_MODULES: readonly ModuleId[] = ["migration", "mcp", "supabase-db", "notify"];
 
 const bool = z
   .enum(["true", "false", "1", "0", "yes", "no"])
@@ -283,6 +288,21 @@ const baseSchema = z.object({
   EDGE_FUNCTIONS_MAX: z.coerce.number().int().min(1).max(200).default(20),
   /** pg_cron jobs running at the same time per instance. */
   CRON_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
+
+  // --- Module notify (web push, app mails) ------------------------------------
+  /** VAPID key pair (base64url); without it a pair is generated and sealed with LORZ_MASTER_KEYS. */
+  PUSH_VAPID_PUBLIC_KEY: z.string().max(200).optional(),
+  PUSH_VAPID_PRIVATE_KEY: z.string().max(200).optional(),
+  /** Contact for push services (mailto: or https:); default: MAIL_FROM address. */
+  PUSH_VAPID_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:\/\/)/, "must start with mailto: or https://")
+    .optional(),
+  /** Additional push service hosts (besides the browsers' own), e.g. for self-hosted services. */
+  PUSH_ALLOWED_HOSTS: csv(""),
+  NOTIFY_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
+  NOTIFY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(6),
+  NOTIFY_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).default(14),
   REALTIME_MAX_BROADCAST_BYTES: z.coerce.number().int().min(256).max(1_048_576).default(65_536),
 });
 
@@ -349,6 +369,7 @@ export const SECRET_KEYS = [
   "COMPAT_SERVICE_ROLE_KEYS",
   "SMTP_URL",
   "LORZ_MASTER_KEYS",
+  "PUSH_VAPID_PRIVATE_KEY",
   "STORAGE_S3_SECRET_ACCESS_KEY",
   "STORAGE_FTP_URL",
   "STORAGE_SFTP_URL",

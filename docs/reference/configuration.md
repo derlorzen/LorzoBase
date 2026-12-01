@@ -6,7 +6,7 @@ LorzoBase liest alle Einstellungen aus Umgebungsvariablen. Jede Variable kann au
 
 🔒 = geheimer Wert: wird in Logs, Diagnose und Admin-Oberfläche nie angezeigt. Am besten über `*_FILE` übergeben.
 
-Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabase-compat`, `admin`, `secrets`, `storage`, `functions`, `realtime`, `migration`, `mcp`, `supabase-db`. Nur auf ausdrücklichen Wunsch aktiv: `migration`, `mcp`, `supabase-db`.
+Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabase-compat`, `admin`, `secrets`, `storage`, `functions`, `realtime`, `migration`, `mcp`, `supabase-db`, `notify`. Nur auf ausdrücklichen Wunsch aktiv: `migration`, `mcp`, `supabase-db`, `notify`.
 
 ## Allgemein
 
@@ -174,6 +174,18 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `EDGE_FUNCTIONS_IDLE_SECONDS` | Zahl | `300` | Ein Funktionsprozess wird nach so vielen Sekunden ohne Aufruf beendet. |
 | `EDGE_FUNCTIONS_MAX` | Zahl | `20` | Höchstzahl gleichzeitig laufender Funktionsprozesse pro Instanz. |
 | `CRON_CONCURRENCY` | Zahl | `4` | Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`). |
+
+## Module notify (web push, app mails)
+
+| Variable | Typ | Standard | Beschreibung |
+| --- | --- | --- | --- |
+| `PUSH_VAPID_PUBLIC_KEY` | Text | – | Öffentlicher VAPID-Schlüssel für Web Push (base64url, Modul `notify`). Ohne Schlüsselpaar erzeugt LorzoBase eines und speichert den privaten Teil mit `LORZ_MASTER_KEYS` versiegelt. Erzeugen: `lorz push:keys`. |
+| `PUSH_VAPID_PRIVATE_KEY` 🔒 | Text | – | Privater VAPID-Schlüssel (base64url) zu `PUSH_VAPID_PUBLIC_KEY`. |
+| `PUSH_VAPID_SUBJECT` | Text | – | Kontakt für die Push-Dienste (`mailto:` oder `https://`). Standard: die Adresse aus `MAIL_FROM`, sonst `PUBLIC_URL`. |
+| `PUSH_ALLOWED_HOSTS` | Text | – | Weitere erlaubte Push-Dienste (Hosts, `*.` für Subdomains), kommagetrennt. Die Dienste von Chrome, Edge, Firefox, Safari und Windows sind immer erlaubt; andere Endpunkte werden abgelehnt. |
+| `NOTIFY_CONCURRENCY` | Zahl | `8` | Gleichzeitig versendete Nachrichten (Push und Mail) pro Instanz (Modul `notify`). |
+| `NOTIFY_MAX_ATTEMPTS` | Zahl | `6` | Versuche pro Nachricht, bevor sie als `failed` gilt (Abstände 1 min, 4 min, 16 min, ~1 h, ~4 h, dann 6 h). |
+| `NOTIFY_RETENTION_DAYS` | Zahl | `14` | So lange bleiben versendete und endgültig fehlgeschlagene Nachrichten in `lorz.notify_outbox`. |
 | `REALTIME_MAX_BROADCAST_BYTES` | Zahl | `65536` | Höchstgröße einer Broadcast-Nachricht. |
 
 Weitere Pflichtregeln: `LORZ_DB_ROLE_SECRET` oder die drei `DATABASE_*_URL`; `SMTP_URL` bei `MAIL_TRANSPORT=smtp`; in Produktion mit E-Mail-Bestätigung `MAIL_TRANSPORT=smtp`; `GOOGLE_CLIENT_ID` und `GOOGLE_CLIENT_SECRET` nur zusammen.

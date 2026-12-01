@@ -17,6 +17,7 @@
 | [Datenbank-Ansicht und Tabelleneditor](modules/database-browser.md) | Schema, Daten, lesendes SQL, Tabellen und Zeilen bearbeiten             |
 | [Projekte und CLI](modules/projects-cli.md)                         | Projektordner, Anwendungsmodule, `lorz`-Befehle, `db:diff`, supabase-js |
 | [React-Hooks](modules/react.md)                                     | `@lorzobase/react`                                                      |
+| [Push und App-Mails](modules/notify.md)                             | Web Push und eigene Mails aus SQL, mit Warteschlange (opt-in)           |
 | [MCP-Server](modules/mcp.md)                                        | Zugriff für KI-Assistenten (opt-in)                                     |
 | [Supabase-Migrator](modules/supabase-migrator.md)                   | Einmaliger Umzug von Supabase (opt-in)                                  |
 

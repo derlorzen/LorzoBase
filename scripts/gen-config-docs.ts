@@ -172,6 +172,18 @@ export const DESCRIPTIONS: Record<string, string> = {
   EDGE_FUNCTIONS_IDLE_SECONDS: "Ein Funktionsprozess wird nach so vielen Sekunden ohne Aufruf beendet.",
   EDGE_FUNCTIONS_MAX: "Höchstzahl gleichzeitig laufender Funktionsprozesse pro Instanz.",
   CRON_CONCURRENCY: "Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`).",
+  PUSH_VAPID_PUBLIC_KEY:
+    "Öffentlicher VAPID-Schlüssel für Web Push (base64url, Modul `notify`). Ohne Schlüsselpaar erzeugt LorzoBase eines und speichert den privaten Teil mit `LORZ_MASTER_KEYS` versiegelt. Erzeugen: `lorz push:keys`.",
+  PUSH_VAPID_PRIVATE_KEY: "Privater VAPID-Schlüssel (base64url) zu `PUSH_VAPID_PUBLIC_KEY`.",
+  PUSH_VAPID_SUBJECT:
+    "Kontakt für die Push-Dienste (`mailto:` oder `https://`). Standard: die Adresse aus `MAIL_FROM`, sonst `PUBLIC_URL`.",
+  PUSH_ALLOWED_HOSTS:
+    "Weitere erlaubte Push-Dienste (Hosts, `*.` für Subdomains), kommagetrennt. Die Dienste von Chrome, Edge, Firefox, Safari und Windows sind immer erlaubt; andere Endpunkte werden abgelehnt.",
+  NOTIFY_CONCURRENCY: "Gleichzeitig versendete Nachrichten (Push und Mail) pro Instanz (Modul `notify`).",
+  NOTIFY_MAX_ATTEMPTS:
+    "Versuche pro Nachricht, bevor sie als `failed` gilt (Abstände 1 min, 4 min, 16 min, ~1 h, ~4 h, dann 6 h).",
+  NOTIFY_RETENTION_DAYS:
+    "So lange bleiben versendete und endgültig fehlgeschlagene Nachrichten in `lorz.notify_outbox`.",
 };
 
 interface Entry {

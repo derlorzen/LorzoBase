@@ -2,6 +2,8 @@
 
 LorzoBase verschickt Systemmails (Bestätigung, Passwort, Einladung, Magic Link, Anmeldecode, Kontosperre) über SMTP. Gespeichert werden nur Metadaten: Vorlage, Sprache, **Hash** und Domain des Empfängers, Status, Versuche und Fehler – nie Adressen oder Inhalte.
 
+Eigene Mails der App (Benachrichtigungen, Erinnerungen) verschickt das Modul [`notify`](notify.md) mit `lorz.send_mail` über denselben Versand, mit Warteschlange und Wiederholungen.
+
 ## Konfiguration
 
 | Variable              | Bedeutung                                                                               |

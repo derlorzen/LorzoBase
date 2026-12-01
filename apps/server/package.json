@@ -31,6 +31,7 @@
     "@lorzobase/mail": "workspace:*",
     "@lorzobase/mcp": "workspace:*",
     "@lorzobase/supabase-db": "workspace:*",
+    "@lorzobase/notify": "workspace:*",
     "@lorzobase/permissions": "workspace:*",
     "@lorzobase/realtime": "workspace:*",
     "@lorzobase/secrets": "workspace:*",

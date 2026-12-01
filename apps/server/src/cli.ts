@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { ConfigError, loadConfig } from "@lorzobase/config";
 import { createLogger } from "@lorzobase/core";
 import { Pools } from "@lorzobase/database";
+import { generateVapidKeys } from "@lorzobase/notify";
 import { KeyRing, SecretStore } from "@lorzobase/secrets";
 import {
   analyze,
@@ -94,6 +95,7 @@ backups (pg_dump/pg_restore, stored via BACKUP_DRIVER)
 
 secrets
   secrets:generate-key           print a new master key entry for LORZ_MASTER_KEYS
+  push:keys                      print a new VAPID key pair (module notify; optional with LORZ_MASTER_KEYS)
   secrets:rewrap                 re-encrypt all data keys with the active master key (after rotation)`;
 
 const [command, ...rest] = process.argv.slice(2);
@@ -152,6 +154,11 @@ export default [];
 async function main() {
   if (command === "secrets:generate-key") {
     console.log(KeyRing.generate());
+    return;
+  }
+  if (command === "push:keys") {
+    const k = generateVapidKeys();
+    console.log(`PUSH_VAPID_PUBLIC_KEY=${k.publicKey}\nPUSH_VAPID_PRIVATE_KEY=${k.privateKey}`);
     return;
   }
   if (command === "init") {

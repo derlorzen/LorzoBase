@@ -34,6 +34,9 @@ importers:
       '@lorzobase/mail':
         specifier: workspace:*
         version: link:packages/mail
+      '@lorzobase/notify':
+        specifier: workspace:*
+        version: link:packages/notify
       '@lorzobase/permissions':
         specifier: workspace:*
         version: link:packages/permissions
@@ -212,6 +215,9 @@ importers:
       '@lorzobase/mcp':
         specifier: workspace:*
         version: link:../../packages/mcp
+      '@lorzobase/notify':
+        specifier: workspace:*
+        version: link:../../packages/notify
       '@lorzobase/permissions':
         specifier: workspace:*
         version: link:../../packages/permissions
@@ -474,6 +480,36 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/notify:
+    dependencies:
+      '@lorzobase/core':
+        specifier: workspace:*
+        version: link:../core
+      '@lorzobase/database':
+        specifier: workspace:*
+        version: link:../database
+      '@lorzobase/functions':
+        specifier: workspace:*
+        version: link:../functions
+      '@lorzobase/http':
+        specifier: workspace:*
+        version: link:../http
+      '@lorzobase/mail':
+        specifier: workspace:*
+        version: link:../mail
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
+      jose:
+        specifier: 6.2.18
+        version: 6.2.18
       pg:
         specifier: 8.23.1
         version: 8.23.1

@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Hinzugefügt
+
+- **Modul `notify` (opt-in): Web Push und App-Mails** – `lorz.send_push`, `lorz.send_mail` und `lorz.send_mail_to_user` aus SQL, Functions oder Triggern. Eine gemeinsame Warteschlange, transaktional (Rollback sendet nichts), per `NOTIFY` geweckt statt gepollt, über alle Instanzen genau einmal, Wiederholungen mit Backoff, Zeitplanung (`p_send_at`) und Deduplizierung (`p_dedupe_key`). Push an alle Geräte eines Benutzers nach RFC 8291/8292, ohne zusätzliche Abhängigkeit und gegen die RFC-Testvektoren geprüft; VAPID-Schlüssel werden erzeugt und mit dem Master-Key versiegelt; abgelaufene Geräte werden entfernt; nur bekannte Push-Dienste (kein SSRF). Browser-Seite im SDK: `client.push.subscribe`, `unsubscribe`, `devices`; `lorz push:keys`. App-Mails nutzen Versand, Zustellprotokoll und Sperrliste der Plattform. Ersetzt den Eigenbau (Abo-Tabellen, Schlüssel, Versand-Functions, Retry, Cron) der geprüften Apps ([Doku](docs/modules/notify.md)).
+
 ## [0.6.0] – 2026-12-01
 
 Supabase-Projekte ziehen mit einem Befehl um und laufen danach ohne Codeänderung: Modul `supabase-db` (pg_net, pg_cron, Vault, `postgres_changes`, Storage-Policies, Service-Key, Edge Functions in Deno) und die Konto-Abläufe von supabase-js. Neuinstallationen ohne das Modul bleiben unverändert schlank. Hinweise zum Update: [Updates](docs/operations/upgrade.md#05--06).

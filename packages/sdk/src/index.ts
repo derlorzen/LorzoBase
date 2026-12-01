@@ -336,7 +336,78 @@ export function createClient(options: ClientOptions) {
     userChannel: (userId: string, topic: string) => `user:${userId}:${topic}`,
   };
 
-  return { auth, tenants, database, storage, functions, realtime, from: database.from, rpc: database.rpc };
+  /** Web push (module notify). Call from the page; the service worker shows the messages. */
+  const g = globalThis as unknown as {
+    navigator?: object;
+    PushManager?: unknown;
+    Notification?: { requestPermission(): Promise<string> };
+  };
+  const push = {
+    /** Whether this browser supports web push at all. */
+    supported: () =>
+      Boolean(g.navigator && "serviceWorker" in g.navigator && g.PushManager !== undefined && g.Notification),
+    /**
+     * Asks for permission (call from a click handler), subscribes this browser and stores the
+     * subscription for the signed-in user. Returns false if the user declined.
+     */
+    subscribe: async (registration: PushRegistration): Promise<boolean> => {
+      if ((await g.Notification?.requestPermission()) !== "granted") return false;
+      const { publicKey } = await get<{ publicKey: string }>("/api/v1/push/public-key");
+      const raw = atob(publicKey.replace(/-/g, "+").replace(/_/g, "/"));
+      const key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+      const sub =
+        (await registration.pushManager.getSubscription()) ??
+        (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }));
+      await send("POST", "/api/v1/push/subscriptions", sub.toJSON());
+      return true;
+    },
+    /** Unsubscribes this browser and removes it on the server. */
+    unsubscribe: async (registration: PushRegistration): Promise<void> => {
+      const sub = await registration.pushManager.getSubscription();
+      if (!sub) return;
+      await send("DELETE", "/api/v1/push/subscriptions", { endpoint: sub.endpoint });
+      await sub.unsubscribe();
+    },
+    /** The signed-in user's devices (push service host, created, last delivery). */
+    devices: () =>
+      get<{
+        items: {
+          id: string;
+          service: string;
+          user_agent: string | null;
+          created_at: string;
+          last_success_at: string | null;
+        }[];
+      }>("/api/v1/push/subscriptions"),
+  };
+
+  return {
+    auth,
+    tenants,
+    database,
+    storage,
+    functions,
+    realtime,
+    push,
+    from: database.from,
+    rpc: database.rpc,
+  };
 }
 
 export type LorzClient = ReturnType<typeof createClient>;
+
+/** The parts of a browser ServiceWorkerRegistration the push helpers use. */
+export interface PushRegistration {
+  pushManager: {
+    getSubscription(): Promise<BrowserPushSubscription | null>;
+    subscribe(o: {
+      userVisibleOnly: boolean;
+      applicationServerKey: Uint8Array;
+    }): Promise<BrowserPushSubscription>;
+  };
+}
+export interface BrowserPushSubscription {
+  endpoint: string;
+  toJSON(): unknown;
+  unsubscribe(): Promise<boolean>;
+}

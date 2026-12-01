@@ -6,6 +6,12 @@ import { type Locale, renderTemplate, type TemplateId, type TemplateVars } from 
 
 export * from "./dns";
 export * from "./templates";
+
+const escapeHtml = (v: string) =>
+  v.replace(
+    /[&<>"']/g,
+    (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string,
+  );
 export const MIGRATIONS_DIR = new URL("../migrations", import.meta.url).pathname;
 
 export interface OutgoingMail {
@@ -13,6 +19,7 @@ export interface OutgoingMail {
   subject: string;
   text: string;
   html: string;
+  replyTo?: string;
 }
 
 export interface MailTransport {
@@ -155,6 +162,56 @@ export class Mailer {
     }
     await this.log(template, loc, recipientHash, domain, "failed", max, lastError);
     return "failed";
+  }
+
+  /**
+   * One delivery attempt of an app mail (module notify, which retries). Suppression and the
+   * metadata log work as for platform mails; a failure is logged only when it is `final`.
+   * Without `html`, the text is wrapped in the platform layout.
+   */
+  async sendMessage(
+    m: { to: string; subject: string; text: string; html?: string; replyTo?: string; tag: string },
+    final: boolean,
+  ): Promise<{ status: "sent" | "suppressed" | "failed"; error?: string }> {
+    const recipient = m.to.trim().toLowerCase();
+    const recipientHash = sha256Hex(recipient);
+    const domain = recipient.split("@")[1] ?? "";
+    const template = `app:${m.tag}`;
+    const locale = this.opts.defaultLocale;
+    if (await this.isSuppressed(recipientHash)) {
+      await this.log(
+        template,
+        locale,
+        recipientHash,
+        domain,
+        "suppressed",
+        1,
+        "recipient suppressed after repeated failures",
+      );
+      return { status: "suppressed", error: "recipient suppressed after repeated failures" };
+    }
+    const html =
+      m.html ??
+      `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(m.subject)}</title></head><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#111827;max-width:560px;margin:0 auto;padding:24px">${m.text
+        .split(/\n{2,}/)
+        .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
+        .join("")}<p style="color:#9ca3af;font-size:12px">${escapeHtml(this.opts.appName)}</p></body></html>`;
+    try {
+      const res = await this.opts.transport.send({
+        to: recipient,
+        subject: m.subject,
+        text: m.text,
+        html,
+        ...(m.replyTo ? { replyTo: m.replyTo } : {}),
+        from: this.opts.from,
+      });
+      await this.log(template, locale, recipientHash, domain, "sent", 1, null, res.messageId ?? null);
+      return { status: "sent" };
+    } catch (err) {
+      const error = safeMailError(err);
+      if (final) await this.log(template, locale, recipientHash, domain, "failed", 1, error);
+      return { status: "failed", error };
+    }
   }
 
   private async isSuppressed(recipientHash: string): Promise<boolean> {

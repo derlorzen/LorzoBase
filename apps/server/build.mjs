@@ -48,6 +48,7 @@ const modules = {
   realtime: "realtime",
   mcp: "mcp",
   "supabase-db": "supabase-db",
+  notify: "notify",
 };
 for (const [name, pkg] of Object.entries(modules)) {
   cpSync(join(root, "packages", pkg, "migrations"), join(out, "migrations", name), { recursive: true });
