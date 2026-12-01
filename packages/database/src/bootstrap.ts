@@ -71,6 +71,21 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
       GROUP_ROLES.service,
       superuser ? "NOLOGIN NOINHERIT BYPASSRLS" : "NOLOGIN NOINHERIT",
     );
+    // The Supabase service key (module supabase-db) must bypass RLS like in Supabase. A
+    // service_role that already existed without BYPASSRLS would make it silently respect RLS.
+    if (opts.apiMayActAsService) {
+      const r = await client.query<{ bypass: boolean }>(
+        "select rolbypassrls as bypass from pg_roles where rolname = $1",
+        [GROUP_ROLES.service],
+      );
+      if (r.rows[0] && !r.rows[0].bypass) {
+        if (superuser) await q(`ALTER ROLE ${quoteIdent(GROUP_ROLES.service)} BYPASSRLS`);
+        else
+          opts.logger?.error(
+            `role ${GROUP_ROLES.service} lacks BYPASSRLS: requests with the Supabase service key respect RLS instead of bypassing it. Run as superuser: ALTER ROLE ${GROUP_ROLES.service} BYPASSRLS`,
+          );
+      }
+    }
 
     await ensureRole(names.owner, "NOLOGIN");
     await ensureRole(names.api, "LOGIN NOINHERIT", deriveRolePassword(opts.roleSecret, names.api));

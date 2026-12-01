@@ -37,6 +37,7 @@ Supabase-Projekte ziehen mit einem Befehl um und laufen danach ohne Codeänderun
 
 ### Behoben
 
+- `supabase-db`: Gab es die Rolle `service_role` schon ohne `BYPASSRLS` (z. B. von Hand oder aus einem fremden Dump angelegt), beachtete der Service-Key stillschweigend RLS. Der Bootstrap setzt das Attribut jetzt (als Superuser) oder meldet einen Fehler mit dem nötigen Befehl.
 - `supabase-db` ohne das Storage-Modul: Die Migration für Storage-Policies brach ab (`schema "storage" does not exist`). Sie wartet jetzt, bis Storage aktiviert ist.
 - Setup-Diagnose: `TRUST_PROXY` galt immer als nicht gesetzt, auch wenn der Wert griff. Ebenso `AUTH_REQUIRE_EMAIL_VERIFICATION=false`; ein leeres `CORS_ORIGINS` galt dagegen als gesetzt.
 - Migrator: Ein Lesebenutzer ohne `BYPASSRLS` sah in RLS-Tabellen nur einen Teil der Zeilen, und Kopie wie Prüfsumme meldeten trotzdem Erfolg. Solche Tabellen (und `storage.objects`) werden jetzt verweigert.
