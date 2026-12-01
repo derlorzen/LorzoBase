@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { ConfigError, loadConfig } from "@lorzobase/config";
@@ -11,15 +12,20 @@ import {
   connectSource,
   copyData,
   copyStorage,
+  type DataApiExport,
   exportSchema,
   generateCronFunctions,
+  generateDataApi,
   generateGrants,
+  importCronJobs,
   importSecrets,
   importUsers,
   importVault,
+  mergeDataApi,
   readOnlyUrl,
   renderReport,
   supabaseFetcher,
+  targetHasCron,
   targetHasVault,
 } from "@lorzobase/supabase-migrator";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
@@ -49,6 +55,9 @@ database
                                  and marks it applied
 
 supabase migration (the source is only ever opened read-only)
+  supabase:migrate --source URL [--api-url https://<ref>.supabase.co] [--confirm-secret-values]
+                                 every step in order: analysis, schema, grants, data API, migrate, schema
+                                 check, users, data, secrets, cron, files – stops at the first failed check
   supabase:analyze --source URL [--src DIR] [--functions DIR] [--out report.md] [--json]
                                  compatibility report: automatic / adapter / manual / unsupported
   supabase:schema --source URL [--out-dir DIR] [--force]
@@ -57,6 +66,8 @@ supabase migration (the source is only ever opened read-only)
   supabase:verify-schema --source URL [--schema name]...
                                  compare the source schema with DATABASE_URL (tables, columns, types,
                                  constraints, indexes, functions, triggers, policies); exit 2 on differences
+  supabase:data-api --source URL [--schema public]... [--out data-api.json]
+                                 expose what Supabase's PostgREST exposed (merged into data-api.json)
   supabase:grants --source URL [--schema public]... [--out file.sql]
                                  migration replicating anon/authenticated privileges
   supabase:cron --source URL [--out-dir DIR]
@@ -376,6 +387,112 @@ async function supabase(cmd: string): Promise<void> {
   };
   try {
     switch (cmd) {
+      case "supabase:migrate": {
+        // Every step of the move in order; stops at the first step that does not verify.
+        const cfg = loadConfig();
+        const project = process.env.LORZ_PROJECT_DIR;
+        if (!project) throw new Error("LORZ_PROJECT_DIR is required (migrations, data-api.json, report)");
+        if (!cfg.modules.has("supabase-db"))
+          throw new Error(
+            "enable the module supabase-db first (LORZ_MODULES=…,supabase-db): it runs Supabase SQL (pg_net, pg_cron, Vault, auth.users triggers) unchanged",
+          );
+        const migrations = join(project, "migrations");
+        console.error(
+          "supabase:migrate reproduces the Supabase project in this LorzoBase database: application tables are aligned to the source (the source is only read).",
+        );
+        const run = (step: string, args: string[] = []) => {
+          console.error(`\n=== ${step} ===`);
+          const r = spawnSync(
+            process.execPath,
+            [...process.execArgv, process.argv[1] as string, step, ...args],
+            {
+              stdio: "inherit",
+              env: { ...process.env, SUPABASE_DB_URL: url },
+            },
+          );
+          return r.status === 0;
+        };
+        const steps: [string, () => boolean][] = [
+          ["analysis", () => run("supabase:analyze", ["--out", join(project, "supabase-report.md")])],
+          [
+            "schema",
+            () =>
+              existsSync(migrations) && readdirSync(migrations).some((f) => f.endsWith(".sql"))
+                ? (console.error("\n=== supabase:schema ===\nmigrations already exported – kept"), true)
+                : run("supabase:schema"),
+          ],
+          [
+            "grants",
+            () => {
+              const file = join(migrations, "99999999999999_supabase_grants.sql");
+              return existsSync(file) ? true : run("supabase:grants", ["--out", file]);
+            },
+          ],
+          ["data API", () => run("supabase:data-api")],
+          ["migrate", () => run("db:migrate")],
+          ["schema check", () => run("supabase:verify-schema")],
+          ["users", () => run("supabase:users")],
+          // The move reproduces the source: differing target rows (e.g. seeds written by the
+          // migrations themselves) are aligned to the source, rows with a key updated in place.
+          ["data", () => run("supabase:data", ["--truncate"])],
+          [
+            "secrets",
+            () =>
+              values["confirm-secret-values"]
+                ? run("supabase:secrets", ["--confirm-secret-values"])
+                : (console.error(
+                    "\n=== supabase:secrets ===\nskipped: pass --confirm-secret-values to copy Vault values",
+                  ),
+                  true),
+          ],
+          ["cron", () => run("supabase:cron")],
+          [
+            "files",
+            () =>
+              values["api-url"]
+                ? run("supabase:storage", [
+                    "--api-url",
+                    values["api-url"],
+                    ...(values["service-key-file"] ? ["--service-key-file", values["service-key-file"]] : []),
+                  ])
+                : (console.error(
+                    "\n=== supabase:storage ===\nskipped: pass --api-url (and SUPABASE_SERVICE_KEY) to copy files",
+                  ),
+                  true),
+          ],
+        ];
+        const done: string[] = [];
+        for (const [name, step] of steps) {
+          if (!step()) {
+            console.error(
+              `\nSTOPPED at "${name}" – fix the reported problem and run supabase:migrate again (finished steps are skipped or verified as unchanged).`,
+            );
+            process.exitCode = 2;
+            break;
+          }
+          done.push(name);
+        }
+        if (!process.exitCode) {
+          const ref =
+            /db\.([a-z0-9]{20})\.supabase\.co/.exec(url)?.[1] ??
+            /postgres\.([a-z0-9]{20})[:@]/.exec(url)?.[1];
+          const api = values["api-url"] ?? (ref ? `https://${ref}.supabase.co` : "https://<ref>.supabase.co");
+          console.error(
+            `\nAll steps verified: ${done.join(", ")}.\nSettings for LorzoBase (then switch the app's Supabase URL to LorzoBase):`,
+          );
+          console.error(
+            [
+              `  LORZ_MODULES=…,supabase-db`,
+              `  SUPABASE_PROJECT_URL=${api}`,
+              `  COMPAT_JWT_ISSUER=${api}/auth/v1`,
+              "  COMPAT_PUBLISHABLE_KEY=<the project's anon / publishable key>",
+              "  COMPAT_SERVICE_ROLE_KEYS=<new random key>,<the project's service_role key>",
+              "  LORZ_EDGE_FUNCTIONS_DIR=<your supabase/functions folder> (with its .env for function secrets)",
+            ].join("\n"),
+          );
+        }
+        break;
+      }
       case "supabase:analyze": {
         const report = await analyze(source, { srcDir: values.src, functionsDir: values.functions });
         const text = values.json ? JSON.stringify(report, null, 2) : renderReport(report, values.src);
@@ -447,6 +564,22 @@ async function supabase(cmd: string): Promise<void> {
         } else console.error(`schema identical to the source (${schemas.join(", ")})`);
         break;
       }
+      case "supabase:data-api": {
+        const file =
+          values.out ??
+          (process.env.LORZ_PROJECT_DIR ? join(process.env.LORZ_PROJECT_DIR, "data-api.json") : undefined);
+        if (!file) throw new Error("--out or LORZ_PROJECT_DIR is required");
+        const generated = await generateDataApi(source, values.schema ?? ["public"]);
+        const existing = existsSync(file)
+          ? (JSON.parse(readFileSync(file, "utf8")) as Partial<DataApiExport>)
+          : null;
+        const merged = mergeDataApi(existing, generated);
+        writeFileSync(file, `${JSON.stringify(merged, null, 2)}\n`);
+        console.error(
+          `${file}: ${merged.tables.length} tables, ${merged.rpc.length} functions exposed (grants and RLS still apply)`,
+        );
+        break;
+      }
       case "supabase:grants": {
         const sql = await generateGrants(source, schemas);
         if (values.out) writeFileSync(values.out, sql);
@@ -454,6 +587,17 @@ async function supabase(cmd: string): Promise<void> {
         break;
       }
       case "supabase:cron": {
+        const tgt = await openTarget();
+        if (await targetHasCron(tgt)) {
+          // Module supabase-db: jobs run unchanged in its pg_cron compatibility.
+          const r = await importCronJobs(source, tgt);
+          for (const j of r.jobs)
+            console.log(
+              `${j.status.padEnd(10)} ${j.name} (${j.schedule})${j.detail ? `  (${j.detail})` : ""}`,
+            );
+          if (!r.ok) process.exitCode = 2;
+          break;
+        }
         const dir =
           values["out-dir"] ??
           (process.env.LORZ_PROJECT_DIR ? join(process.env.LORZ_PROJECT_DIR, "functions") : undefined);

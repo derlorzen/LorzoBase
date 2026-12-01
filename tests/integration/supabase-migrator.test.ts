@@ -9,12 +9,16 @@ import {
   copyData,
   copyStorage,
   generateCronFunctions,
+  generateDataApi,
   generateGrants,
+  importCronJobs,
   importSecrets,
   importUsers,
+  mergeDataApi,
   renderReport,
   secretName,
   supabaseFetcher,
+  targetHasCron,
 } from "@lorzobase/supabase-migrator";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -87,13 +91,13 @@ describe("supabase migrator", () => {
     expect(find("public.item_events without RLS")?.category).toBe("auto"); // no client grants
     expect(find("without fixed search_path")?.category).toBe("manual");
     expect(find("cleanup-old")?.category).toBe("adapter");
-    expect(find("push dispatch")?.category).toBe("manual");
+    expect(find("push dispatch")?.category).toBe("adapter"); // pg_net runs unchanged with supabase-db
     expect(find("2 vault secrets")?.category).toBe("adapter");
     expect(find("2 users")?.category).toBe("auto");
     expect(find("1 anonymous users")?.category).toBe("adapter");
     expect(find("1 google identities")?.category).toBe("adapter");
     expect(find("bucket photos")?.item).toContain("3 objects");
-    expect(find("supabase_realtime")?.category).toBe("manual");
+    expect(find("supabase_realtime")?.category).toBe("adapter"); // postgres_changes with supabase-db
     expect(r.findings.find((f) => f.area === "frontend" && f.item.endsWith("realtime"))?.category).toBe(
       "unsupported",
     );
@@ -471,6 +475,38 @@ describe("supabase migrator", () => {
       );
       await admin.end();
     }
+  });
+
+  it("derives data-api.json from what Supabase's PostgREST exposed", async () => {
+    const api = await generateDataApi(source);
+    const byName = Object.fromEntries(api.tables.map((t) => [t.table, t]));
+    expect(byName.households).toEqual({ table: "households", operations: ["select"], anonymous: true });
+    expect(byName.items).toEqual({ table: "items", operations: ["select", "insert", "update", "delete"] });
+    expect(byName.item_events).toBeUndefined(); // no client grants: not exposed
+    expect(api.rpc.map((f) => f.name)).toContain("my_items");
+    expect(api.rpc.map((f) => f.name)).not.toContain("leaky"); // EXECUTE revoked from clients
+    const merged = mergeDataApi({ tables: [{ table: "items", operations: ["select"] }], rpc: [] }, api);
+    expect(merged.tables.find((t) => t.table === "items")?.operations).toEqual(["select"]); // hand-made wins
+  });
+
+  it("copies pg_cron jobs into the module's pg_cron (they run unchanged)", async () => {
+    expect(await targetHasCron(target)).toBe(true);
+    const r = await importCronJobs(source, target);
+    expect(r.ok).toBe(true);
+    expect(r.jobs.map((j) => [j.name, j.status])).toEqual([
+      ["cleanup-old", "scheduled"],
+      ["push dispatch", "scheduled"],
+    ]);
+    const jobs = (await target.query("select jobname, schedule, active from cron.job order by jobname")).rows;
+    expect(jobs).toEqual([
+      { jobname: "cleanup-old", schedule: "0 3 * * *", active: true },
+      { jobname: "push dispatch", schedule: "*/10 * * * *", active: true },
+    ]);
+    expect((await importCronJobs(source, target)).jobs.map((j) => j.status)).toEqual([
+      "unchanged",
+      "unchanged",
+    ]);
+    await target.query("delete from cron.job");
   });
 
   it("imports vault secrets re-encrypted, without exposing values", async () => {

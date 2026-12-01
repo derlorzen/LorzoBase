@@ -92,3 +92,77 @@ export async function generateCronFunctions(db: pg.ClientBase): Promise<CronModu
     return { file: `${name}.mjs`, content, manual };
   }
 }
+
+export interface CronImportResult {
+  jobs: { name: string; schedule: string; status: "scheduled" | "unchanged" | "failed"; detail?: string }[];
+  ok: boolean;
+}
+
+/** Whether the target runs the pg_cron compatibility of the module supabase-db. */
+export async function targetHasCron(target: pg.ClientBase): Promise<boolean> {
+  const { rows } = await target.query<{ ok: boolean }>(
+    `select coalesce(obj_description(to_regnamespace('cron'), 'pg_namespace'), '') = 'lorzobase:supabase-db'
+            and to_regclass('cron.job') is not null as ok`,
+  );
+  return Boolean(rows[0]?.ok);
+}
+
+/**
+ * Copies pg_cron jobs into the pg_cron compatibility of the module supabase-db – also jobs
+ * created in the Supabase dashboard, which are not part of the migration history. Jobs keep
+ * name, schedule, command and active flag and run unchanged (pg_net calls included).
+ */
+export async function importCronJobs(
+  source: pg.ClientBase,
+  target: pg.ClientBase,
+): Promise<CronImportResult> {
+  const res: CronImportResult = { jobs: [], ok: true };
+  if (!(await hasRelation(source, "cron.job"))) return res;
+  const jobs = (
+    await source.query<{ jobname: string | null; schedule: string; command: string; active: boolean }>(
+      "select jobname, schedule, command, active from cron.job order by jobid",
+    )
+  ).rows;
+  for (const j of jobs) {
+    const name = j.jobname ?? `(unnamed) ${j.schedule}`;
+    try {
+      const existing = (
+        await target.query<{ jobid: string; same: boolean }>(
+          `select jobid::text, (schedule = $2 and command = $3 and active = $4) as same from cron.job
+           where (jobname = $1) or ($1::text is null and jobname is null and schedule = $2 and command = $3)`,
+          [j.jobname, j.schedule, j.command, j.active],
+        )
+      ).rows[0];
+      if (existing?.same) {
+        res.jobs.push({ name, schedule: j.schedule, status: "unchanged" });
+        continue;
+      }
+      const id = j.jobname
+        ? (
+            await target.query<{ id: string }>("select cron.schedule($1, $2, $3)::text as id", [
+              j.jobname,
+              j.schedule,
+              j.command,
+            ])
+          ).rows[0]?.id
+        : (existing?.jobid ??
+          (
+            await target.query<{ id: string }>("select cron.schedule($1, $2)::text as id", [
+              j.schedule,
+              j.command,
+            ])
+          ).rows[0]?.id);
+      await target.query("select cron.alter_job($1::bigint, active := $2)", [id, j.active]);
+      res.jobs.push({ name, schedule: j.schedule, status: "scheduled" });
+    } catch (e) {
+      res.ok = false;
+      res.jobs.push({
+        name,
+        schedule: j.schedule,
+        status: "failed",
+        detail: (e as Error).message.slice(0, 300),
+      });
+    }
+  }
+  return res;
+}

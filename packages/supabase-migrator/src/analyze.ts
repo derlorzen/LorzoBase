@@ -27,9 +27,15 @@ const EXTENSIONS: Record<string, [Category, string]> = {
   pg_trgm: ["auto", "standard contrib extension"],
   citext: ["auto", "standard contrib extension"],
   vector: ["manual", "install pgvector on the target PostgreSQL"],
-  pg_cron: ["adapter", "replaced by LorzoBase jobs (supabase:cron generates functions)"],
-  pg_net: ["adapter", "replaced by functions with ctx.fetch"],
-  supabase_vault: ["adapter", "replaced by LorzoBase secrets (envelope encryption)"],
+  pg_cron: [
+    "adapter",
+    "module supabase-db: cron.schedule & jobs run unchanged (supabase:cron copies the jobs)",
+  ],
+  pg_net: ["adapter", "module supabase-db: net.http_* runs unchanged (sent by the LorzoBase worker)"],
+  supabase_vault: [
+    "adapter",
+    "module supabase-db: vault.secrets / decrypted_secrets with the same ids (supabase:secrets)",
+  ],
   pgsodium: ["adapter", "replaced by LorzoBase secrets"],
   pg_graphql: ["unsupported", "no GraphQL endpoint in LorzoBase"],
   pg_jsonschema: ["manual", "install on target or replace with CHECK constraints"],
@@ -212,20 +218,26 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       "auto",
       "auth.users exists with the same ids; the opt-in module supabase-db adds the Supabase columns (raw_user_meta_data, raw_app_meta_data, email_confirmed_at, last_sign_in_at, phone, …)",
     ],
-    "storage.": ["manual", "storage schema differs: use lorz.storage_objects or the storage API"],
-    "vault.": [
+    "storage.": [
       "manual",
-      "SQL cannot read LorzoBase secrets (the key never enters the database): move this logic into a function (ctx.secret); supabase:schema creates stubs that raise until ported",
+      "SQL that reads or writes storage.objects directly sees only the mirror rows of policy buckets (module supabase-db) – check these functions",
+    ],
+    "vault.": [
+      "adapter",
+      "module supabase-db: Vault SQL runs unchanged (without the module: stubs that raise until ported)",
     ],
     "net.http": [
-      "manual",
-      "move HTTP calls from SQL into functions (ctx.fetch); supabase:schema creates stubs that raise until ported",
+      "adapter",
+      "module supabase-db: net.http_* runs unchanged (without the module: stubs that raise until ported)",
     ],
     "cron.": [
-      "manual",
-      "jobs become functions (supabase:cron); SQL that (un)schedules jobs only records them",
+      "adapter",
+      "module supabase-db: cron.schedule runs unchanged (without the module: jobs are only recorded)",
     ],
-    "realtime.": ["manual", "use lorz.realtime_publish / realtime_row_change"],
+    "realtime.": [
+      "manual",
+      "Supabase's realtime schema (e.g. realtime.messages policies) is not replicated – check these functions",
+    ],
   };
   for (const d of deps) {
     const [cat, detail] = depCat[d.dep] ?? ["manual", ""];
@@ -244,8 +256,8 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
     add(
       "secrets",
       `${c.col} holds vault secret ids`,
-      "manual",
-      "the ids do not exist in LorzoBase – reference secrets by name (supabase:secrets prints the mapping)",
+      "adapter",
+      "module supabase-db: supabase:secrets keeps the Vault ids (without the module: reference LorzoBase secrets by name)",
     );
 
   // Rows the source user cannot see are neither copied nor verified.
@@ -287,10 +299,10 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       add(
         "cron",
         `${j.jobname} (${j.schedule})`,
-        usesNet ? "manual" : "adapter",
+        "adapter",
         usesNet
-          ? "calls net.http_* directly – port as function with ctx.fetch"
-          : `supabase:cron generates a function running: ${j.command.replace(/\s+/g, " ").slice(0, 100)}`,
+          ? "module supabase-db: runs unchanged; calls to the former project URL go to LorzoBase (SUPABASE_PROJECT_URL)"
+          : `module supabase-db: runs unchanged: ${j.command.replace(/\s+/g, " ").slice(0, 100)}`,
       );
     }
   }
@@ -429,8 +441,8 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       add(
         "storage",
         `${pol} policies on storage.objects`,
-        "manual",
-        "map to LorzoBase bucket model (tenant-scoped or personal buckets)",
+        "adapter",
+        "module supabase-db: the policies keep deciding access (supabase:storage sets the buckets to supabase_policies)",
       );
   }
 
@@ -442,8 +454,8 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
     add(
       "realtime",
       `${pub.length} tables in supabase_realtime publication`,
-      "manual",
-      "attach lorz.realtime_row_change() triggers; clients use SSE (@lorzobase/sdk)",
+      "adapter",
+      "module supabase-db: postgres_changes for supabase-js, rows re-read with each subscriber's RLS",
     );
 
   // --- migrations history -------------------------------------------------------------------------
@@ -476,8 +488,8 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       add(
         "functions",
         `edge function ${name}`,
-        "manual",
-        "port from Deno to a LorzoBase function (same /functions/v1 path)",
+        "adapter",
+        "module supabase-db: runs unchanged in Deno (LORZ_EDGE_FUNCTIONS_DIR); secret values go into the folder's .env (Supabase does not reveal them)",
       );
     }
   }

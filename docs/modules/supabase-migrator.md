@@ -21,6 +21,19 @@ Mit dem Modul `migration` (`LORZ_MODULES=…,migration`, standardmäßig aus) gi
 - **Was LorzoBase nicht kann, schlägt laut fehl.** Für Vault- und pg_net-Objekte, die das Schema benutzt, entstehen Platzhalter, die beim Aufruf mit „not available in LorzoBase – port this code“ abbrechen – nie stilles Fehlverhalten.
 - Vault-Werte werden nur mit `supabase:secrets --confirm-secret-values` gelesen, nie ausgegeben; die Analyse zählt nur.
 
+## Ein Befehl für den ganzen Umzug
+
+```bash
+# .env: LORZ_MODULES=…,supabase-db  und  LORZ_PROJECT_DIR=/data/project
+export SUPABASE_DB_URL="postgres://postgres:…@db.<ref>.supabase.co:5432/postgres"
+export SUPABASE_SERVICE_KEY=…            # nur für die Dateien
+lorz supabase:migrate --api-url https://<ref>.supabase.co --confirm-secret-values
+```
+
+`supabase:migrate` führt alle Schritte unten der Reihe nach aus – Analyse, Schema aus der ausgeführten Historie, Grants, `data-api.json` (was PostgREST bei Supabase freigab), `db:migrate`, Schemaabgleich, Benutzer, Daten, Vault, Cron-Jobs, Dateien – und hält beim ersten Schritt an, der sich nicht verifizieren lässt. Erneut aufgerufen, überspringt er Erledigtes. Die Anwendungstabellen des Ziels werden dabei auf den Stand der Quelle gebracht; die Quelle wird nur gelesen. Am Ende stehen die nötigen Einstellungen (`SUPABASE_PROJECT_URL`, `COMPAT_JWT_ISSUER`, `COMPAT_SERVICE_ROLE_KEYS`, `LORZ_EDGE_FUNCTIONS_DIR` …).
+
+Was danach noch zu tun bleibt: die Werte der Edge-Function-Secrets in `supabase/functions/.env` eintragen (Supabase gibt sie nicht heraus) und im Frontend die URL auf LorzoBase umstellen.
+
 ## Ablauf
 
 ```bash

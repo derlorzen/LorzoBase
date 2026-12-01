@@ -7,8 +7,15 @@ export {
   renderReport,
   scanSources,
 } from "./analyze";
-export { type CronModule, generateCronFunctions } from "./cron";
+export {
+  type CronImportResult,
+  type CronModule,
+  generateCronFunctions,
+  importCronJobs,
+  targetHasCron,
+} from "./cron";
 export { copyData, type DataCopyResult, orderByForeignKeys, type TableResult } from "./data";
+export { type DataApiExport, generateDataApi, mergeDataApi } from "./data-api";
 export { generateGrants } from "./grants";
 export { exportSchema, referencedObjects, type SchemaExport, type SchemaFile } from "./schema";
 export {
