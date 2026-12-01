@@ -346,7 +346,8 @@ describe("supabase migrator", () => {
       layout: "personal",
       buckets: ["photos"],
     });
-    expect(personal.buckets).toEqual([{ name: "photos", created: true }]);
+    // Module supabase-db is enabled here: the bucket keeps Supabase's storage policies.
+    expect(personal.buckets).toEqual([{ name: "photos", created: true, policies: true }]);
     expect(personal.objects.map((o) => [o.name, o.status])).toEqual([
       ["11111111-1111-4111-8111-111111111111/a.png", "copied"],
       ["orphan.png", "failed"],

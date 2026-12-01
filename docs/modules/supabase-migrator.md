@@ -115,7 +115,7 @@ Mit dem Service-Key hochgeladene Dateien haben in Supabase keinen Eigentümer (`
 
 - **SQL, das Vault-Werte liest oder per pg_net HTTP aufruft, muss portiert werden.** LorzoBase hält den Master-Key bewusst außerhalb der Datenbank, SQL kann Secrets also nicht entschlüsseln. Solche Logik gehört in Functions (`ctx.secret`, `ctx.fetch`); die Platzhalter sorgen dafür, dass Vergessenes sofort auffällt.
 - Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
-- Policies auf `storage.objects` werden nicht übersetzt; Zugriff auf Dateien regeln LorzoBase-Buckets (`tenantScoped` bzw. persönlich).
+- Policies auf `storage.objects` gelten mit dem Modul `supabase-db` unverändert weiter: `supabase:storage` (Layout `personal`) setzt übernommene Buckets in den Modus `supabase_policies`. Ohne das Modul regeln LorzoBase-Buckets den Zugriff (`tenantScoped` bzw. persönlich).
 - `raw_app_meta_data` (eigene Claims) wird nach `auth.users.raw_app_meta_data` übernommen und ist in SQL lesbar, steht aber nicht in `auth.jwt()`.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
 - Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert, `postgres_changes` mit dem Modul `supabase-db`. Zeilen werden beim Zustellen mit der RLS des Abonnenten nachgeladen (wie die Sichtbarkeitsprüfung von Supabase); wird eine Zeile gelöscht, bevor ihre Änderung zugestellt ist, kommt nur das `DELETE` an. `DELETE` enthält nur den Primärschlüssel und ist nicht filterbar, wie bei Supabase.

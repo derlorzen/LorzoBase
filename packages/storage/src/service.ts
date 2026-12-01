@@ -825,6 +825,25 @@ export class StorageService {
     return rows[0] as Bucket;
   }
 
+  /**
+   * Lets the Supabase storage policies (RLS on storage.objects) decide access to this bucket
+   * (module supabase-db, migrated projects). Personal buckets only. Returns false when the
+   * module is not enabled.
+   */
+  async useSupabasePolicies(name: string): Promise<boolean> {
+    const b = await this.bucket(name);
+    if (b.tenant_scoped)
+      throw new LorzError("VALIDATION_FAILED", "Supabase policies need a bucket without tenants");
+    const db = this.pools.get("service");
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select exists (select 1 from information_schema.columns
+                      where table_schema = 'lorz' and table_name = 'storage_buckets' and column_name = 'supabase_policies') as ok`,
+    );
+    if (!rows[0]?.ok) return false;
+    await db.query("update lorz.storage_buckets set supabase_policies = true where id = $1", [b.id]);
+    return true;
+  }
+
   /** All objects of a bucket across tenants (platform admin view, service context). */
   async adminObjects(
     bucketName: string,

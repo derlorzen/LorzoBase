@@ -27,6 +27,8 @@ export interface StorageTarget {
     metadata?: Record<string, unknown>;
   }): Promise<{ size: string; checksum_sha256: string }>;
   importedObject(bucket: string, tenantId: string | null, path: string): Promise<{ size: string } | null>;
+  /** Supabase storage policies decide access (module supabase-db); false when unavailable. */
+  useSupabasePolicies?(bucket: string): Promise<boolean>;
 }
 
 /** Downloads one object from the Supabase Storage API. */
@@ -53,7 +55,8 @@ export interface ObjectResult {
 }
 
 export interface StorageCopyResult {
-  buckets: { name: string; created: boolean }[];
+  /** `policies`: access follows the migrated Supabase storage policies (module supabase-db). */
+  buckets: { name: string; created: boolean; policies: boolean }[];
   objects: ObjectResult[];
   ok: boolean;
 }
@@ -126,7 +129,13 @@ export async function copyStorage(
       });
       created = true;
     }
-    res.buckets.push({ name: b.id, created });
+    // Personal layout + module supabase-db: the project's own storage policies keep deciding
+    // (exactly like Supabase, where buckets without a matching policy are service-only).
+    const policies =
+      opts.layout === "personal" && target.useSupabasePolicies
+        ? await target.useSupabasePolicies(b.id)
+        : false;
+    res.buckets.push({ name: b.id, created, policies });
 
     const objects = (
       await source.query<{
