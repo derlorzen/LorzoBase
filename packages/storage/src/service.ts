@@ -332,7 +332,7 @@ export class StorageService {
     const ownerId = imp ? imp.ownerId : input.principal.type === "user" ? input.principal.userId : null;
     // Imports may store objects without owner (Supabase service-role uploads): like objects of
     // deleted users, they are reachable only via public URLs or server-side.
-    if (!bucket.tenant_scoped && !ownerId && !imp)
+    if (!bucket.tenant_scoped && !ownerId && !imp && input.principal.type !== "service")
       throw new LorzError("FORBIDDEN", "personal buckets require a user session");
     const path = normalizeObjectPath(input.path);
     const ctx = { principal: input.principal, tenantId: input.tenantId };
@@ -619,7 +619,7 @@ export class StorageService {
     this.checkScope(bucket, tenantId);
     if (principal.type === "anonymous") throw new LorzError("UNAUTHENTICATED", "authentication required");
     if (!bucket.tenant_scoped) {
-      if (principal.type !== "user")
+      if (principal.type !== "user" && principal.type !== "service")
         throw new LorzError("FORBIDDEN", "personal buckets require a user session");
       return;
     }

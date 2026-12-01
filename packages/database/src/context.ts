@@ -33,6 +33,7 @@ export function claimsFor(ctx: DbContext): Record<string, unknown> {
       permissions: p.permissions,
     };
   }
+  if (p.type === "service") return { role: "service_role" };
   return { role: "anon" };
 }
 
@@ -53,7 +54,12 @@ export async function withContext<T>(
   try {
     await client.query("BEGIN");
     const claims = claimsFor(ctx);
-    const role = ctx.principal.type === "anonymous" ? "anon" : "authenticated";
+    const role =
+      ctx.principal.type === "anonymous"
+        ? "anon"
+        : ctx.principal.type === "service"
+          ? "service_role"
+          : "authenticated";
     await client.query(
       `select set_config('role', $1, true),
               set_config('request.jwt.claims', $2, true),

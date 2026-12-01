@@ -8,6 +8,11 @@ export interface BootstrapOptions {
   prefix: string;
   roleSecret: string;
   logger?: Logger;
+  /**
+   * Lets the API login switch to service_role (requests made with the Supabase service key,
+   * module supabase-db). Off by default: new installations keep the API role minimal.
+   */
+  apiMayActAsService?: boolean;
 }
 
 /**
@@ -92,6 +97,9 @@ export async function bootstrapDatabase(opts: BootstrapOptions): Promise<void> {
       `GRANT ${quoteIdent(GROUP_ROLES.anon)}, ${quoteIdent(GROUP_ROLES.authenticated)} TO ${quoteIdent(names.api)}`,
     );
     await q(`GRANT ${quoteIdent(GROUP_ROLES.service)} TO ${quoteIdent(names.service)}`);
+    await q(
+      `${opts.apiMayActAsService ? "GRANT" : "REVOKE"} ${quoteIdent(GROUP_ROLES.service)} ${opts.apiMayActAsService ? "TO" : "FROM"} ${quoteIdent(names.api)}`,
+    );
     if (me !== names.owner) await q(`GRANT ${quoteIdent(names.owner)} TO ${quoteIdent(me)}`);
 
     // Database-level isolation: only our own login roles may connect.

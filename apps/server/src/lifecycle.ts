@@ -11,6 +11,7 @@ export async function runBootstrap(cfg: LorzConfig, logger: Logger): Promise<voi
     prefix: cfg.dbRolePrefix,
     roleSecret: cfg.LORZ_DB_ROLE_SECRET,
     logger,
+    apiMayActAsService: cfg.modules.has("supabase-db"),
   });
 }
 

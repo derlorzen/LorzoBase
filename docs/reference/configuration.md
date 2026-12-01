@@ -76,6 +76,7 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `LORZ_PROJECT_DIR` | Text | – | Projektordner mit `migrations/`, `functions/`, `data-api.json`, `lorz.config.mjs`. |
 | `LORZ_ADMIN_DIR` | Text | – | Verzeichnis der gebauten Admin-Oberfläche (im Image bereits gesetzt). |
 | `LORZ_MIGRATIONS_ROOT` | Text | – | Eigener Ort der Modul-Migrationen (`<pfad>/<modul>`), vor allem für Tests. |
+| `COMPAT_SERVICE_ROLE_KEYS` 🔒 | Text | – | Service-Keys im Supabase-Sinn, durch Komma getrennt (Modul `supabase-db`): Anfragen damit laufen als `service_role` und umgehen RLS. Z. B. ein neuer Zufallsschlüssel plus der bisherige Supabase-Service-Key, den übernommene Cron-Jobs verwenden. Mindestens 32 Zeichen. |
 | `COMPAT_JWT_ISSUER` | Text | – | Aussteller (`iss`) der Access-Tokens und von `auth.jwt()`; Standard `<PUBLIC_URL>/auth/v1`. Für umgezogene Projekte, deren SQL den alten Supabase-Aussteller prüft: `https://<ref>.supabase.co/auth/v1`. |
 | `COMPAT_JWT_TTL_SECONDS` | Zahl | `900` | Gültigkeit der Access-Tokens (JWT) für supabase-js und das SDK. |
 

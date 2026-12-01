@@ -553,6 +553,11 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
+  // Supabase service keys only count with the module supabase-db (role service_role).
+  const serviceRoleKeys = cfg.modules.has("supabase-db") ? cfg.COMPAT_SERVICE_ROLE_KEYS : [];
+  if (serviceRoleKeys.some((k) => k.length < 32))
+    throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
+
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -595,6 +600,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       compat,
       publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
       tenantsEnabled: cfg.modules.has("tenants"),
+      serviceRoleKeys,
     });
     if (!resolved) {
       if (req.url.startsWith("/rest/v1") || req.url.startsWith("/auth/v1")) {
@@ -772,6 +778,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       sessions: compat.sessions,
       engine,
       publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+      serviceRoleKeys,
       publicUrl: cfg.PUBLIC_URL,
       features: { emailOtp: cfg.AUTH_EMAIL_OTP, anonymous: cfg.AUTH_ANONYMOUS },
       logger,
@@ -800,6 +807,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       compat,
       publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
       tenantsEnabled: cfg.modules.has("tenants"),
+      serviceRoleKeys,
     };
     registerRealtimeSockets(app, {
       hub: realtime,

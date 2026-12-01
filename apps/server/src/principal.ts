@@ -1,5 +1,5 @@
 import { headersFrom, type LorzAuth, sessionPrincipal } from "@lorzobase/auth";
-import { ANONYMOUS, type Principal } from "@lorzobase/core";
+import { ANONYMOUS, type Principal, SERVICE, safeEqual } from "@lorzobase/core";
 import { withContext } from "@lorzobase/database";
 import {
   type AccessTokens,
@@ -18,9 +18,11 @@ export interface PrincipalResolverDeps {
   /** Supabase clients send the publishable (anon) key as bearer token when signed out. */
   publishableKey?: string | undefined;
   tenantsEnabled: boolean;
+  /** Accepted Supabase service keys (module supabase-db). Constant-time comparison. */
+  serviceRoleKeys?: readonly string[];
 }
 
-export type AuthMethod = "none" | "cookie" | "bearer-session" | "jwt" | "api-key";
+export type AuthMethod = "none" | "cookie" | "bearer-session" | "jwt" | "api-key" | "service-key";
 
 /**
  * Derives the caller identity. Order: tenant API key → compat JWT → Better Auth
@@ -53,6 +55,8 @@ export async function principalFromBearer(
   token: string,
   deps: PrincipalResolverDeps,
 ): Promise<{ principal: Principal; method: AuthMethod } | null> {
+  if (deps.serviceRoleKeys?.some((k) => safeEqual(k, token)))
+    return { principal: SERVICE, method: "service-key" };
   if (deps.publishableKey && token === deps.publishableKey) return { principal: ANONYMOUS, method: "none" };
   if (deps.tenantsEnabled && looksLikeApiKey(token)) {
     const rows = await withContext(

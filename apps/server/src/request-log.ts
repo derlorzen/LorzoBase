@@ -12,7 +12,7 @@ export interface RequestEntry {
   ms: number;
   /** Error code only (e.g. FORBIDDEN, VALIDATION_FAILED); messages may contain user data and are not kept. */
   error: string | null;
-  principal: "anonymous" | "user" | "api_key";
+  principal: "anonymous" | "user" | "api_key" | "service";
 }
 
 const errorCode = new WeakMap<FastifyRequest, string>();

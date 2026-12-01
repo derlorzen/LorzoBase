@@ -1,6 +1,7 @@
 /** The authenticated caller of a request, derived exclusively on the server. */
 export type Principal =
   | { type: "anonymous" }
+  | { type: "service" }
   | {
       type: "user";
       userId: string;
@@ -24,6 +25,11 @@ export type Principal =
     };
 
 export const ANONYMOUS: Principal = Object.freeze({ type: "anonymous" });
+/**
+ * The Supabase service role (module supabase-db): trusted server code holding the service key.
+ * Runs with the database role service_role, which bypasses RLS – exactly like Supabase.
+ */
+export const SERVICE: Principal = Object.freeze({ type: "service" });
 
 export function isUser(p: Principal): p is Extract<Principal, { type: "user" }> {
   return p.type === "user";

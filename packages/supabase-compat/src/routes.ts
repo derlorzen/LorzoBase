@@ -11,6 +11,8 @@ export interface CompatDeps {
   sessions: SessionStore;
   engine: DataEngine | null;
   publishableKey?: string | undefined;
+  /** Supabase service keys (module supabase-db), accepted as `apikey` as well. */
+  serviceRoleKeys?: readonly string[];
   publicUrl: string;
   logger: Logger;
   /** Enabled passwordless / guest features (mirrors the auth configuration). */
@@ -113,7 +115,10 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
   const requireApiKey = async (req: FastifyRequest, reply: FastifyReply) => {
     if (deps.publishableKey) {
       const key = req.headers.apikey;
-      if (typeof key !== "string" || !safeEqual(key, deps.publishableKey)) {
+      const known = (k: string) =>
+        safeEqual(k, deps.publishableKey as string) ||
+        (deps.serviceRoleKeys ?? []).some((s) => safeEqual(k, s));
+      if (typeof key !== "string" || !known(key)) {
         return gotrueError(reply, 401, "no_api_key", "invalid or missing apikey header");
       }
     }

@@ -165,6 +165,11 @@ const baseSchema = z.object({
   LORZ_PROJECT_DIR: z.string().optional(),
   LORZ_ADMIN_DIR: z.string().optional(),
   LORZ_MIGRATIONS_ROOT: z.string().optional(),
+  /**
+   * Supabase service keys accepted as service role (module supabase-db), comma-separated:
+   * e.g. a new random key plus the former project's key used by migrated cron jobs.
+   */
+  COMPAT_SERVICE_ROLE_KEYS: csv(""),
   /** `iss` of access tokens and of auth.jwt(); default <PUBLIC_URL>/auth/v1. */
   COMPAT_JWT_ISSUER: z.url().optional(),
   COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
@@ -328,6 +333,7 @@ export const SECRET_KEYS = [
   "AUTH_OIDC_PROVIDERS",
   "LORZ_SETUP_TOKEN",
   "METRICS_TOKEN",
+  "COMPAT_SERVICE_ROLE_KEYS",
   "SMTP_URL",
   "LORZ_MASTER_KEYS",
   "STORAGE_S3_SECRET_ACCESS_KEY",

@@ -15,6 +15,7 @@ export function registerAccountRoutes(appRaw: FastifyInstance, deps: { pools: Po
 
   app.get("/api/v1/me", { schema: { tags, summary: "Current principal" } }, async (req) => {
     const p = requireAuthenticated(req);
+    if (p.type === "service") return { type: p.type };
     if (p.type === "api_key")
       return { type: p.type, keyId: p.keyId, tenantId: p.tenantId, kind: p.kind, permissions: p.permissions };
     return {
