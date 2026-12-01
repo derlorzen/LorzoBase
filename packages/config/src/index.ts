@@ -268,6 +268,12 @@ const baseSchema = z.object({
   /** Hosts net.http_* may reach although they resolve to private addresses. */
   NET_ALLOW_PRIVATE_HOSTS: csv(""),
   NET_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
+  /** Supabase Edge Functions directory (module supabase-db): one folder per function. */
+  LORZ_EDGE_FUNCTIONS_DIR: z.string().optional(),
+  DENO_PATH: z.string().default("deno"),
+  EDGE_FUNCTIONS_CACHE_DIR: z.string().default("./data/deno"),
+  EDGE_FUNCTIONS_IDLE_SECONDS: z.coerce.number().int().min(10).default(300),
+  EDGE_FUNCTIONS_MAX: z.coerce.number().int().min(1).max(200).default(20),
   /** pg_cron jobs running at the same time per instance. */
   CRON_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
   REALTIME_MAX_BROADCAST_BYTES: z.coerce.number().int().min(256).max(1_048_576).default(65_536),

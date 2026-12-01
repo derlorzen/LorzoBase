@@ -160,6 +160,13 @@ export const DESCRIPTIONS: Record<string, string> = {
   NET_ALLOW_PRIVATE_HOSTS:
     "Hosts, die `net.http_*` trotz privater Adresse erreichen darf, durch Komma getrennt; sonst sind private Netze gesperrt.",
   NET_CONCURRENCY: "Gleichzeitige `net.http_*`-Anfragen pro Instanz.",
+  LORZ_EDGE_FUNCTIONS_DIR:
+    "Ordner mit Supabase Edge Functions (Deno), je Funktion ein Unterordner – meist `supabase/functions` des Projekts (Modul `supabase-db`). Ohne diese Einstellung startet kein Deno-Prozess.",
+  DENO_PATH: "Pfad zu `deno` (im Image enthalten).",
+  EDGE_FUNCTIONS_CACHE_DIR:
+    "Modul-Cache von Deno (`npm:`, `jsr:`, `https:`-Importe); bleibt über Neustarts erhalten.",
+  EDGE_FUNCTIONS_IDLE_SECONDS: "Ein Funktionsprozess wird nach so vielen Sekunden ohne Aufruf beendet.",
+  EDGE_FUNCTIONS_MAX: "Höchstzahl gleichzeitig laufender Funktionsprozesse pro Instanz.",
   CRON_CONCURRENCY: "Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`).",
 };
 

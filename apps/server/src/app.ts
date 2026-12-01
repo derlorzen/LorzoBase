@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { Readable } from "node:stream";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
 import { BackupService } from "@lorzobase/backups";
 import { type LorzConfig, loadedPresence } from "@lorzobase/config";
@@ -12,6 +13,7 @@ import {
   type Logger,
   LorzError,
   randomToken,
+  safeEqual,
 } from "@lorzobase/core";
 import {
   type DataApiConfig,
@@ -38,7 +40,7 @@ import {
   StorageService,
 } from "@lorzobase/storage";
 import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
-import { CronRunner, NetWorker, PostgresChanges } from "@lorzobase/supabase-db";
+import { CronRunner, EdgeFunctions, NetWorker, PostgresChanges } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
 import {
@@ -103,6 +105,8 @@ export interface LorzApp {
   cron: CronRunner | null;
   /** postgres_changes for supabase-js (module supabase-db; where WebSockets are served). */
   pgChanges: PostgresChanges | null;
+  /** Supabase Edge Functions in Deno (module supabase-db with LORZ_EDGE_FUNCTIONS_DIR). */
+  edge: EdgeFunctions | null;
   start(): Promise<void>;
   close(): Promise<void>;
 }
@@ -558,6 +562,22 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   if (serviceRoleKeys.some((k) => k.length < 32))
     throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
 
+  // Module supabase-db: unmodified Supabase Edge Functions in Deno (only with a functions dir).
+  const edge =
+    cfg.modules.has("supabase-db") && cfg.LORZ_EDGE_FUNCTIONS_DIR && cfg.LORZ_MODE !== "worker"
+      ? new EdgeFunctions({
+          dir: cfg.LORZ_EDGE_FUNCTIONS_DIR,
+          denoPath: cfg.DENO_PATH,
+          cacheDir: cfg.EDGE_FUNCTIONS_CACHE_DIR,
+          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
+          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+          serviceRoleKey: cfg.COMPAT_SERVICE_ROLE_KEYS[0],
+          idleSeconds: cfg.EDGE_FUNCTIONS_IDLE_SECONDS,
+          maxProcesses: cfg.EDGE_FUNCTIONS_MAX,
+          logger,
+        })
+      : null;
+
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -578,6 +598,69 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       token: cfg.METRICS_TOKEN,
       version: VERSION,
       ...(realtime ? { realtimeConnections: () => realtime.connections } : {}),
+    });
+  }
+
+  // Supabase Edge Functions (module supabase-db): /functions/v1/<name> is proxied to Deno.
+  // Runs before identity resolution so verify_jwt = false functions (webhooks) receive any
+  // Authorization header unchanged; for the others a valid credential is required, as in Supabase.
+  if (edge) {
+    const edgeFns = edge;
+    app.addHook("onRequest", async (req, reply) => {
+      const m = /^\/functions\/v1\/([A-Za-z0-9_-]{1,63})(\/[^?]*)?(\?.*)?$/.exec(req.url);
+      const name = m?.[1];
+      if (!m || !name || !edgeFns.names.has(name)) return;
+      if (edgeFns.requiresJwt(name) && req.method !== "OPTIONS") {
+        // supabase-js with sb_publishable_/sb_secret_ keys sends only the apikey header.
+        const apikey = typeof req.headers.apikey === "string" ? req.headers.apikey : "";
+        const knownKey =
+          !req.headers.authorization &&
+          apikey !== "" &&
+          [cfg.COMPAT_PUBLISHABLE_KEY, ...serviceRoleKeys].some(
+            (k) => k !== undefined && safeEqual(k, apikey),
+          );
+        const who = knownKey
+          ? true
+          : req.headers.authorization
+            ? await resolvePrincipal(req, {
+                auth,
+                apiPool: pools.get("api"),
+                compat,
+                publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+                tenantsEnabled: cfg.modules.has("tenants"),
+                serviceRoleKeys,
+              })
+            : null;
+        if (!who)
+          return reply.status(401).send({ code: 401, msg: "Missing or invalid authorization header" });
+      }
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) {
+        if (v === undefined || ["host", "connection", "keep-alive", "transfer-encoding"].includes(k))
+          continue;
+        headers.set(k, Array.isArray(v) ? v.join(", ") : String(v));
+      }
+      headers.set("x-forwarded-for", req.ip);
+      const hasBody = !["GET", "HEAD", "OPTIONS"].includes(req.method);
+      try {
+        const res = await edgeFns.invoke(name, {
+          method: req.method,
+          path: (m[2] ?? "") + (m[3] ?? ""),
+          headers,
+          body: hasBody ? (Readable.toWeb(req.raw) as ReadableStream) : null,
+        });
+        reply.status(res.status);
+        res.headers.forEach((value, key) => {
+          if (!["connection", "keep-alive", "transfer-encoding", "content-length"].includes(key))
+            reply.header(key, value);
+        });
+        return reply.send(
+          res.body ? Readable.fromWeb(res.body as import("node:stream/web").ReadableStream) : null,
+        );
+      } catch (err) {
+        logger.error({ fn: name, err: (err as Error).message }, "edge function failed");
+        return reply.status(503).send({ code: 503, msg: "edge function unavailable" });
+      }
     });
   }
 
@@ -872,14 +955,17 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     net,
     cron,
     pgChanges,
+    edge,
     async start() {
       if (jobs) await jobs.start();
       if (realtime) await realtime.start();
       if (net) await net.start();
       if (cron) await cron.start();
       if (pgChanges) await pgChanges.start();
+      edge?.start();
     },
     async close() {
+      await edge?.stop();
       if (pgChanges) await pgChanges.stop();
       if (cron) await cron.stop();
       if (net) await net.stop();

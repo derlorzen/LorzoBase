@@ -49,10 +49,17 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Deno for the Edge Functions tests (same version and checksum as the image)
+        run: |
+          mkdir -p "$RUNNER_TEMP/deno" && cd "$RUNNER_TEMP/deno"
+          wget -qO deno.zip https://dl.deno.land/release/v2.9.0/deno-x86_64-unknown-linux-gnu.zip
+          echo "96c9c73fc05ea57603bc28d8071d41e861bd40bcf2a9f849dd5969ed1a2c8498  deno.zip" | sha256sum -c -
+          unzip -q deno.zip && ./deno --version
       - run: pnpm test
         env:
           PG_DUMP_PATH: /usr/lib/postgresql/17/bin/pg_dump
           PG_RESTORE_PATH: /usr/lib/postgresql/17/bin/pg_restore
+          DENO_PATH: ${{ runner.temp }}/deno/deno
       - name: Build admin UI and server bundle
         run: pnpm --filter @lorzobase/admin build && node apps/server/build.mjs
 

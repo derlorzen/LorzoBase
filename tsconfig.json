@@ -11,5 +11,5 @@
     "vitest.config.ts",
     "scripts/**/*.ts"
   ],
-  "exclude": ["**/node_modules", "**/dist", "packages/react"]
+  "exclude": ["**/dist", "**/node_modules", "packages/react", "tests/fixtures/edge"]
 }

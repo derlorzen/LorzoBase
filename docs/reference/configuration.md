@@ -166,6 +166,11 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `SUPABASE_PROJECT_URL` | Text | – | Adresse des früheren Supabase-Projekts (`https://<ref>.supabase.co`): `net.http_*`-Aufrufe dorthin gehen an LorzoBase selbst (Modul `supabase-db`). |
 | `NET_ALLOW_PRIVATE_HOSTS` | Text | – | Hosts, die `net.http_*` trotz privater Adresse erreichen darf, durch Komma getrennt; sonst sind private Netze gesperrt. |
 | `NET_CONCURRENCY` | Zahl | `8` | Gleichzeitige `net.http_*`-Anfragen pro Instanz. |
+| `LORZ_EDGE_FUNCTIONS_DIR` | Text | – | Ordner mit Supabase Edge Functions (Deno), je Funktion ein Unterordner – meist `supabase/functions` des Projekts (Modul `supabase-db`). Ohne diese Einstellung startet kein Deno-Prozess. |
+| `DENO_PATH` | Text | `deno` | Pfad zu `deno` (im Image enthalten). |
+| `EDGE_FUNCTIONS_CACHE_DIR` | Text | `./data/deno` | Modul-Cache von Deno (`npm:`, `jsr:`, `https:`-Importe); bleibt über Neustarts erhalten. |
+| `EDGE_FUNCTIONS_IDLE_SECONDS` | Zahl | `300` | Ein Funktionsprozess wird nach so vielen Sekunden ohne Aufruf beendet. |
+| `EDGE_FUNCTIONS_MAX` | Zahl | `20` | Höchstzahl gleichzeitig laufender Funktionsprozesse pro Instanz. |
 | `CRON_CONCURRENCY` | Zahl | `4` | Gleichzeitig laufende pg_cron-Jobs pro Instanz (Modul `supabase-db`). |
 | `REALTIME_MAX_BROADCAST_BYTES` | Zahl | `65536` | Höchstgröße einer Broadcast-Nachricht. |
 
