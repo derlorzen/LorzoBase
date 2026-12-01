@@ -39,7 +39,7 @@ import {
   type StorageDriver,
   StorageService,
 } from "@lorzobase/storage";
-import { AccessTokens, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
+import { AccessTokens, RedirectPolicy, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
 import { CronRunner, EdgeFunctions, NetWorker, PostgresChanges } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
 import Fastify, { type FastifyInstance } from "fastify";
@@ -864,6 +864,14 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       serviceRoleKeys,
       publicUrl: cfg.PUBLIC_URL,
       features: { emailOtp: cfg.AUTH_EMAIL_OTP, anonymous: cfg.AUTH_ANONYMOUS },
+      redirects: new RedirectPolicy(
+        cfg.COMPAT_SITE_URL ?? cfg.CORS_ORIGINS[0] ?? cfg.PUBLIC_URL,
+        cfg.COMPAT_REDIRECT_URLS,
+        [cfg.PUBLIC_URL, ...cfg.CORS_ORIGINS],
+      ),
+      mailer,
+      passwordCheck: (pw, email) => checkPassword(pw, passwordPolicy, { email }),
+      rateLimit: !opts.disableAuthRateLimit,
       logger,
     });
   }

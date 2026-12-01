@@ -173,6 +173,13 @@ const baseSchema = z.object({
   /** `iss` of access tokens and of auth.jwt(); default <PUBLIC_URL>/auth/v1. */
   COMPAT_JWT_ISSUER: z.url().optional(),
   COMPAT_JWT_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(900),
+  /**
+   * GoTrue's Site URL: where mail links (confirmation, recovery, email change) send the browser
+   * when the app's redirectTo is not allowed. Default: the first CORS origin, else PUBLIC_URL.
+   */
+  COMPAT_SITE_URL: z.url().optional(),
+  /** Additional allowed redirectTo URLs (GoTrue's Redirect URLs, globs with * and **), comma-separated. */
+  COMPAT_REDIRECT_URLS: csv(""),
 
   // --- Mail -------------------------------------------------------------------
   MAIL_TRANSPORT: z.enum(["smtp", "log"]).default("log"),

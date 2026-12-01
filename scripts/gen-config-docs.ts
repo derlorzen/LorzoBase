@@ -97,6 +97,10 @@ export const DESCRIPTIONS: Record<string, string> = {
   COMPAT_JWT_ISSUER:
     "Aussteller (`iss`) der Access-Tokens und von `auth.jwt()`; Standard `<PUBLIC_URL>/auth/v1`. Für umgezogene Projekte, deren SQL den alten Supabase-Aussteller prüft: `https://<ref>.supabase.co/auth/v1`.",
   COMPAT_JWT_TTL_SECONDS: "Gültigkeit der Access-Tokens (JWT) für supabase-js und das SDK.",
+  COMPAT_SITE_URL:
+    "Site URL wie bei Supabase: Ziel der Mail-Links (Bestätigung, Passwort-Reset, E-Mail-Wechsel), wenn das redirectTo der App nicht erlaubt ist. Standard: erster Eintrag aus CORS_ORIGINS, sonst PUBLIC_URL.",
+  COMPAT_REDIRECT_URLS:
+    "Weitere erlaubte redirectTo-Adressen (Redirect URLs wie bei Supabase, Muster mit * und **), kommagetrennt. PUBLIC_URL, CORS_ORIGINS und der Host der Site URL sind immer erlaubt.",
   MAIL_TRANSPORT: "`smtp` zum Versenden, `log` schreibt Mails nur ins Log (Entwicklung).",
   MAIL_FROM: "Absender, z. B. `Firma <no-reply@firma.de>`.",
   SMTP_URL: "`smtp://user:pass@host:587` oder `smtps://…:465`; im Admin unter E-Mail prüfbar.",

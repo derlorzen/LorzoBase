@@ -488,6 +488,8 @@ async function supabase(cmd: string): Promise<void> {
               "  COMPAT_PUBLISHABLE_KEY=<the project's anon / publishable key>",
               "  COMPAT_SERVICE_ROLE_KEYS=<new random key>,<the project's service_role key>",
               "  LORZ_EDGE_FUNCTIONS_DIR=<your supabase/functions folder> (with its .env for function secrets)",
+              "  COMPAT_SITE_URL=<Site URL from Supabase: Authentication → URL Configuration>",
+              "  COMPAT_REDIRECT_URLS=<Redirect URLs from the same page, comma-separated>",
             ].join("\n"),
           );
         }

@@ -1,6 +1,7 @@
 export type Locale = "de" | "en";
 export type TemplateId =
   | "verify-email"
+  | "email-change"
   | "reset-password"
   | "invitation"
   | "account-locked"
@@ -45,6 +46,23 @@ const COPY: Record<TemplateId, Record<Locale, (v: TemplateVars) => Copy>> = {
       intro: "Please confirm your email address to activate your account.",
       cta: "Confirm email address",
       outro: "If you did not create an account, you can ignore this message.",
+    }),
+  },
+  "email-change": {
+    de: (v) => ({
+      subject: `${v.appName}: Neue E-Mail-Adresse bestätigen`,
+      intro:
+        "Bitte bestätige diese Adresse als neue E-Mail-Adresse für dein Konto. Erst danach wird sie übernommen.",
+      cta: "Neue Adresse bestätigen",
+      outro:
+        "Wenn du die Änderung nicht angefordert hast, ignoriere diese Nachricht. Dein Konto bleibt unverändert.",
+    }),
+    en: (v) => ({
+      subject: `${v.appName}: Confirm your new email address`,
+      intro:
+        "Please confirm this address as the new email address of your account. It only takes effect afterwards.",
+      cta: "Confirm new address",
+      outro: "If you did not request this change, ignore this message. Your account stays unchanged.",
     }),
   },
   "reset-password": {

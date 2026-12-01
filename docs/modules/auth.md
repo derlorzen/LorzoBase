@@ -15,6 +15,24 @@ Grundlage ist [Better Auth](https://www.better-auth.com) (siehe [ADR 0002](../ad
 | E-Mail-Code (6 Ziffern)      | `AUTH_EMAIL_OTP=true`        | `/email-otp/send-verification-otp`, `/sign-in/email-otp`                          | `signInWithOtp({ email })`, `verifyOtp` |
 | Anonyme Gäste                | `AUTH_ANONYMOUS=true`        | `/sign-in/anonymous`; späteres Verknüpfen mit einem echten Konto                  | `signInAnonymously()`                   |
 
+## supabase-js: Mail-Links, Profil und Admin-API
+
+Die Abläufe von GoTrue unter `/auth/v1`, aufgesetzt auf die Better-Auth-Abläufe (keine zweite Token-Logik). Mit dem offiziellen supabase-js getestet.
+
+| supabase-js                                                                         | Verhalten                                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `resetPasswordForEmail(email, { redirectTo })`                                      | Der Link meldet an und leitet auf `redirectTo` mit `#access_token=…&type=recovery` weiter; supabase-js meldet `PASSWORD_RECOVERY`. Der Link gilt eine Stunde und nur einmal.                                                           |
+| `signUp(…, { options: { emailRedirectTo } })`, `resend({ type: "signup" })`         | Der Bestätigungslink leitet mit Sitzung (`type=signup`) auf `emailRedirectTo` weiter.                                                                                                                                                  |
+| `updateUser({ password })`                                                          | Passwort-Regeln wie bei der Registrierung; dasselbe Passwort → `same_password`. Andere Sitzungen des Benutzers enden, die aktuelle bleibt.                                                                                             |
+| `updateUser({ data })`                                                              | Führt `user_metadata` zusammen (`null` entfernt einen Schlüssel), `name`/`full_name` setzt den Anzeigenamen. Gespeichert wird `user_metadata` mit dem Modul `supabase-db`.                                                             |
+| `updateUser({ email }, { emailRedirectTo })`, `resend({ type: "email_change" })`    | Bestätigung an die **neue** Adresse; erst der Link übernimmt sie (`new_email` zeigt die wartende Änderung).                                                                                                                            |
+| `flowType: "pkce"` (z. B. `@supabase/ssr`), `exchangeCodeForSession`                | Statt Tokens kommt `?code=`; der Code gilt fünf Minuten, nur einmal und nur mit dem passenden `code_verifier`.                                                                                                                         |
+| `auth.admin.listUsers`, `getUserById`, `createUser`, `updateUserById`, `deleteUser` | Nur mit dem Service-Key (Modul `supabase-db`). `ban_duration` (`"24h"`, `"none"`) sperrt bzw. entsperrt und beendet Sitzungen; `email_confirm`, `user_metadata`, `app_metadata` wie bei Supabase. Kein Rate-Limit für den Service-Key. |
+
+**Wohin Mail-Links führen** (wie GoTrue): Erlaubt sind Adressen auf dem Host der Site URL (`COMPAT_SITE_URL`, Standard: erster Eintrag aus `CORS_ORIGINS`, sonst `PUBLIC_URL`), die Origins aus `PUBLIC_URL` und `CORS_ORIGINS` sowie Muster aus `COMPAT_REDIRECT_URLS` (z. B. `com.example.app://**` für Apps, `https://*.example.com/**`). Alles andere landet auf der Site URL; `javascript:`- und `data:`-Adressen nie. Nach einem Umzug die Werte aus Supabase (Authentication → URL Configuration) übernehmen.
+
+Nicht nachgebildet: Telefon-Anmeldung, `generateLink`, `inviteUserByEmail`, weiches Löschen (`deleteUser(id, true)`) und eine Bestätigung des Adresswechsels zusätzlich an die alte Adresse.
+
 ## Sicherheitsmerkmale
 
 - **Kontosperre** nach `AUTH_LOCKOUT_THRESHOLD` Fehlversuchen (datenbankgestützt, gilt über alle Instanzen) und Rate-Limits pro Endpunkt (z. B. 5 Magic Links bzw. Codes pro Stunde, 10 Code-Versuche pro Minute, max. 5 Versuche pro Code).

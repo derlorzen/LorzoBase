@@ -79,6 +79,8 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `COMPAT_SERVICE_ROLE_KEYS` 🔒 | Text | – | Service-Keys im Supabase-Sinn, durch Komma getrennt (Modul `supabase-db`): Anfragen damit laufen als `service_role` und umgehen RLS. Z. B. ein neuer Zufallsschlüssel plus der bisherige Supabase-Service-Key, den übernommene Cron-Jobs verwenden. Mindestens 32 Zeichen. |
 | `COMPAT_JWT_ISSUER` | Text | – | Aussteller (`iss`) der Access-Tokens und von `auth.jwt()`; Standard `<PUBLIC_URL>/auth/v1`. Für umgezogene Projekte, deren SQL den alten Supabase-Aussteller prüft: `https://<ref>.supabase.co/auth/v1`. |
 | `COMPAT_JWT_TTL_SECONDS` | Zahl | `900` | Gültigkeit der Access-Tokens (JWT) für supabase-js und das SDK. |
+| `COMPAT_SITE_URL` | Text | – | Site URL wie bei Supabase: Ziel der Mail-Links (Bestätigung, Passwort-Reset, E-Mail-Wechsel), wenn das redirectTo der App nicht erlaubt ist. Standard: erster Eintrag aus CORS_ORIGINS, sonst PUBLIC_URL. |
+| `COMPAT_REDIRECT_URLS` | Text | – | Weitere erlaubte redirectTo-Adressen (Redirect URLs wie bei Supabase, Muster mit * und **), kommagetrennt. PUBLIC_URL, CORS_ORIGINS und der Host der Site URL sind immer erlaubt. |
 
 ## E-Mail
 

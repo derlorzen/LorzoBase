@@ -501,10 +501,25 @@ export async function analyze(db: pg.ClientBase, opts: AnalyzeOptions = {}): Pro
       ["storage", "auto", "storage API compatible"],
       ["functions.invoke", "auto", "functions API compatible"],
       ["auth.password", "auto", "password auth compatible"],
-      ["auth.otp", "unsupported", "magic link / OTP not available yet"],
-      ["auth.oauth", "adapter", "OAuth via /api/auth (Google)"],
+      ["auth.otp", "adapter", "email codes with AUTH_EMAIL_OTP=true (6 digits; no phone OTP)"],
+      [
+        "auth.account",
+        "auto",
+        "updateUser, password recovery, resend and PKCE work like GoTrue; take Site URL and Redirect URLs over (COMPAT_SITE_URL, COMPAT_REDIRECT_URLS)",
+      ],
+      [
+        "auth.admin",
+        "adapter",
+        "auth.admin.* with the service key (module supabase-db, COMPAT_SERVICE_ROLE_KEYS)",
+      ],
+      [
+        "auth.admin.links",
+        "manual",
+        "generateLink, inviteUserByEmail, SSO and ID-token sign-in are not replicated",
+      ],
+      ["auth.oauth", "adapter", "OAuth via /api/auth (Google, OIDC providers)"],
       ["auth.mfa", "manual", "MFA via /api/auth/two-factor"],
-      ["realtime", "unsupported", "Supabase Realtime (WebSocket) – switch to SSE via @lorzobase/sdk"],
+      ["realtime", "auto", "broadcast and presence unchanged; postgres_changes with the module supabase-db"],
       ["raw-rest", "auto", "direct /rest/v1, /auth/v1, /storage/v1, /functions/v1 calls are compatible"],
     ];
     for (const [key, cat, detail] of map) {
@@ -532,6 +547,9 @@ const PATTERNS: Record<string, RegExp> = {
   "auth.otp": /signInWithOtp\(|verifyOtp\(/g,
   "auth.oauth": /signInWithOAuth\(/g,
   "auth.mfa": /auth\.mfa\./g,
+  "auth.account": /updateUser\(|resetPasswordForEmail\(|auth\.resend\(|exchangeCodeForSession\(/g,
+  "auth.admin": /auth\.admin\.(listUsers|getUserById|createUser|updateUserById|deleteUser)\(/g,
+  "auth.admin.links": /auth\.admin\.(generateLink|inviteUserByEmail)\(|signInWithSSO\(|signInWithIdToken\(/g,
   realtime: /\.channel\(|postgres_changes|\/realtime\/v1/g,
   "raw-rest": /\/(rest|auth)\/v1\//g,
 };

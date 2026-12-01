@@ -1,9 +1,8 @@
 import type { Principal } from "@lorzobase/core";
 import type pg from "pg";
 
-export interface SessionRow {
-  session_id: string;
-  token: string;
+/** The user columns behind GoTrue's user JSON. */
+export interface UserRow {
   user_id: string;
   email: string;
   email_verified: boolean;
@@ -11,21 +10,34 @@ export interface SessionRow {
   banned: boolean | null;
   mfa: boolean | null;
   is_anonymous: boolean | null;
+  ban_expires: string | null;
   created_at: string;
   updated_at: string;
-  /** Supabase metadata (columns added by the supabase-compat migration). */
+  /** Supabase metadata (columns added by the module supabase-db). */
   user_metadata?: Record<string, unknown> | null;
   app_metadata?: Record<string, unknown> | null;
+  email_confirmed_at?: string | null;
+  last_sign_in_at?: string | null;
 }
 
-const COLS = `s.id as session_id, s.token, s."userId" as user_id, u.email, u."emailVerified" as email_verified,
-  u.role, u.banned, u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."createdAt" as created_at, u."updatedAt" as updated_at`;
+export interface SessionRow extends UserRow {
+  session_id: string;
+  token: string;
+}
+
+const USER_COLS = `u.id as user_id, u.email, u."emailVerified" as email_verified, u.role, u.banned,
+  u."twoFactorEnabled" as mfa, u."isAnonymous" as is_anonymous, u."banExpires" as ban_expires,
+  u."createdAt" as created_at, u."updatedAt" as updated_at`;
+
+const COLS = `s.id as session_id, s.token, ${USER_COLS}`;
 /** Only with the opt-in module "supabase-db", which adds these columns. */
-const META_COLS = `, u.raw_user_meta_data as user_metadata, u.raw_app_meta_data as app_metadata`;
+const META_COLS = `, u.raw_user_meta_data as user_metadata, u.raw_app_meta_data as app_metadata,
+  u.email_confirmed_at, u.last_sign_in_at`;
 
 /** Direct, indexed session lookups on the auth pool (immediate revocation semantics). */
 export class SessionStore {
   private readonly cols: string;
+  private readonly userCols: string;
 
   /**
    * @param supabaseColumns whether auth.users has the Supabase columns (module "supabase-db"):
@@ -36,6 +48,7 @@ export class SessionStore {
     readonly supabaseColumns = false,
   ) {
     this.cols = supabaseColumns ? COLS + META_COLS : COLS;
+    this.userCols = supabaseColumns ? USER_COLS + META_COLS : USER_COLS;
   }
 
   async byToken(token: string): Promise<SessionRow | null> {
@@ -71,6 +84,58 @@ export class SessionStore {
 
   async revoke(id: string): Promise<void> {
     await this.authPool.query("delete from auth.sessions where id = $1", [id]);
+  }
+
+  /** Ends every other session of the user (after a password change). */
+  async revokeOthers(userId: string, keepSessionId: string): Promise<void> {
+    await this.authPool.query(`delete from auth.sessions where "userId" = $1 and id <> $2`, [
+      userId,
+      keepSessionId,
+    ]);
+  }
+
+  async user(id: string): Promise<UserRow | null> {
+    const { rows } = await this.authPool.query<UserRow>(
+      `select ${this.userCols} from auth.users u where u.id = $1`,
+      [id],
+    );
+    return rows[0] ?? null;
+  }
+
+  async userByEmail(email: string): Promise<UserRow | null> {
+    const { rows } = await this.authPool.query<UserRow>(
+      `select ${this.userCols} from auth.users u where lower(u.email) = lower($1)`,
+      [email],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** One page of users, oldest first (GoTrue's admin listUsers order). */
+  async users(page: number, perPage: number): Promise<{ rows: UserRow[]; total: number }> {
+    const [list, count] = await Promise.all([
+      this.authPool.query<UserRow>(
+        `select ${this.userCols} from auth.users u order by u."createdAt", u.id limit $1 offset $2`,
+        [perPage, (page - 1) * perPage],
+      ),
+      this.authPool.query<{ n: number }>("select count(*)::int as n from auth.users"),
+    ]);
+    return { rows: list.rows, total: count.rows[0]?.n ?? 0 };
+  }
+
+  /**
+   * Merges supabase-js user metadata like GoTrue: top-level keys are replaced, keys set to null
+   * are removed. Only with the Supabase columns (module supabase-db).
+   */
+  async mergeMetadata(userId: string, column: "user" | "app", data: Record<string, unknown>): Promise<void> {
+    if (!this.supabaseColumns) return;
+    const col = column === "user" ? "raw_user_meta_data" : "raw_app_meta_data";
+    const removed = Object.keys(data).filter((k) => data[k] === null);
+    const kept = Object.fromEntries(Object.entries(data).filter(([, v]) => v !== null));
+    await this.authPool.query(
+      `update auth.users set ${col} = (coalesce(${col}, '{}'::jsonb) || $2::jsonb) - $3::text[], "updatedAt" = now()
+       where id = $1`,
+      [userId, JSON.stringify(kept), removed],
+    );
   }
 }
 

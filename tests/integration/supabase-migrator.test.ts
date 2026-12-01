@@ -98,8 +98,9 @@ describe("supabase migrator", () => {
     expect(find("1 google identities")?.category).toBe("adapter");
     expect(find("bucket photos")?.item).toContain("3 objects");
     expect(find("supabase_realtime")?.category).toBe("adapter"); // postgres_changes with supabase-db
+    // supabase-js Realtime: broadcast/presence unchanged, postgres_changes with supabase-db.
     expect(r.findings.find((f) => f.area === "frontend" && f.item.endsWith("realtime"))?.category).toBe(
-      "unsupported",
+      "auto",
     );
     expect(find("× rpc")?.category).toBe("auto");
     expect(JSON.stringify(r)).not.toContain("example.invalid"); // vault values are never read

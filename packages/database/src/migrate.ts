@@ -7,6 +7,11 @@ import { quoteIdent } from "./roles";
 export interface MigrationSource {
   module: string;
   dir: string;
+  /**
+   * Files of this module that need another, currently disabled module. They stay pending
+   * (not recorded) and run once that module is enabled.
+   */
+  skip?: readonly string[];
 }
 
 export interface Migration {
@@ -43,6 +48,7 @@ export function loadMigrations(sources: readonly MigrationSource[]): Migration[]
       );
     }
     for (const f of files.sort()) {
+      if (src.skip?.includes(f)) continue;
       if (!FILE_RE.test(f))
         throw new Error(`invalid migration file name ${src.module}/${f} (expected NNNN_name.sql)`);
       const sql = readFileSync(join(src.dir, f), "utf8");

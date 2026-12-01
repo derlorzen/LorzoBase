@@ -38,11 +38,17 @@ export function migrationSources(
     ["mcp", MCP, cfg.modules.has("mcp")],
     ["supabase-db", SUPABASE_DB, cfg.modules.has("supabase-db")],
   ];
+  const storage = all.find(([m]) => m === "storage")?.[2] ?? false;
+  // Parts of supabase-db that build on other modules wait until those are enabled.
+  const skip: Record<string, string[]> = {
+    "supabase-db": storage ? [] : ["0007_storage_policies.sql"],
+  };
   const platform = all
     .filter(([, , enabled]) => enabled)
     .map(([module, dir]) => ({
       module,
       dir: cfg.LORZ_MIGRATIONS_ROOT ? join(cfg.LORZ_MIGRATIONS_ROOT, module) : dir,
+      ...(skip[module]?.length ? { skip: skip[module] } : {}),
     }));
   // Application migrations always run after the platform modules they build on.
   const apps = appModules
