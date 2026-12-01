@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ConfigError, describeConfig, loadConfig } from "../src/index";
+import { ConfigError, describeConfig, loadConfig, loadedPresence } from "../src/index";
 
 const base = {
   DATABASE_URL: "postgres://u:p@db:5432/myapp",
@@ -8,6 +8,28 @@ const base = {
 };
 
 describe("config", () => {
+  it("reports which setup settings have an effective value", () => {
+    const env = { ...base, NODE_ENV: "development" };
+    const set = loadedPresence(
+      loadConfig({
+        env: {
+          ...env,
+          TRUST_PROXY: "1",
+          AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
+          CORS_ORIGINS: "https://a.example",
+        },
+      }),
+    );
+    expect(set).toMatchObject({
+      TRUST_PROXY: true,
+      AUTH_REQUIRE_EMAIL_VERIFICATION: true,
+      CORS_ORIGINS: true,
+      LORZ_MODULES: true,
+    });
+    const unset = loadedPresence(loadConfig({ env }));
+    expect(unset).toMatchObject({ TRUST_PROXY: false, CORS_ORIGINS: false, SMTP_URL: false });
+  });
+
   it("applies defaults and derives the role prefix from the database name", () => {
     const c = loadConfig({ env: { ...base, NODE_ENV: "development" } });
     expect(c.dbRolePrefix).toBe("myapp");

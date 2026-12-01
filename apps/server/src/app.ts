@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
 import { BackupService } from "@lorzobase/backups";
-import { type LorzConfig, SETUP_KEYS } from "@lorzobase/config";
+import { type LorzConfig, loadedPresence } from "@lorzobase/config";
 import {
   createLogger,
   deriveKey,
@@ -704,12 +704,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         ok: true,
         issues: [],
         production: cfg.isProduction,
-        present: Object.fromEntries(
-          SETUP_KEYS.map((k) => [
-            k,
-            k === "LORZ_MODULES" || Boolean((cfg as unknown as Record<string, unknown>)[k]),
-          ]),
-        ),
+        present: loadedPresence(cfg),
       },
       database: { ok: true },
       checks: setupChecks(cfg),
