@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@lorzobase/core": "workspace:*",
-    "pg-boss": "12.40.0",
+    "pg-boss": "12.40.1",
     "@opentelemetry/api": "1.10.0"
   }
 }

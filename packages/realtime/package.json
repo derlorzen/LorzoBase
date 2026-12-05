@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@fastify/websocket": "11.3.6",
+    "@fastify/websocket": "11.3.8",
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
     "@lorzobase/http": "workspace:*",
