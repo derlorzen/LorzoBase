@@ -66,7 +66,9 @@ services:
       LORZ_MODULES: ${LORZ_MODULES:?Set explicit modules}
       COMPAT_SERVICE_ROLE_KEYS: ${COMPAT_SERVICE_ROLE_KEYS:?Set target-only service role key}
       LORZ_PROJECT_DIR: /data/project
-      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://handball-preview.lorzen.de},https://handball-v2.lorzen.de
+      COMPAT_SITE_URL: ${COMPAT_SITE_URL:-https://handball-v2.lorzen.de}
+      AUTH_ADMIN_REQUIRE_2FA: "true"
       BACKUP_DRIVER: local
       BACKUP_CRON: '15 3 * * *'
       BACKUP_KEEP: '7'
