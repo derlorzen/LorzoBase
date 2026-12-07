@@ -58,7 +58,8 @@ services:
       LORZ_DB_AUTO_MIGRATE: "true"
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-false}
-      MAIL_TRANSPORT: log
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
+      SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-LorzoBase <no-reply@localhost>}
       AUTH_REQUIRE_EMAIL_VERIFICATION: 'true'
       COMPAT_PUBLISHABLE_KEY: ${COMPAT_PUBLISHABLE_KEY:-}
@@ -66,8 +67,9 @@ services:
       LORZ_MODULES: ${LORZ_MODULES:?Set explicit modules}
       COMPAT_SERVICE_ROLE_KEYS: ${COMPAT_SERVICE_ROLE_KEYS:?Set target-only service role key}
       LORZ_PROJECT_DIR: /data/project
-      CORS_ORIGINS: ${CORS_ORIGINS:-https://handball-preview.lorzen.de},https://handball-v2.lorzen.de
-      COMPAT_SITE_URL: ${COMPAT_SITE_URL:-https://handball-v2.lorzen.de}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://handball-preview.lorzen.de},https://handball-v2.lorzen.de,https://v2.kampfgericht-planer.de
+      COMPAT_SITE_URL: ${COMPAT_SITE_URL:-https://v2.kampfgericht-planer.de}
+      COMPAT_REDIRECT_URLS: ${COMPAT_REDIRECT_URLS:-https://v2.kampfgericht-planer.de/**}
       AUTH_ADMIN_REQUIRE_2FA: "true"
       BACKUP_DRIVER: local
       BACKUP_CRON: '15 3 * * *'
