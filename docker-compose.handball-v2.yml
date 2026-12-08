@@ -1,4 +1,4 @@
-# Minimal installation: application container + PostgreSQL + persistent volume.
+# Dedicated Handball V2 validation stack. Mail defaults to private capture, never real delivery.
 # 1. ./scripts/init-env.sh   (creates .env with random secrets)
 # 2. docker compose up -d
 # 3. open http://localhost:3000/admin/setup – the setup assistant explains every value
@@ -33,6 +33,20 @@ services:
       retries: 20
     mem_limit: 512m
 
+  test-mail:
+    image: axllent/mailpit:v1.34.1
+    restart: unless-stopped
+    environment:
+      MP_DISABLE_VERSION_CHECK: 'true'
+      MP_MAX_MESSAGES: '50'
+      MP_MAX_AGE: '24h'
+      MP_UI_BIND_ADDR: '127.0.0.1:8025'
+    networks: [test-mail]
+    mem_limit: 96m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+
   app:
     image: ${LORZ_IMAGE:-ghcr.io/derlorzen/lorzobase:latest}
     build: .
@@ -42,6 +56,7 @@ services:
     depends_on:
       postgres:
         condition: service_started
+    networks: [default, test-mail]
     expose:
       - '3000'
     # All other settings from .env (BACKUP_*, STORAGE_*, LORZ_PROJECT_DIR …) reach the app too;
@@ -58,8 +73,8 @@ services:
       LORZ_DB_AUTO_MIGRATE: "true"
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       TRUST_PROXY: ${TRUST_PROXY:-false}
-      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-smtp}
-      SMTP_URL: ${SMTP_URL:-}
+      MAIL_TRANSPORT: smtp
+      SMTP_URL: ${SMTP_URL:-smtp://test-mail:1025}
       MAIL_FROM: ${MAIL_FROM:-LorzoBase <no-reply@localhost>}
       AUTH_REQUIRE_EMAIL_VERIFICATION: 'true'
       COMPAT_PUBLISHABLE_KEY: ${COMPAT_PUBLISHABLE_KEY:-}
@@ -89,6 +104,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+
+networks:
+  test-mail:
+    internal: true
 
 volumes:
   pgdata:
