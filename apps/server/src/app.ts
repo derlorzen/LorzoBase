@@ -485,6 +485,8 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   await app.register(import("@fastify/cors"), {
     origin: cfg.CORS_ORIGINS.length ? cfg.CORS_ORIGINS : false,
     credentials: true,
+    // Supabase's browser clients preflight versioned auth and PostgREST writes.
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: [
       "authorization",
       "content-type",
@@ -492,6 +494,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       "prefer",
       "x-lorz-tenant",
       "x-client-info",
+      "x-supabase-api-version",
       "range",
     ],
     exposedHeaders: ["content-range", "x-next-cursor", "x-request-id"],
