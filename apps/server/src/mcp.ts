@@ -1063,17 +1063,20 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       server.registerTool(
         "validate_sql_migration",
         {
-          description: "Restore a verified backup into a disposable database and validate SQL using the restricted application login. Requires browser approval.",
+          description:
+            "Restore a verified backup into a disposable database and validate SQL using the restricted application login. Requires browser approval.",
           inputSchema: { name, sql, backupId: z.uuid(), confirmation: z.string().max(40).optional() },
           annotations: destructive,
         },
-        action<{name:string;sql:string;backupId:string;confirmation?:string}>(
+        action<{ name: string; sql: string; backupId: string; confirmation?: string }>(
           "validate_sql_migration",
-          a=>`Validate migration ${a.name} against backup ${a.backupId}. SQL:\n${a.sql}`,
-          async a=>{
+          (a) => `Validate migration ${a.name} against backup ${a.backupId}. SQL:\n${a.sql}`,
+          async (a) => {
             await backups.verify(a.backupId);
-            const checksum = migrations.preview(a.name,a.sql).checksum;
-            return backups.withValidationDatabase(a.backupId, target=>migrations.validateRestoredDatabase(target,[{name:a.name,sql:a.sql,checksum}]));
+            const checksum = migrations.preview(a.name, a.sql).checksum;
+            return backups.withValidationDatabase(a.backupId, (target) =>
+              migrations.validateRestoredDatabase(target, [{ name: a.name, sql: a.sql, checksum }]),
+            );
           },
         ),
       );
@@ -1331,21 +1334,63 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     const changesSchema = z.array(changeSchema).min(1).max(50);
     const expectedChecksum = z.string().regex(/^[a-f0-9]{64}$/);
     if (deps.sqlMigrationUrl && deps.backups && allowed("database:migrate")) {
-      const releases = new McpReleaseService(deps.pools, registry, new SqlMigrationService(deps.pools, deps.sqlMigrationUrl), deps.backups, new URL("/mcp", deps.publicUrl).toString());
+      const releases = new McpReleaseService(
+        deps.pools,
+        registry,
+        new SqlMigrationService(deps.pools, deps.sqlMigrationUrl),
+        deps.backups,
+        new URL("/mcp", deps.publicUrl).toString(),
+      );
       const plan = z.object({
-        target: z.string().max(2048), version: z.string().min(1).max(100),
+        target: z.string().max(2048),
+        version: z.string().min(1).max(100),
         expectedRevision: revision,
-        migrations: z.array(z.object({name:z.string().max(160),sql:z.string().min(1).max(100_000),checksum:expectedChecksum})).max(10),
+        migrations: z
+          .array(
+            z.object({
+              name: z.string().max(160),
+              sql: z.string().min(1).max(100_000),
+              checksum: expectedChecksum,
+            }),
+          )
+          .max(10),
         changes: z.array(changeSchema).max(50),
       });
-      const normalizePlan = (p:z.infer<typeof plan>) => ({...p,changes:p.changes.map(normalize)});
-      server.registerTool("prepare_release", {description:"Preview an exact target-bound migration and API registry release; does not execute SQL.",inputSchema:{plan},annotations:ro},
-        safe(async(a:{plan:z.infer<typeof plan>})=>releases.prepare(normalizePlan(a.plan))));
-      server.registerTool("apply_release", {description:"Apply or resume an exact release. Each migration commits independently; registry activation is atomic. Requires a recent verified backup and browser approval. No automatic rollback of previous committed steps.",inputSchema:{plan,id:expectedChecksum,backupId:z.uuid(),confirmation},annotations:destructive},
-        action<{plan:z.infer<typeof plan>;id:string;backupId:string;confirmation?:string}>("apply_release",
-          a=>`Review release ${a.id}, backup ${a.backupId}: ${JSON.stringify(a.plan)}`,
-          a=>releases.apply(normalizePlan(a.plan),a.id,a.backupId,ctx.createdBy,ctx.id)));
-      server.registerTool("verify_release", {description:"Check release journal, migration checksums and active registry revision. Does not invoke application functions.",inputSchema:{id:expectedChecksum},annotations:ro},safe((a:{id:string})=>releases.verify(a.id,ctx.id)));
+      const normalizePlan = (p: z.infer<typeof plan>) => ({ ...p, changes: p.changes.map(normalize) });
+      server.registerTool(
+        "prepare_release",
+        {
+          description:
+            "Preview an exact target-bound migration and API registry release; does not execute SQL.",
+          inputSchema: { plan },
+          annotations: ro,
+        },
+        safe(async (a: { plan: z.infer<typeof plan> }) => releases.prepare(normalizePlan(a.plan))),
+      );
+      server.registerTool(
+        "apply_release",
+        {
+          description:
+            "Apply or resume an exact release. Each migration commits independently; registry activation is atomic. Requires a recent verified backup and browser approval. No automatic rollback of previous committed steps.",
+          inputSchema: { plan, id: expectedChecksum, backupId: z.uuid(), confirmation },
+          annotations: destructive,
+        },
+        action<{ plan: z.infer<typeof plan>; id: string; backupId: string; confirmation?: string }>(
+          "apply_release",
+          (a) => `Review release ${a.id}, backup ${a.backupId}: ${JSON.stringify(a.plan)}`,
+          (a) => releases.apply(normalizePlan(a.plan), a.id, a.backupId, ctx.createdBy, ctx.id),
+        ),
+      );
+      server.registerTool(
+        "verify_release",
+        {
+          description:
+            "Check release journal, migration checksums and active registry revision. Does not invoke application functions.",
+          inputSchema: { id: expectedChecksum },
+          annotations: ro,
+        },
+        safe((a: { id: string }) => releases.verify(a.id, ctx.id)),
+      );
     }
     server.registerTool(
       "preview_api_registry_batch",

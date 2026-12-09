@@ -172,34 +172,40 @@ export class SqlMigrationService {
   /** Validate only on a server-created, disposable restore using the same restricted login. */
   async validateRestoredDatabase(target: URL, migrations: { name: string; sql: string; checksum: string }[]) {
     const live = new URL(this.url);
-    if (live.hostname !== target.hostname || live.port !== target.port || !/^\/lorz_validation_[a-f0-9]{16}$/.test(target.pathname))
+    if (
+      live.hostname !== target.hostname ||
+      live.port !== target.port ||
+      !/^\/lorz_validation_[a-f0-9]{16}$/.test(target.pathname)
+    )
       throw new LorzError("CONFLICT", "validation requires a disposable database on the same server");
     live.pathname = target.pathname;
     const client = new pg.Client({ connectionString: live.toString(), connectionTimeoutMillis: 10000 });
     try {
       await client.connect();
-      const dbName = (await client.query<{ name: string }>("select current_database() as name")).rows[0]?.name;
-      if (dbName !== target.pathname.slice(1)) throw new LorzError("CONFLICT", "unexpected validation database");
+      const dbName = (await client.query<{ name: string }>("select current_database() as name")).rows[0]
+        ?.name;
+      if (dbName !== target.pathname.slice(1))
+        throw new LorzError("CONFLICT", "unexpected validation database");
       await this.checkRole(client);
       await client.query("begin");
       await client.query("set local statement_timeout = '60s'");
       await client.query("set local lock_timeout = '10s'");
       await client.query("set local search_path = pg_catalog, public");
       for (const m of migrations) {
-        if (this.preview(m.name,m.sql).checksum !== m.checksum)
+        if (this.preview(m.name, m.sql).checksum !== m.checksum)
           throw new LorzError("CONFLICT", "migration checksum differs");
         for (const statement of migrationStatements(m.sql)) {
           await client.query("set local standard_conforming_strings = on");
-          await client.query({text:statement,queryMode:"extended"} as pg.QueryConfig);
+          await client.query({ text: statement, queryMode: "extended" } as pg.QueryConfig);
         }
       }
-      return {valid:true, migrations:migrations.map(m=>({name:m.name,checksum:m.checksum}))};
+      return { valid: true, migrations: migrations.map((m) => ({ name: m.name, checksum: m.checksum })) };
     } catch (error) {
       if (error instanceof LorzError) throw error;
       throw new LorzError("BAD_REQUEST", "SQL validation failed on the restored database");
     } finally {
-      await client.query("rollback").catch(()=>undefined);
-      await client.end().catch(()=>undefined);
+      await client.query("rollback").catch(() => undefined);
+      await client.end().catch(() => undefined);
     }
   }
 

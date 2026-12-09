@@ -174,9 +174,12 @@ export class ApiRegistry {
     return withServiceTransaction(this.pools.get("service"), async (db) => {
       await db.query("select pg_advisory_xact_lock($1)", [0x4c6f727b]);
       if (releaseId) {
-        const existing = (await db.query<{ revision: number; config: DataApiConfig }>(
-          "select revision, config from lorz.mcp_api_registry where release_id=$1", [releaseId],
-        )).rows[0];
+        const existing = (
+          await db.query<{ revision: number; config: DataApiConfig }>(
+            "select revision, config from lorz.mcp_api_registry where release_id=$1",
+            [releaseId],
+          )
+        ).rows[0];
         if (existing) return { revision: existing.revision, checksum: checksum(existing.config) };
       }
       const s = await this.state(db);
