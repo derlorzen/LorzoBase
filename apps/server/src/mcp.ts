@@ -1,6 +1,6 @@
 import { auditAs } from "@lorzobase/audit";
 import type { BackupService } from "@lorzobase/backups";
-import { isLorzError, LorzError } from "@lorzobase/core";
+import { isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
 import { rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
@@ -19,6 +19,7 @@ import { objectJson, type StorageService } from "@lorzobase/storage";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ApiRegistry, RegistryChange } from "./api-registry";
+import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
 import type { RequestLog } from "./request-log";
 
@@ -43,6 +44,8 @@ export interface McpDeps {
   version: string;
   modules: string[];
   registry: ApiRegistry | null;
+  editor: TableEditor | null;
+  diff: () => Promise<{ sql: string }>;
 }
 
 const text = (v: unknown) => ({
@@ -136,6 +139,39 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     },
   );
 
+  app.get("/api/v1/admin/mcp/permissions", { schema: { tags: ["platform-admin"] } }, async (req) => {
+    requirePlatformAdmin(req);
+    return { items: MCP_PERMISSIONS };
+  });
+  app.get("/api/v1/admin/mcp/approvals", { schema: { tags: ["platform-admin"] } }, async (req) => {
+    const admin = requirePlatformAdmin(req);
+    return { items: await confirmations.pending(admin.userId) };
+  });
+  app.post(
+    "/api/v1/admin/mcp/approvals/:id",
+    { schema: { tags: ["platform-admin"], params: z.object({ id: z.uuid() }) } },
+    async (req) => {
+      const admin = requirePlatformAdmin(req);
+      // A bearer MCP token can never approve its own request.
+      if (!admin.mfa || !req.headers.cookie || req.headers.authorization) {
+        throw new LorzError("FORBIDDEN", "approve from an MFA-enabled admin browser session");
+      }
+      if (!(await confirmations.approve(req.params.id, admin.userId))) {
+        throw new LorzError("NOT_FOUND", "pending approval not found");
+      }
+      await withServiceTransaction(service(), (db) =>
+        auditAs(db, {
+          actorType: "platform_admin",
+          actorId: admin.userId,
+          action: "mcp.approval_granted",
+          targetType: "mcp_approval",
+          targetId: req.params.id,
+        }),
+      );
+      return { approved: true };
+    },
+  );
+
   /* ------------------------------------------------------------ endpoint */
   const unauthorized = (reply: import("fastify").FastifyReply) =>
     reply
@@ -150,12 +186,12 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     if (!t) return unauthorized(reply);
     // The token acts as its creator, who must still be an active platform admin.
     const owner = (
-      await service().query<{ ok: boolean }>(
-        "select (role = 'admin' and not coalesce(banned, false)) as ok from auth.users where id = $1",
+      await service().query<{ ok: boolean; mfa: boolean }>(
+        'select (role = \'admin\' and not coalesce(banned, false)) as ok, coalesce("twoFactorEnabled", false) as mfa from auth.users where id = $1',
         [t.createdBy],
       )
     ).rows[0];
-    if (!owner?.ok) return unauthorized(reply);
+    if (!owner?.ok || (t.permissions?.some(isWritePermission) && !owner.mfa)) return unauthorized(reply);
     if (req.method !== "POST")
       return reply
         .status(405)
@@ -278,92 +314,82 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     );
 
   /* --------------------------------------------------------------- identity */
-  if (allowed("auth:read", true)) server.registerTool(
-    "list_users",
-    {
-      title: "List users",
-      description: "Users (newest first), optionally filtered by email or name. No credentials.",
-      inputSchema: { q: z.string().max(100).optional(), limit: z.number().int().min(1).max(100).default(25) },
-      annotations: ro,
-    },
-    safe(async ({ q, limit }: { q?: string; limit: number }) => {
-      const { rows } = await service().query(
-        `select u.id, u.email, u.name, u."emailVerified" as email_verified, coalesce(u.role, 'user') as role,
+  if (allowed("auth:read", true))
+    server.registerTool(
+      "list_users",
+      {
+        title: "List users",
+        description: "Users (newest first), optionally filtered by email or name. No credentials.",
+        inputSchema: {
+          q: z.string().max(100).optional(),
+          limit: z.number().int().min(1).max(100).default(25),
+        },
+        annotations: ro,
+      },
+      safe(async ({ q, limit }: { q?: string; limit: number }) => {
+        const { rows } = await service().query(
+          `select u.id, u.email, u.name, u."emailVerified" as email_verified, coalesce(u.role, 'user') as role,
                 coalesce(u.banned, false) as banned, u."createdAt" as created_at,
                 coalesce(u."twoFactorEnabled", false) as two_factor,
                 (select count(*)::int from lorz.memberships m where m.user_id = u.id) as tenants
          from auth.users u where ($1::text is null or u.email ilike $1 or u.name ilike $1)
          order by u."createdAt" desc limit $2`,
-        [q ? `%${escapeLike(q)}%` : null, limit],
-      );
-      return rows;
-    }),
-  );
-  if (allowed("auth:read", true)) server.registerTool(
-    "list_tenants",
-    {
-      title: "List tenants",
-      description: "Tenants with owner and member count, optionally filtered by name or slug.",
-      inputSchema: { q: z.string().max(100).optional(), limit: z.number().int().min(1).max(100).default(25) },
-      annotations: ro,
-    },
-    safe(async ({ q, limit }: { q?: string; limit: number }) => {
-      const { rows } = await service().query(
-        `select t.id, t.slug, t.name, t.kind, t.created_at, u.email as owner,
+          [q ? `%${escapeLike(q)}%` : null, limit],
+        );
+        return rows;
+      }),
+    );
+  if (allowed("auth:read", true))
+    server.registerTool(
+      "list_tenants",
+      {
+        title: "List tenants",
+        description: "Tenants with owner and member count, optionally filtered by name or slug.",
+        inputSchema: {
+          q: z.string().max(100).optional(),
+          limit: z.number().int().min(1).max(100).default(25),
+        },
+        annotations: ro,
+      },
+      safe(async ({ q, limit }: { q?: string; limit: number }) => {
+        const { rows } = await service().query(
+          `select t.id, t.slug, t.name, t.kind, t.created_at, u.email as owner,
                 (select count(*)::int from lorz.memberships m where m.tenant_id = t.id) as members
          from lorz.tenants t left join auth.users u on u.id = t.owner_user_id
          where ($1::text is null or t.name ilike $1 or t.slug ilike $1)
          order by t.created_at desc limit $2`,
-        [q ? `%${escapeLike(q)}%` : null, limit],
-      );
-      return rows;
-    }),
-  );
+          [q ? `%${escapeLike(q)}%` : null, limit],
+        );
+        return rows;
+      }),
+    );
 
   /* --------------------------------------------------------------- storage */
   if (deps.storage) {
     const storage = deps.storage;
-    if (allowed("storage:read", true)) server.registerTool(
-      "list_buckets",
-      {
-        title: "List buckets",
-        description: "Storage buckets with settings, object count and size.",
-        annotations: ro,
-      },
-      safe(async () =>
-        (await storage.listBuckets()).map((b) => ({
-          name: b.name,
-          driver: b.driver,
-          public: b.public,
-          tenantScoped: b.tenant_scoped,
-          encrypted: b.encrypted,
-          maxFileSize: Number(b.max_file_size),
-          allowedMimeTypes: b.allowed_mime_types,
-          objects: Number(b.objects),
-          bytes: Number(b.bytes),
-        })),
-      ),
-    );
-    if (allowed("storage:read", true)) server.registerTool(
-      "list_objects",
-      {
-        title: "List files",
-        description: "Files of a bucket (all tenants) under a path prefix – metadata only, no content.",
-        inputSchema: {
-          bucket: z.string().max(63),
-          prefix: z.string().max(1024).default(""),
-          limit: z.number().int().min(1).max(200).default(50),
+    if (allowed("storage:read", true))
+      server.registerTool(
+        "list_buckets",
+        {
+          title: "List buckets",
+          description: "Storage buckets with settings, object count and size.",
+          annotations: ro,
         },
-        annotations: ro,
-      },
-      safe(async ({ bucket, prefix, limit }: { bucket: string; prefix: string; limit: number }) =>
-        (await storage.adminObjects(bucket, prefix, null, limit)).slice(0, limit).map((o) => ({
-          ...objectJson(o),
-          tenantName: o.tenant_name,
-          ownerEmail: o.owner_email,
-        })),
-      ),
-    );
+        safe(async () =>
+          (await storage.listBuckets()).map((b) => ({
+            name: b.name,
+            driver: b.driver,
+            public: b.public,
+            tenantScoped: b.tenant_scoped,
+            encrypted: b.encrypted,
+            maxFileSize: Number(b.max_file_size),
+            allowedMimeTypes: b.allowed_mime_types,
+            objects: Number(b.objects),
+            bytes: Number(b.bytes),
+          })),
+        ),
+      );
+    if (allowed("storage:read", true))
   }
 
   /* --------------------------------------------------------------- functions */
@@ -560,6 +586,77 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     }, safe(() => registry.reload()));
   }
 
+  if (allowed("database:inspect")) {
+    server.registerTool(
+      "get_schema_diff",
+      { description: "Compare migration files and live application schema using the existing shadow database workflow.", annotations: ro },
+      safe(() => deps.diff()),
+    );
+    if (deps.editor) {
+      const editor = deps.editor;
+      server.registerTool(
+        "export_migrations",
+        { description: "Export up to 100 persisted studio migrations; not the source repository.", annotations: ro },
+        safe(() => editor.history(100)),
+      );
+    }
+    server.registerTool(
+      "get_security_advisors",
+      { description: "Application-table RLS and public EXECUTE findings; advisory only.", annotations: ro },
+      safe(async () => (await service().query(
+        `select n.nspname as schema, c.relname as name, 'rls_disabled' as finding
+         from pg_class c join pg_namespace n on n.oid=c.relnamespace
+         where c.relkind in ('r','p') and not c.relrowsecurity and n.nspname='public'
+         union all
+         select n.nspname, p.proname, 'security_definer_executable_by_public'
+         from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+         where n.nspname='public' and p.prosecdef
+           and exists(select 1 from aclexplode(coalesce(p.proacl, acldefault('f',p.proowner))) a
+             where a.grantee=0 and a.privilege_type='EXECUTE')
+         limit 500`,
+      )).rows),
+    );
+    server.registerTool(
+      "get_performance_advisors",
+      { description: "Public-table scan statistics and estimated dead tuples; not definitive index recommendations.", annotations: ro },
+      safe(async () => (await service().query(
+        `select schemaname, relname, seq_scan, idx_scan, n_live_tup, n_dead_tup
+         from pg_stat_user_tables where schemaname='public' order by seq_scan desc limit 100`,
+      )).rows),
+    );
+  }
+  if (allowed("config:read")) {
+    server.registerTool("list_modules", { description: "Enabled module names.", annotations: ro },
+      safe(async () => ({ modules: deps.modules })));
+    server.registerTool("list_config", { description: "Non-secret runtime summary only.", annotations: ro },
+      safe(async () => ({ version: deps.version, modules: deps.modules, registryEnabled: Boolean(deps.registry) })));
+  }
+  if (allowed("monitoring:read")) {
+    server.registerTool("get_database_connections", { description: "Pool counts and state totals; no connection strings or query text.", annotations: ro },
+      safe(async () => deps.pools.stats()));
+    server.registerTool("get_logs", { description: "Bounded, redacted request log.", annotations: ro },
+      safe(async () => deps.requestLog.entries().slice(0, 100)));
+    server.registerTool("get_metrics", { description: "Request and pool statistics for this process.", annotations: ro },
+      safe(async () => ({ requests: deps.requestLog.stats(), pools: deps.pools.stats() })));
+    server.registerTool("get_slow_queries", { description: "Slow HTTP request routes, not raw SQL query text.", annotations: ro },
+      safe(async () => deps.requestLog.entries({ slowOnly: true }).slice(0, 100)));
+  }
+  if (deps.storage && allowed("storage:read")) {
+    const storage = deps.storage;
+    server.registerTool("get_storage_stats", { description: "Bucket aggregate sizes and counts.", annotations: ro },
+      safe(async () => (await storage.listBuckets()).map((b) => ({ name: b.name, objects: Number(b.objects), bytes: Number(b.bytes) }))));
+  }
+  if (deps.backups && allowed("backup:read")) {
+    const backups = deps.backups;
+    server.registerTool("get_backup_status", {
+      description: "Backup completion and verification status; no key material.",
+      inputSchema: { id: z.uuid() }, annotations: ro,
+    }, safe(async ({ id }: { id: string }) => {
+      const b = await backups.get(id);
+      return { id: b.id, status: b.status, finishedAt: b.finished_at, verifiedAt: b.verified_at, restoreTestedAt: b.restore_tested_at };
+    }));
+  }
+
   /* --------------------------------------------------------------- actions (write tokens) */
   if (ctx.scope !== "write") return;
 
@@ -573,8 +670,13 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       const { confirmation, ...rest } = args;
       try {
         if (!(await ctx.confirmations.check(ctx.id, tool, rest, confirmation))) {
+          if (confirmation) return text("Not executed. Confirmation is invalid, expired, used, or awaiting admin approval.");
+          const preview = describe(rest);
+          const issued = await ctx.confirmations.issue(
+            ctx.id, tool, rest, ctx.permissions === null ? undefined : { preview },
+          );
           return text(
-            `Not executed. ${describe(rest)}\nAsk the user to confirm, then call ${tool} again with the same arguments and confirmation: "${await ctx.confirmations.issue(ctx.id, tool, rest)}" (valid for 5 minutes).`,
+            `Not executed. ${preview}\n${ctx.permissions === null ? "Ask the user to confirm." : "Approve in Admin → AI access (MCP), request " + issued.approvalId + "."} Then call ${tool} again with the same arguments and confirmation: "${issued.code}" (valid for 5 minutes).`,
           );
         }
         const result = await run(rest);
@@ -594,6 +696,48 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
   const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+  if (deps.editor && allowed("database:migrate")) {
+    const editor = deps.editor;
+    const filename = z.string().regex(/^\d{14}_[A-Za-z0-9_-]+\.sql$/).max(160);
+    const checksum = z.string().regex(/^[a-f0-9]{64}$/);
+    server.registerTool("preview_migration", {
+      description: "Generate SQL for a supported structured studio operation; no execution and no arbitrary SQL.",
+      inputSchema: { name: filename, operation: schemaOp }, annotations: ro,
+    }, safe(async ({ name, operation }: { name: string; operation: SchemaOp }) => {
+      const preview = await editor.preview(operation);
+      return { name, ...preview, checksum: sha256Hex(preview.sql), validatedOnShadow: false };
+    }));
+    server.registerTool("apply_migration", {
+      description: "Apply a structured studio migration with matching preview checksum, verified recent backup and separate browser approval.",
+      inputSchema: {
+        name: filename, operation: schemaOp, expectedChecksum: checksum, backupId: z.uuid(),
+        confirmation: z.string().max(40).optional(),
+      }, annotations: destructive,
+    }, action<{ name: string; operation: SchemaOp; expectedChecksum: string; backupId: string; confirmation?: string }>(
+      "apply_migration",
+      (a) => `Migration ${a.name}, operation ${JSON.stringify(a.operation)}, SHA-256 ${a.expectedChecksum}, backup ${a.backupId}.`,
+      async (a) => {
+        if (!deps.backups) throw new LorzError("CONFLICT", "configure verified backups before MCP migrations");
+        const backup = await deps.backups.get(a.backupId);
+        if (backup.status !== "ok" || !backup.finished_at || Date.now() - backup.finished_at.getTime() > 3600_000) {
+          throw new LorzError("CONFLICT", "a successful backup less than one hour old is required");
+        }
+        await deps.backups.verify(a.backupId);
+        return editor.applyNamed(ctx.createdBy, a.name, a.operation, a.expectedChecksum);
+      },
+    ));
+  }
+  if (deps.backups && allowed("backup:create")) {
+    const backups = deps.backups;
+    server.registerTool("verify_backup", {
+      description: "Verify backup integrity and record verification timestamp; requires browser approval.",
+      inputSchema: { id: z.uuid(), confirmation: z.string().max(40).optional() },
+      annotations: destructive,
+    }, action<{ id: string; confirmation?: string }>(
+      "verify_backup", (a) => `Verify backup ${a.id} on this instance.`, (a) => backups.verify(a.id),
+    ));
+  }
+
 
   if (deps.registry && allowed("api:manage")) {
     const registry = deps.registry;
@@ -653,7 +797,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       action<{ name: string; input: Record<string, unknown>; tenantId?: string; confirmation?: string }>(
         "invoke_function",
         (a) =>
-          `This runs function "${a.name}"${a.tenantId ? ` for tenant ${a.tenantId}` : ""} with input ${JSON.stringify(a.input)}.`,
+          `This runs function "${a.name}"${a.tenantId ? ` for tenant ${a.tenantId}` : ""} with input keys ${JSON.stringify(Object.keys(a.input))}.`,
         async (a) => {
           const d = fns.get(a.name);
           if (!d) throw new LorzError("NOT_FOUND", `function "${a.name}" not found`);

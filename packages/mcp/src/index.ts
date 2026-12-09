@@ -36,7 +36,6 @@ export function isWritePermission(permission: McpPermission): boolean {
   return !permission.endsWith(":read") && permission !== "database:inspect";
 }
 
-
 export interface McpTokenRow {
   id: string;
   name: string;
@@ -151,16 +150,49 @@ export class Confirmations {
       .digest();
   }
 
-  async issue(tokenId: string, tool: string, args: unknown): Promise<string> {
+  async issue(
+    tokenId: string,
+    tool: string,
+    args: unknown,
+    approval?: { preview: string },
+  ): Promise<{ code: string; approvalId: string }> {
     const code = randomBytes(24).toString("base64url");
     const db = this.pools.get("service");
     await db.query("delete from lorz.mcp_confirmations where expires_at <= now()");
-    await db.query(
-      `insert into lorz.mcp_confirmations (code_hash, token_id, arguments_hash, expires_at)
-       values ($1, $2, $3, now() + interval '5 minutes')`,
-      [hash(code), tokenId, this.digest(tool, args)],
+    const { rows } = await db.query<{ approval_id: string }>(
+      `insert into lorz.mcp_confirmations
+        (code_hash, token_id, arguments_hash, expires_at, tool, preview, approval_required)
+       values ($1, $2, $3, now() + interval '5 minutes', $4, $5, $6)
+       returning approval_id`,
+      [hash(code), tokenId, this.digest(tool, args), tool, approval?.preview ?? null, Boolean(approval)],
     );
-    return code;
+    return { code, approvalId: (rows[0] as { approval_id: string }).approval_id };
+  }
+
+  async pending(adminId: string) {
+    return (
+      await this.pools.get("service").query(
+        `select c.approval_id as id, c.tool, c.preview, c.expires_at as "expiresAt",
+                c.approved_at as "approvedAt", t.name as "tokenName"
+         from lorz.mcp_confirmations c join lorz.mcp_tokens t on t.id=c.token_id
+         where t.created_by=$1 and c.approval_required and c.expires_at>now()
+           and t.revoked_at is null and (t.expires_at is null or t.expires_at>now())
+         order by c.expires_at desc limit 100`,
+        [adminId],
+      )
+    ).rows;
+  }
+
+  async approve(id: string, adminId: string): Promise<boolean> {
+    const r = await this.pools.get("service").query(
+      `update lorz.mcp_confirmations c set approved_by=$2, approved_at=now()
+       from lorz.mcp_tokens t where c.approval_id=$1 and c.token_id=t.id
+         and t.created_by=$2 and c.approval_required and c.approved_at is null
+         and c.expires_at>now() and t.revoked_at is null
+         and (t.expires_at is null or t.expires_at>now())`,
+      [id, adminId],
+    );
+    return r.rowCount === 1;
   }
 
   async check(tokenId: string, tool: string, args: unknown, code: string | undefined): Promise<boolean> {
@@ -168,6 +200,7 @@ export class Confirmations {
     const r = await this.pools.get("service").query(
       `delete from lorz.mcp_confirmations
        where code_hash = $1 and token_id = $2 and arguments_hash = $3 and expires_at > now()
+         and (not approval_required or approved_at is not null)
        returning token_id`,
       [hash(code), tokenId, this.digest(tool, args)],
     );

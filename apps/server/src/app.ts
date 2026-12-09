@@ -840,14 +840,11 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   });
   if (backups) registerBackupRoutes(app, backups);
   const inspector = new DatabaseInspector(pools);
-  registerDatabaseRoutes(
-    app,
-    inspector,
-    cfg.ADMIN_DATABASE_EDIT
-      ? new TableEditor({ pools, migrateUrl: cfg.DATABASE_URL, ownerRole: roleNames(cfg.dbRolePrefix).owner })
-      : null,
-    () => dbDiff(cfg, logger, { appModules }),
-  );
+  const editor = cfg.ADMIN_DATABASE_EDIT
+    ? new TableEditor({ pools, migrateUrl: cfg.DATABASE_URL, ownerRole: roleNames(cfg.dbRolePrefix).owner })
+    : null;
+  const diff = () => dbDiff(cfg, logger, { appModules });
+  registerDatabaseRoutes(app, inspector, editor, diff);
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
   registerMailRoutes(app, { pools, mailer, cfg });
   registerAdminRoutes(app, {
@@ -897,6 +894,8 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       version: VERSION,
       modules: [...cfg.modules],
       registry,
+      editor,
+      diff,
     });
   }
   if (compat) {

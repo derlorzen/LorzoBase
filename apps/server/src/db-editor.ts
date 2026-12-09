@@ -1,5 +1,5 @@
 import { auditAs } from "@lorzobase/audit";
-import { LorzError } from "@lorzobase/core";
+import { LorzError, sha256Hex } from "@lorzobase/core";
 import {
   applyStudioMigration,
   isInternalSchema,
@@ -293,6 +293,18 @@ export class TableEditor {
     } catch (err) {
       throw sqlError(err);
     }
+  }
+
+  /** MCP only accepts a typed studio operation and an exact SQL checksum, never free SQL. */
+  async applyNamed(adminId: string, name: string, op: SchemaOp, expectedChecksum: string) {
+    const { sql, summary } = await this.preview(op);
+    if (sha256Hex(sql) !== expectedChecksum) throw new LorzError("CONFLICT", "migration preview changed");
+    const result = await applyStudioMigration({
+      url: this.d.migrateUrl, ownerRole: this.d.ownerRole, sql, summary,
+      createdBy: adminId, name,
+    });
+    await this.audit(adminId, "database.schema_changed", { summary, migration: result.name });
+    return { ...result, checksum: expectedChecksum };
   }
 
   async history(limit = 100) {

@@ -45,3 +45,11 @@ New permissions include `api:read` and `api:manage`. Registry snapshots are pers
 Confirmation codes are random, hashed in the database, expire after five minutes and are consumed atomically before execution. They are replay protection, not an independent human approval channel. If execution fails after consumption, request a fresh confirmation. No production migration is authorized by this extension.
 
 This branch does not yet implement arbitrary migration SQL, function deployment, secret writes, OAuth 2.1, tenant-scoped tokens or an administrative UI for the new scopes. Bearer authentication remains available for clients that support it. ChatGPT's OAuth flow is not yet supported; do not disable authentication to connect it. See https://developers.openai.com/plugins/build/auth and https://modelcontextprotocol.io/specification/latest/basic/authorization.
+
+### Browser approval and structured migrations
+
+New scoped write actions require an independent approval from the token owner's MFA-enabled admin browser session. The action returns a request ID and a short-lived confirmation code; open **Admin → AI access (MCP)**, refresh pending approvals, review the action and approve it, then repeat the exact MCP call. Legacy tokens retain their previous confirmation flow. Function arguments are hashed, not persisted in the approval preview (only input keys are displayed; review the actual payload separately).
+
+`preview_migration` generates SQL from a typed studio operation. `apply_migration` requires the exact preview checksum, a successful backup less than one hour old (reverified), and browser approval. It reuses the studio migration engine, with a named immutable migration, advisory locking and transaction timeouts. `export_migrations` exports studio history, and `get_schema_diff` uses the existing shadow-database comparison. Arbitrary SQL migration files are intentionally not executed by MCP yet: the existing owner connection is not a suitable sandbox for untrusted SQL. Preview does not validate the proposed operation against a shadow database.
+
+Backup status and verification, limited security/performance advisors, module/config summaries and request/pool monitoring are available with explicit scopes. Live restore, function deployment, secret writes and OAuth remain outstanding.

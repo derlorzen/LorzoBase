@@ -97,6 +97,7 @@ interface TokenRow {
   id: string;
   name: string;
   scope: "read" | "write";
+  permissions?: string[] | null;
   createdAt: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
@@ -130,6 +131,9 @@ export function Mcp() {
   const { lang, fmtDate } = useI18n();
   const c = COPY[lang];
   const { data, error, loading, reload } = useQuery<{ items: TokenRow[] }>("/api/v1/admin/mcp/tokens");
+  const scopes = useQuery<{ items: string[] }>("/api/v1/admin/mcp/permissions");
+  const approvals = useQuery<{ items: { id: string; tool: string; preview: string; expiresAt: string; approvedAt: string | null; tokenName: string }[] }>("/api/v1/admin/mcp/approvals");
+  const [selected, setSelected] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [pending, setPending] = useState<TokenRow | null>(null);
@@ -150,9 +154,11 @@ export function Mcp() {
           name: String(f.get("name") ?? ""),
           scope: f.get("scope") === "write" ? "write" : "read",
           expiresInDays: days ? Number(days) : null,
+          ...(selected.length ? { permissions: selected } : {}),
         },
       });
       setCreating(false);
+      setSelected([]);
       setCreated(r.token);
       void reload();
     } catch (err) {
@@ -197,6 +203,25 @@ export function Mcp() {
           <CopyLine value={endpoint} label={c} />
         </Card>
         <ErrorBanner error={error} onRetry={reload} />
+        <Card title={lang === "de" ? "Ausstehende Freigaben" : "Pending approvals"}>
+          <Button size="sm" onClick={() => void approvals.reload()}>{lang === "de" ? "Aktualisieren" : "Refresh"}</Button>
+          <ErrorBanner error={formError} />
+          {approvals.data?.items.map((a) => (
+            <div key={a.id} className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm">
+              <strong>{a.tool} · {a.tokenName}</strong>
+              <code className="break-all text-xs">{a.id}</code>
+              <pre className="whitespace-pre-wrap break-all text-xs">{a.preview}</pre>
+              <span>{fmtDate(a.expiresAt)}</span>
+              <Button size="sm" disabled={Boolean(a.approvedAt) || busy} onClick={() => {
+                if (!window.confirm(lang === "de" ? "Diese konkrete Aktion freigeben?" : "Approve this exact action?")) return;
+                setBusy(true);
+                setFormError(null);
+                void api(`/api/v1/admin/mcp/approvals/${a.id}`, { method: "POST" })
+                  .then(() => approvals.reload()).catch(setFormError).finally(() => setBusy(false));
+              }}>{a.approvedAt ? (lang === "de" ? "Freigegeben" : "Approved") : (lang === "de" ? "Freigeben" : "Approve")}</Button>
+            </div>
+          ))}
+        </Card>
         <Card flush title={c.tokens}>
           {loading && !data ? (
             <Spinner />
@@ -215,6 +240,7 @@ export function Mcp() {
                         {t.scope === "write" ? c.write : c.read}
                       </Badge>
                       {status(t)}
+                      {t.permissions?.map((permission) => <Badge key={permission} tone="neutral">{permission}</Badge>)}
                     </div>
                     <div className="mt-0.5 text-xs text-fg-muted">
                       {c.created} {fmtDate(t.createdAt)} · {c.lastUsed}{" "}
@@ -255,6 +281,16 @@ export function Mcp() {
                     {s === "read" ? c.readHint : c.writeHint}
                   </span>
                 </span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="grid gap-2">
+            <legend className="text-sm font-medium">{lang === "de" ? "Granulare Rechte (optional)" : "Granular permissions (optional)"}</legend>
+            <p className="text-xs text-fg-muted">{lang === "de" ? "Ohne Auswahl gelten die bisherigen Rechte. Neue Schreibrechte erfordern MFA, Schreibmodus und Ablaufdatum." : "No selection preserves legacy access. New write permissions require MFA, write mode and expiry."}</p>
+            {scopes.data?.items.map((permission) => (
+              <label key={permission} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={selected.includes(permission)} onChange={(e) => setSelected((current) => e.target.checked ? [...current, permission] : current.filter((p) => p !== permission))} />
+                {permission}
               </label>
             ))}
           </fieldset>
