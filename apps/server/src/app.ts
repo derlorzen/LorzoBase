@@ -904,6 +904,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       diff,
       secrets,
       authSecret: cfg.AUTH_SECRET,
+      ownerRole: roleNames(cfg.dbRolePrefix).owner,
     });
   }
   if (compat) {

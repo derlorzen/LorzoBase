@@ -332,7 +332,7 @@ export class DatabaseInspector {
       };
     } finally {
       await this.audit(adminId, "database.query", {
-        sql: sql.slice(0, 2000),
+        ...(via?.startsWith("mcp:") ? { sqlLength: sql.length } : { sql: sql.slice(0, 2000) }),
         ok,
         ...(via ? { via } : {}),
       }).catch(() => undefined);

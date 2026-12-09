@@ -5,7 +5,7 @@ import { quoteIdent, roleNames } from "./roles";
  * Schemas that hold platform internals (sessions, password hashes, key material, job queue).
  * The read-only inspect role never gets access to them, only their structure is shown.
  */
-export const INTERNAL_SCHEMAS = ["lorz", "lorz_meta", "auth", "pgboss"] as const;
+export const INTERNAL_SCHEMAS = ["lorz", "lorz_meta", "auth", "pgboss", "vault", "net", "cron"] as const;
 
 const SYSTEM_SCHEMA = /^(pg_|information_schema$)/;
 
@@ -44,7 +44,11 @@ export async function syncInspectGrants(
       const s = quoteIdent(name);
       if (isInternalSchema(name)) {
         await c.query(`revoke all on all tables in schema ${s} from ${r}`);
+        await c.query(`revoke all on all functions in schema ${s} from ${r}`);
         await c.query(`revoke all on schema ${s} from ${r}`);
+        await c.query(
+          `alter default privileges for role ${quoteIdent(owner)} in schema ${s} revoke select on tables from ${r}`,
+        );
         continue;
       }
       try {

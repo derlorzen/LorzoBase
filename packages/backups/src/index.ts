@@ -584,6 +584,52 @@ export class BackupService {
     return result;
   }
 
+  /** Validate server-generated SQL against a disposable restore of a verified backup.
+   * Only callers that generate SQL from trusted structured operations may use this method.
+   * No arbitrary SQL from a remote client must be passed here.
+   */
+  async validateSchemaChange(id: string, sql: string, ownerRole: string): Promise<{ valid: true }> {
+    const row = await this.get(id);
+    const name = `lorz_validation_${randomBytes(8).toString("hex")}`;
+    const target = new URL(this.settings.databaseUrl);
+    target.pathname = `/${name}`;
+    let created = false;
+    let fetched: { dir: string; dump: string } | null = null;
+    try {
+      fetched = await this.fetch(row);
+      await this.adminQuery(`create database ${quoteIdent(name)}`);
+      created = true;
+      await run(
+        this.settings.pgRestore,
+        ["--no-password", "--exit-on-error", "--single-transaction", `--dbname=${name}`, fetched.dump],
+        libpqEnv(target.toString()),
+        this.settings.timeoutMs,
+      );
+      const c = new pg.Client({
+        connectionString: target.toString(),
+        application_name: "lorzobase-migration-validation",
+        statement_timeout: 60_000,
+      });
+      await c.connect();
+      try {
+        await c.query("begin");
+        await c.query(`set local role ${quoteIdent(ownerRole)}`);
+        await c.query("set local lock_timeout = '10s'");
+        await c.query(sql);
+        return { valid: true };
+      } finally {
+        await c.query("rollback").catch(() => undefined);
+        await c.end();
+      }
+    } finally {
+      try {
+        if (created) await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`);
+      } finally {
+        if (fetched) await rm(fetched.dir, { recursive: true, force: true });
+      }
+    }
+  }
+
   /** Restore test of the newest successful backup (scheduled job). */
   async testLatest(): Promise<RestoreTestResult | null> {
     const { rows } = await this.servicePool.query<{ id: string }>(

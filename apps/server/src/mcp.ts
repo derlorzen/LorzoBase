@@ -51,6 +51,7 @@ export interface McpDeps {
   editor: TableEditor | null;
   secrets: SecretStore | null;
   authSecret: string;
+  ownerRole: string;
   diff: () => Promise<{ sql: string }>;
 }
 
@@ -593,6 +594,21 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       safe(async () => (await service().query("select * from lorz.mcp_migration_history() limit 1000")).rows),
     );
     server.registerTool(
+      "verify_migration",
+      {
+        description: "Compare an expected SHA-256 with the immutable applied migration history.",
+        inputSchema: { module: z.string().max(100), name: z.string().max(160), checksum: z.string().regex(/^[a-f0-9]{64}$/) },
+        annotations: ro,
+      },
+      safe(async ({ module, name, checksum }: { module: string; name: string; checksum: string }) => {
+        const { rows } = await service().query<{ checksum: string }>(
+          "select checksum from lorz.mcp_migration_history() where module=$1 and name=$2",
+          [module, name],
+        );
+        return { applied: rows.length === 1, matches: rows[0]?.checksum === checksum };
+      }),
+    );
+    server.registerTool(
       "get_migration",
       {
         description: "Applied migration metadata.",
@@ -1022,6 +1038,42 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         return { name, ...preview, checksum: sha256Hex(preview.sql), validatedOnShadow: false };
       }),
     );
+    if (deps.backups) {
+      const backups = deps.backups;
+      server.registerTool(
+        "validate_migration",
+        {
+          description: "Validate a structured migration in a disposable restore of an existing backup, not the live database. Requires a separate admin approval because a temporary database is created.",
+          inputSchema: {
+            name: filename,
+            operation: schemaOp,
+            backupId: z.uuid(),
+            confirmation: z.string().max(40).optional(),
+          },
+          annotations: destructive,
+        },
+        action<{
+          name: string;
+          operation: SchemaOp;
+          backupId: string;
+          confirmation?: string;
+        }>(
+          "validate_migration",
+          (a) => `Validate ${a.name} against temporary restore of backup ${a.backupId}; operation ${JSON.stringify(a.operation)}.`,
+          async (a) => {
+            const preview = await editor.preview(a.operation);
+            await backups.verify(a.backupId);
+            await backups.validateSchemaChange(a.backupId, preview.sql, deps.ownerRole);
+            return {
+              name: a.name,
+              checksum: sha256Hex(preview.sql),
+              backupId: a.backupId,
+              validatedOnShadow: true,
+            };
+          },
+        ),
+      );
+    }
     server.registerTool(
       "apply_migration",
       {
@@ -1059,6 +1111,25 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           }
           await deps.backups.verify(a.backupId);
           return editor.applyNamed(ctx.createdBy, a.name, a.operation, a.expectedChecksum);
+        },
+      ),
+    );
+  }
+  if (deps.backups && allowed("backup:restore")) {
+    const backups = deps.backups;
+    server.registerTool(
+      "test_restore_backup",
+      {
+        description: "Restore into a temporary database and verify the snapshot. Never restores over the live database.",
+        inputSchema: { id: z.uuid(), confirmation: z.string().max(40).optional() },
+        annotations: destructive,
+      },
+      action<{ id: string; confirmation?: string }>(
+        "test_restore_backup",
+        (a) => `Test restore of backup ${a.id} in a temporary database on this instance.`,
+        async (a) => {
+          const result = await backups.testRestore(a.id, ctx.createdBy);
+          return { ok: result.ok, durationMs: result.durationMs, tables: result.tables, rows: result.rows, mismatches: result.mismatches.length, failedFiles: result.files.failed.length };
         },
       ),
     );
