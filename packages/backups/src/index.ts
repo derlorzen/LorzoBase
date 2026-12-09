@@ -660,7 +660,8 @@ export class BackupService {
       await this.audit("backup.recovery_created", id, actorId, { database: name });
       return { database: name, storageRestored: false };
     } catch {
-      if (created) await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`).catch(() => undefined);
+      if (created)
+        await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`).catch(() => undefined);
       throw new LorzError("INTERNAL", "recovery failed; no live database was overwritten");
     } finally {
       if (fetched) await rm(fetched.dir, { recursive: true, force: true });

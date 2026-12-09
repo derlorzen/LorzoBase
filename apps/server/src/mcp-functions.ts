@@ -309,16 +309,14 @@ export class ManagedFunctions {
           const current = await this.active(name);
           if (!current?.enabled || current.version !== row.version)
             throw new LorzError("SERVICE_UNAVAILABLE", "managed native version changed; restart required");
-          const result = z
-            .object({ output: z.unknown() })
-            .parse(
-              await this.invoke(row, {
-                input: ctx.input,
-                tenantId: ctx.tenantId,
-                trigger: ctx.trigger,
-                principalType: ctx.principal.type,
-              }),
-            );
+          const result = z.object({ output: z.unknown() }).parse(
+            await this.invoke(row, {
+              input: ctx.input,
+              tenantId: ctx.tenantId,
+              trigger: ctx.trigger,
+              principalType: ctx.principal.type,
+            }),
+          );
           return result.output;
         },
       });

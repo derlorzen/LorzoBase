@@ -190,7 +190,9 @@ export class SqlMigrationService {
         throw new LorzError("CONFLICT", "unexpected validation database");
       await this.checkRole(client);
       await client.query("begin");
-      await client.query("select set_config('statement_timeout', $1, true)", [String(this.statementTimeoutMs)]);
+      await client.query("select set_config('statement_timeout', $1, true)", [
+        String(this.statementTimeoutMs),
+      ]);
       await client.query("select set_config('lock_timeout', $1, true)", [String(this.lockTimeoutMs)]);
       await client.query("set local search_path = pg_catalog, public");
       for (const m of migrations) {
@@ -240,7 +242,9 @@ export class SqlMigrationService {
         [digest, login, name, sql, expectedChecksum, actor, JSON.stringify(provenance)],
       );
       await client.query("begin");
-      await client.query("select set_config('statement_timeout', $1, true)", [String(this.statementTimeoutMs)]);
+      await client.query("select set_config('statement_timeout', $1, true)", [
+        String(this.statementTimeoutMs),
+      ]);
       await client.query("select set_config('lock_timeout', $1, true)", [String(this.lockTimeoutMs)]);
       await client.query("set local search_path = pg_catalog, public");
       await client.query("select pg_advisory_xact_lock($1)", [LOCK]);

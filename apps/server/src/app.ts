@@ -416,7 +416,6 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
-
   const managedFunctions =
     cfg.modules.has("mcp") && cfg.MCP_FUNCTION_DEPLOYMENT_ENABLED
       ? new ManagedFunctions(
