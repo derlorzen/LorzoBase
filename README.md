@@ -40,7 +40,7 @@ Weiter mit den [ersten Schritten](docs/getting-started.md). Der Einrichtungsassi
 - **Jobs** (pg-boss), **Mail** (SMTP, DE/EN, Zustellprotokoll, Einrichtungsassistent mit DNS-Prüfung – [Doku](docs/modules/mail.md)), **Audit-Log** (partitioniert), **DSGVO** (Export, Löschung mit Pseudonymisierung)
 - **Datenbank im Admin**: Schema, Daten und lesendes SQL über eine eigene Nur-Lese-Rolle; **Tabelleneditor** mit RLS-Vorlagen, SQL-Vorschau und Verlauf ([Doku](docs/modules/database-browser.md))
 - **Push und App-Mails** (optional): Web Push an alle Geräte und eigene Mails, aus SQL, Functions oder Triggern, mit Warteschlange, Wiederholungen, Zeitplanung und Deduplizierung ([Doku](docs/modules/notify.md))
-- **MCP-Server** (optional) für KI-Assistenten, Schreibaktionen nur mit Bestätigung ([Doku](docs/modules/mcp.md))
+- **MCP-Server** (optional) für KI-Assistenten, granulare Rechte, versionierte API-Registry und bestätigungspflichtige Schreibaktionen (Entwicklungsstand) ([Doku](docs/modules/mcp.md))
 - **Admin-Dashboard** (DE/EN, Dark Mode, mobil), **SDK** (`@lorzobase/sdk`) und **React-Hooks** (`@lorzobase/react`, [Doku](docs/modules/react.md))
 
 ```ts

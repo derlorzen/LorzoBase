@@ -615,7 +615,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     server.registerTool(
       "get_migration",
       {
-        description: "Applied migration metadata and recorded MCP origin. Repository and commit are caller-supplied labels.",
+        description:
+          "Applied migration metadata and recorded MCP origin. Repository and commit are caller-supplied labels.",
         inputSchema: { module: z.string().max(100), name: z.string().max(160) },
         annotations: ro,
       },
@@ -625,9 +626,10 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           [module, name],
         );
         if (!rows[0]) return null;
-        const provenance = module === "studio"
-          ? (await service().query("select lorz.mcp_studio_provenance($1) as value", [name])).rows[0]?.value
-          : null;
+        const provenance =
+          module === "studio"
+            ? (await service().query("select lorz.mcp_studio_provenance($1) as value", [name])).rows[0]?.value
+            : null;
         return { ...rows[0], provenance };
       }),
     );
@@ -1092,7 +1094,15 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           operation: schemaOp,
           expectedChecksum: checksum,
           backupId: z.uuid(),
-          source: z.object({ repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/).max(200), commit: z.string().regex(/^[a-f0-9]{40}$/) }).optional(),
+          source: z
+            .object({
+              repository: z
+                .string()
+                .regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/)
+                .max(200),
+              commit: z.string().regex(/^[a-f0-9]{40}$/),
+            })
+            .optional(),
           confirmation: z.string().max(40).optional(),
         },
         annotations: destructive,

@@ -9,6 +9,10 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## Kommende MCP-Erweiterung (noch nicht veröffentlicht)
+
+Vor einem Update ein verifiziertes Backup erstellen. Bei aktiviertem MCP werden neue additive Migrationen für Registry, Bestätigungen und Migrationsherkunft installiert. Legacy-Tokens erhalten keine neuen privilegierten Rechte; neue granulare Schreibrechte benötigen MFA, Ablaufdatum und Browser-Freigabe. Die persistente Registry bleibt nach Dateiänderungen maßgeblich; `baselineChanged` meldet Abweichungen. Die Inspektionsrolle verliert versehentlich gewährte Rechte auf Vault, net und cron. Bestehende Anwendungsrollen bleiben unverändert. Kein Downgrade auf ein Image ohne diese Migrationen ohne vorherige Wiederherstellung des Update-Backups.
+
 ## 0.5 → 0.6
 
 Ohne das neue Modul `supabase-db` ändert sich an Datenbank und Betrieb nichts: keine neuen Migrationen, keine neuen Prozesse. Diese Punkte betreffen die Supabase-Kompatibilität (`/auth/v1`, supabase-js):

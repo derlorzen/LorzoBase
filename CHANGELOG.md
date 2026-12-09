@@ -4,6 +4,9 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+- MCP (Entwicklungsstand): granulare Berechtigungen, separate Browser-Freigaben, persistente Registry-Revisionen und atomare Registry-Batches; strukturierte Migrationen mit Backup-Prüfung, isolierter Validierung, Herkunftsmetadaten und Prüfsummen; Secret-Verwaltung und Restore-Tests. OAuth, freie SQL-Migrationen und produktiver Restore sind noch nicht freigegeben.
+- Sicherheitskorrektur: Die Inspektionsrolle erhält keinen Zugriff auf die internen Supabase-Kompatibilitätsschemas Vault, net und cron mehr.
+
 ### Hinzugefügt
 
 - **Modul `notify` (opt-in): Web Push und App-Mails** – `lorz.send_push`, `lorz.send_mail` und `lorz.send_mail_to_user` aus SQL, Functions oder Triggern. Eine gemeinsame Warteschlange, transaktional (Rollback sendet nichts), per `NOTIFY` geweckt statt gepollt, über alle Instanzen genau einmal, Wiederholungen mit Backoff, Zeitplanung (`p_send_at`) und Deduplizierung (`p_dedupe_key`). Push an alle Geräte eines Benutzers nach RFC 8291/8292, ohne zusätzliche Abhängigkeit und gegen die RFC-Testvektoren geprüft; VAPID-Schlüssel werden erzeugt und mit dem Master-Key versiegelt; abgelaufene Geräte werden entfernt; nur bekannte Push-Dienste (kein SSRF). Browser-Seite im SDK: `client.push.subscribe`, `unsubscribe`, `devices`; `lorz push:keys`. App-Mails nutzen Versand, Zustellprotokoll und Sperrliste der Plattform. Ersetzt den Eigenbau (Abo-Tabellen, Schlüssel, Versand-Functions, Retry, Cron) der geprüften Apps ([Doku](docs/modules/notify.md)).

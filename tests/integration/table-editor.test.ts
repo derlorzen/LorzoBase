@@ -232,8 +232,12 @@ describe("table editor", () => {
     };
     const results = await Promise.all([applyStudioMigration(options), applyStudioMigration(options)]);
     expect(results).toEqual([{ name }, { name }]);
-    expect(await q("select name from lorz_meta.studio_migrations where name='20261209000000_named_fixture.sql'")).toHaveLength(1);
-    await expect(applyStudioMigration({ ...options, sql: "drop table public.named_fixture;" })).rejects.toThrow(/checksum mismatch/);
+    expect(
+      await q("select name from lorz_meta.studio_migrations where name='20261209000000_named_fixture.sql'"),
+    ).toHaveLength(1);
+    await expect(
+      applyStudioMigration({ ...options, sql: "drop table public.named_fixture;" }),
+    ).rejects.toThrow(/checksum mismatch/);
     await expect(
       applyStudioMigration({
         ...options,
@@ -242,7 +246,9 @@ describe("table editor", () => {
       }),
     ).rejects.toThrow();
     expect(await q("select to_regclass('public.rollback_fixture') as r")).toEqual([{ r: null }]);
-    expect(await q("select name from lorz_meta.studio_migrations where name='20261209000001_failed_fixture.sql'")).toEqual([]);
+    expect(
+      await q("select name from lorz_meta.studio_migrations where name='20261209000001_failed_fixture.sql'"),
+    ).toEqual([]);
   });
 
   it("drops tables", async () => {
