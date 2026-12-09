@@ -67,6 +67,7 @@ import { TableEditor } from "./db-editor";
 import { DatabaseInspector } from "./db-inspector";
 import { registerMailRoutes } from "./mail-routes";
 import { registerMcp } from "./mcp";
+import { ManagedFunctions } from "./mcp-functions";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
 import { type AuthMethod, principalFromBearer, resolvePrincipal } from "./principal";
@@ -400,6 +401,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   // --- Functions ---------------------------------------------------------------------
+  const managedFunctions = cfg.modules.has("mcp") && cfg.MCP_FUNCTION_DEPLOYMENT_ENABLED
+    ? new ManagedFunctions(pools,cfg.DENO_PATH,Boolean(jobs),cfg.modules.has("functions"),cfg.modules.has("supabase-db"))
+    : null;
   let functions: FunctionRuntime | null = null;
   if (cfg.modules.has("functions")) {
     functions = new FunctionRuntime({
@@ -418,6 +422,10 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     if (cfg.LORZ_FUNCTIONS_DIR) {
       const n = await functions.loadDirectory(cfg.LORZ_FUNCTIONS_DIR);
       logger.info({ count: n, dir: cfg.LORZ_FUNCTIONS_DIR }, "functions loaded");
+    }
+    if(managedFunctions){
+      managedFunctions.reserve(functions.list().map(d=>d.name));
+      functions.register(...await managedFunctions.nativeDefinitions());
     }
     functions.wire();
     if (jobs) {
@@ -621,6 +629,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         })
       : null;
 
+  if(edge) managedFunctions?.reserve(edge.names);
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -644,6 +653,35 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     });
   }
 
+  if(managedFunctions && cfg.modules.has("supabase-db")){
+    app.addHook("onRequest",async(req,reply)=>{
+      const match=/^\/functions\/v1\/([a-z][a-z0-9-]{1,50})(?:[/?].*)?$/.exec(req.url);
+      const name=match?.[1];
+      if(!name||edge?.names.has(name))return;
+      const row=await managedFunctions.active(name);
+      if(!row||row.spec.kind!=="edge")return;
+      if(!row.enabled)return reply.status(404).send({error:"function disabled"});
+      if(row.spec.verifyJwt&&req.method!=="OPTIONS"){
+        const resolved=await resolvePrincipal(req,{auth,apiPool:pools.get("api"),compat,publishableKey:cfg.COMPAT_PUBLISHABLE_KEY,tenantsEnabled:cfg.modules.has("tenants"),serviceRoleKeys});
+        if(!resolved||resolved.principal.type==="anonymous")return reply.status(401).send({error:"authentication required"});
+        if(resolved.method==="cookie")return reply.status(403).send({error:"use a bearer credential"});
+      }
+      const chunks:Buffer[]=[];
+      let bytes=0;
+      if(!["GET","HEAD"].includes(req.method)){
+        for await(const chunk of req.raw){
+          const b=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);
+          bytes+=b.length;
+          if(bytes>Math.min(cfg.BODY_LIMIT_BYTES,131072))return reply.status(413).send({error:"managed function input too large"});
+          chunks.push(b);
+        }
+      }
+      const headers=Object.fromEntries(["content-type","accept","x-request-id"].flatMap(k=>typeof req.headers[k]==="string"?[[k,req.headers[k]]]:[]));
+      const response=await managedFunctions.edgeResponse(row,{url:new URL(req.url,cfg.PUBLIC_URL).toString(),method:req.method,headers,body:Buffer.concat(chunks).toString("utf8")});
+      reply.header("x-content-type-options","nosniff").header("cache-control","no-store").type(response.contentType).status(response.status);
+      return reply.send([204,205,304].includes(response.status)?undefined:response.body);
+    });
+  }
   // Supabase Edge Functions (module supabase-db): /functions/v1/<name> is proxied to Deno.
   // Runs before identity resolution so verify_jwt = false functions (webhooks) receive any
   // Authorization header unchanged; for the others a valid credential is required, as in Supabase.
@@ -918,6 +956,8 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       publicUrl: cfg.PUBLIC_URL,
       allowInsecureOAuth: cfg.NODE_ENV === "test",
       config: cfg,
+      managedFunctions,
+      edge,
     });
   }
   if (compat) {

@@ -59,6 +59,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   MCP_SQL_MIGRATION_URL:
     "Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien.",
   MCP_OAUTH_ENABLED: "OAuth 2.1 mit PKCE für vorab registrierte MCP-Clients aktivieren.",
+  MCP_FUNCTION_DEPLOYMENT_ENABLED: "Freigegebene, versionierte JavaScript-Functions in einem eingeschränkten Deno-Prozess ausführen.",
   MCP_CONFIG_MANAGEMENT_ENABLED:
     "Nicht geheime, freigegebene Konfiguration und optionale Module über MCP für den nächsten Neustart verwalten.",
   LORZ_DB_ROLE_SECRET:
