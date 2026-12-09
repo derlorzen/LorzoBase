@@ -597,7 +597,11 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       "verify_migration",
       {
         description: "Compare an expected SHA-256 with the immutable applied migration history.",
-        inputSchema: { module: z.string().max(100), name: z.string().max(160), checksum: z.string().regex(/^[a-f0-9]{64}$/) },
+        inputSchema: {
+          module: z.string().max(100),
+          name: z.string().max(160),
+          checksum: z.string().regex(/^[a-f0-9]{64}$/),
+        },
         annotations: ro,
       },
       safe(async ({ module, name, checksum }: { module: string; name: string; checksum: string }) => {
@@ -1043,7 +1047,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       server.registerTool(
         "validate_migration",
         {
-          description: "Validate a structured migration in a disposable restore of an existing backup, not the live database. Requires a separate admin approval because a temporary database is created.",
+          description:
+            "Validate a structured migration in a disposable restore of an existing backup, not the live database. Requires a separate admin approval because a temporary database is created.",
           inputSchema: {
             name: filename,
             operation: schemaOp,
@@ -1059,7 +1064,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           confirmation?: string;
         }>(
           "validate_migration",
-          (a) => `Validate ${a.name} against temporary restore of backup ${a.backupId}; operation ${JSON.stringify(a.operation)}.`,
+          (a) =>
+            `Validate ${a.name} against temporary restore of backup ${a.backupId}; operation ${JSON.stringify(a.operation)}.`,
           async (a) => {
             const preview = await editor.preview(a.operation);
             await backups.verify(a.backupId);
@@ -1120,7 +1126,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     server.registerTool(
       "test_restore_backup",
       {
-        description: "Restore into a temporary database and verify the snapshot. Never restores over the live database.",
+        description:
+          "Restore into a temporary database and verify the snapshot. Never restores over the live database.",
         inputSchema: { id: z.uuid(), confirmation: z.string().max(40).optional() },
         annotations: destructive,
       },
@@ -1129,7 +1136,14 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         (a) => `Test restore of backup ${a.id} in a temporary database on this instance.`,
         async (a) => {
           const result = await backups.testRestore(a.id, ctx.createdBy);
-          return { ok: result.ok, durationMs: result.durationMs, tables: result.tables, rows: result.rows, mismatches: result.mismatches.length, failedFiles: result.files.failed.length };
+          return {
+            ok: result.ok,
+            durationMs: result.durationMs,
+            tables: result.tables,
+            rows: result.rows,
+            mismatches: result.mismatches.length,
+            failedFiles: result.files.failed.length,
+          };
         },
       ),
     );
@@ -1211,14 +1225,20 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         annotations: ro,
       },
       safe(
-        ({ expectedRevision, changes }: { expectedRevision: number; changes: z.infer<typeof changesSchema> }) =>
-          registry.previewBatch(changes.map(normalize), expectedRevision),
+        ({
+          expectedRevision,
+          changes,
+        }: {
+          expectedRevision: number;
+          changes: z.infer<typeof changesSchema>;
+        }) => registry.previewBatch(changes.map(normalize), expectedRevision),
       ),
     );
     server.registerTool(
       "apply_api_registry_batch",
       {
-        description: "Atomically activate a previewed registry batch; all or none, one revision. Separate browser approval required.",
+        description:
+          "Atomically activate a previewed registry batch; all or none, one revision. Separate browser approval required.",
         inputSchema: { expectedRevision: revision, changes: changesSchema, expectedChecksum, confirmation },
         annotations: destructive,
       },
@@ -1229,8 +1249,16 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         confirmation?: string;
       }>(
         "apply_api_registry_batch",
-        (a) => `Registry revision ${a.expectedRevision}, SHA-256 ${a.expectedChecksum}: ${JSON.stringify(a.changes)}.`,
-        (a) => registry.applyBatch(a.changes.map(normalize), a.expectedRevision, a.expectedChecksum, ctx.createdBy, ctx.id),
+        (a) =>
+          `Registry revision ${a.expectedRevision}, SHA-256 ${a.expectedChecksum}: ${JSON.stringify(a.changes)}.`,
+        (a) =>
+          registry.applyBatch(
+            a.changes.map(normalize),
+            a.expectedRevision,
+            a.expectedChecksum,
+            ctx.createdBy,
+            ctx.id,
+          ),
       ),
     );
     for (const operation of ["register", "update"] as const) {
@@ -1249,7 +1277,13 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         }>(
           tableTool,
           (a) => `${tableTool}, registry revision ${a.expectedRevision}: ${JSON.stringify(a.exposure)}.`,
-          (a) => registry.apply(normalize({ kind: "table", operation, exposure: a.exposure }), a.expectedRevision, ctx.createdBy, ctx.id),
+          (a) =>
+            registry.apply(
+              normalize({ kind: "table", operation, exposure: a.exposure }),
+              a.expectedRevision,
+              ctx.createdBy,
+              ctx.id,
+            ),
         ),
       );
       const rpcTool = `${operation}_rpc`;
@@ -1267,7 +1301,13 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         }>(
           rpcTool,
           (a) => `${rpcTool}, registry revision ${a.expectedRevision}: ${JSON.stringify(a.exposure)}.`,
-          (a) => registry.apply(normalize({ kind: "rpc", operation, exposure: a.exposure }), a.expectedRevision, ctx.createdBy, ctx.id),
+          (a) =>
+            registry.apply(
+              normalize({ kind: "rpc", operation, exposure: a.exposure }),
+              a.expectedRevision,
+              ctx.createdBy,
+              ctx.id,
+            ),
         ),
       );
     }
@@ -1283,7 +1323,13 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         action<{ expectedRevision: number; name: string; confirmation?: string }>(
           tool,
           (a) => `${tool} ${a.name}, registry revision ${a.expectedRevision}.`,
-          (a) => registry.apply({ kind, operation: "unregister", name: a.name }, a.expectedRevision, ctx.createdBy, ctx.id),
+          (a) =>
+            registry.apply(
+              { kind, operation: "unregister", name: a.name },
+              a.expectedRevision,
+              ctx.createdBy,
+              ctx.id,
+            ),
         ),
       );
     }
