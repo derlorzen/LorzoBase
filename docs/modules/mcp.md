@@ -63,3 +63,7 @@ The persisted registry remains authoritative after a baseline-file change, so a 
 ### Isolated validation and restore tests
 
 `validate_migration` accepts the same structured operation as the preview. It restores an existing verified backup into a disposable database, executes generated SQL as the database owner role in a rollback transaction, and removes the database. Validation is against the backup snapshot, not against subsequent live changes. `verify_migration` compares the recorded checksum with an expected value. `test_restore_backup` exercises the existing restore-test workflow with a separate scoped admin approval; it cannot overwrite the live instance. The database inspection role no longer receives access to Vault, pg_net or pg_cron internal schemas; MCP query audit entries record length and outcome rather than raw SQL, to avoid accidentally persisting sensitive literals.
+
+### Registry batches
+
+Use `preview_api_registry_batch` to validate up to 50 table/RPC exposure changes and obtain a checksum. `apply_api_registry_batch` requires that exact checksum, the expected revision and the scoped browser approval. An invalid entry leaves the previous revision active; all successful changes become visible together. Individual `register_api_table`, `update_api_table`, `unregister_api_table`, `register_rpc`, `update_rpc` and `unregister_rpc` tools reuse the same validated registry service.

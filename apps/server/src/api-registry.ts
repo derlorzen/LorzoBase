@@ -145,6 +145,48 @@ export class ApiRegistry {
     });
   }
 
+  /** Validate and publish several exposures as a single immutable revision. */
+  private async validateBatch(db: Queryable, state: State, changes: readonly RegistryChange[]) {
+    if (changes.length === 0 || changes.length > 50) throw bad("expected 1 to 50 registry changes");
+    let config = state.config;
+    for (const change of changes) {
+      config = await this.validate(db, { ...state, config }, change);
+    }
+    return config;
+  }
+
+  async previewBatch(changes: readonly RegistryChange[], expectedRevision: number) {
+    const db = this.pools.get("service");
+    const s = await this.state(db);
+    if (s.revision !== expectedRevision) throw new LorzError("CONFLICT", "registry revision changed");
+    const config = await this.validateBatch(db, s, changes);
+    return { valid: true, revision: s.revision, checksum: checksum(config) };
+  }
+
+  async applyBatch(
+    changes: readonly RegistryChange[],
+    expectedRevision: number,
+    expectedChecksum: string,
+    actor: string,
+    token: string,
+  ) {
+    return withServiceTransaction(this.pools.get("service"), async (db) => {
+      await db.query("select pg_advisory_xact_lock($1)", [0x4c6f727b]);
+      const s = await this.state(db);
+      if (s.revision !== expectedRevision) throw new LorzError("CONFLICT", "registry revision changed");
+      const config = await this.validateBatch(db, s, changes);
+      if (checksum(config) !== expectedChecksum) throw new LorzError("CONFLICT", "registry preview changed");
+      const row = (
+        await db.query<{ revision: number }>(
+          `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id)
+           values ($1, $2::jsonb, $3, $4) returning revision`,
+          [s.base_checksum, JSON.stringify(config), actor, token],
+        )
+      ).rows[0];
+      return { revision: row?.revision, checksum: expectedChecksum };
+    });
+  }
+
   async reload() {
     const s = await this.state();
     const catalog = await loadCatalog(this.pools.get("service"), s.config);

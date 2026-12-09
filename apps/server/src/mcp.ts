@@ -1201,6 +1201,92 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         (a) => registry.apply(normalize(a.change), a.expectedRevision, ctx.createdBy, ctx.id),
       ),
     );
+    const changesSchema = z.array(changeSchema).min(1).max(50);
+    const expectedChecksum = z.string().regex(/^[a-f0-9]{64}$/);
+    server.registerTool(
+      "preview_api_registry_batch",
+      {
+        description: "Validate a batch of up to 50 registry changes without activating any of them.",
+        inputSchema: { expectedRevision: revision, changes: changesSchema },
+        annotations: ro,
+      },
+      safe(
+        ({ expectedRevision, changes }: { expectedRevision: number; changes: z.infer<typeof changesSchema> }) =>
+          registry.previewBatch(changes.map(normalize), expectedRevision),
+      ),
+    );
+    server.registerTool(
+      "apply_api_registry_batch",
+      {
+        description: "Atomically activate a previewed registry batch; all or none, one revision. Separate browser approval required.",
+        inputSchema: { expectedRevision: revision, changes: changesSchema, expectedChecksum, confirmation },
+        annotations: destructive,
+      },
+      action<{
+        expectedRevision: number;
+        changes: z.infer<typeof changesSchema>;
+        expectedChecksum: string;
+        confirmation?: string;
+      }>(
+        "apply_api_registry_batch",
+        (a) => `Registry revision ${a.expectedRevision}, SHA-256 ${a.expectedChecksum}: ${JSON.stringify(a.changes)}.`,
+        (a) => registry.applyBatch(a.changes.map(normalize), a.expectedRevision, a.expectedChecksum, ctx.createdBy, ctx.id),
+      ),
+    );
+    for (const operation of ["register", "update"] as const) {
+      const tableTool = `${operation}_api_table`;
+      server.registerTool(
+        tableTool,
+        {
+          description: "Register or update one table exposure. Does not change PostgreSQL grants or RLS.",
+          inputSchema: { expectedRevision: revision, exposure: tableSchema, confirmation },
+          annotations: destructive,
+        },
+        action<{
+          expectedRevision: number;
+          exposure: z.infer<typeof tableSchema>;
+          confirmation?: string;
+        }>(
+          tableTool,
+          (a) => `${tableTool}, registry revision ${a.expectedRevision}: ${JSON.stringify(a.exposure)}.`,
+          (a) => registry.apply(normalize({ kind: "table", operation, exposure: a.exposure }), a.expectedRevision, ctx.createdBy, ctx.id),
+        ),
+      );
+      const rpcTool = `${operation}_rpc`;
+      server.registerTool(
+        rpcTool,
+        {
+          description: "Register or update one exact RPC exposure. Does not change PostgreSQL grants.",
+          inputSchema: { expectedRevision: revision, exposure: rpcSchema, confirmation },
+          annotations: destructive,
+        },
+        action<{
+          expectedRevision: number;
+          exposure: z.infer<typeof rpcSchema>;
+          confirmation?: string;
+        }>(
+          rpcTool,
+          (a) => `${rpcTool}, registry revision ${a.expectedRevision}: ${JSON.stringify(a.exposure)}.`,
+          (a) => registry.apply(normalize({ kind: "rpc", operation, exposure: a.exposure }), a.expectedRevision, ctx.createdBy, ctx.id),
+        ),
+      );
+    }
+    for (const kind of ["table", "rpc"] as const) {
+      const tool = kind === "table" ? "unregister_api_table" : "unregister_rpc";
+      server.registerTool(
+        tool,
+        {
+          description: "Remove an API exposure without dropping the database object.",
+          inputSchema: { expectedRevision: revision, name: IDENT, confirmation },
+          annotations: destructive,
+        },
+        action<{ expectedRevision: number; name: string; confirmation?: string }>(
+          tool,
+          (a) => `${tool} ${a.name}, registry revision ${a.expectedRevision}.`,
+          (a) => registry.apply({ kind, operation: "unregister", name: a.name }, a.expectedRevision, ctx.createdBy, ctx.id),
+        ),
+      );
+    }
     server.registerTool(
       "reload_api_registry",
       {

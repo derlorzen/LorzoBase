@@ -74,5 +74,16 @@ describe("persistent API registry", () => {
     expect((await newBaseline.catalog()).rpc.has(exposure.name)).toBe(true);
     await registry.apply({ kind: "rpc", operation: "unregister", name: exposure.name }, 1, "fixture", owner);
     expect((await replica.catalog()).rpc.has(exposure.name)).toBe(false);
+    const currentRevision = (await registry.read()).revision;
+    const invalid = { ...change, exposure: { ...exposure, name: "missing_rpc" } };
+    await expect(registry.applyBatch([change, invalid], currentRevision, "invalid", "fixture", owner)).rejects.toThrow();
+    expect((await registry.read()).revision).toBe(currentRevision);
+    expect((await replica.catalog()).rpc.has(exposure.name)).toBe(false);
+    const batch = [change, { ...change, operation: "update" as const, exposure: { ...exposure, maxRows: 10 } }];
+    const preview = await registry.previewBatch(batch, currentRevision);
+    await expect(registry.applyBatch(batch, currentRevision, "wrong", "fixture", owner)).rejects.toThrow();
+    expect((await registry.read()).revision).toBe(currentRevision);
+    await registry.applyBatch(batch, currentRevision, preview.checksum, "fixture", owner);
+    expect((await replica.catalog()).rpc.get(exposure.name)?.exposure.maxRows).toBe(10);
   });
 });
