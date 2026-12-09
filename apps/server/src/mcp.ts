@@ -389,7 +389,26 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           })),
         ),
       );
-    if (allowed("storage:read", true))
+    if (allowed("storage:read", true)) server.registerTool(
+      "list_objects",
+      {
+        title: "List files",
+        description: "Files of a bucket (all tenants) under a path prefix – metadata only, no content.",
+        inputSchema: {
+          bucket: z.string().max(63),
+          prefix: z.string().max(1024).default(""),
+          limit: z.number().int().min(1).max(200).default(50),
+        },
+        annotations: ro,
+      },
+      safe(async ({ bucket, prefix, limit }: { bucket: string; prefix: string; limit: number }) =>
+        (await storage.adminObjects(bucket, prefix, null, limit)).slice(0, limit).map((o) => ({
+          ...objectJson(o),
+          tenantName: o.tenant_name,
+          ownerEmail: o.owner_email,
+        })),
+      ),
+    );
   }
 
   /* --------------------------------------------------------------- functions */
@@ -676,7 +695,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
             ctx.id, tool, rest, ctx.permissions === null ? undefined : { preview },
           );
           return text(
-            `Not executed. ${preview}\n${ctx.permissions === null ? "Ask the user to confirm." : "Approve in Admin → AI access (MCP), request " + issued.approvalId + "."} Then call ${tool} again with the same arguments and confirmation: "${issued.code}" (valid for 5 minutes).`,
+            `Not executed. ${preview}\n${ctx.permissions === null ? "Ask the user to confirm." : `Approve in Admin → AI access (MCP), request ${issued.approvalId}.`} Then call ${tool} again with the same arguments and confirmation: "${issued.code}" (valid for 5 minutes).`,
           );
         }
         const result = await run(rest);
