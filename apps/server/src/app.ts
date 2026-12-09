@@ -917,6 +917,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       oauthEnabled: cfg.MCP_OAUTH_ENABLED,
       publicUrl: cfg.PUBLIC_URL,
       allowInsecureOAuth: cfg.NODE_ENV === "test",
+      config: cfg,
     });
   }
   if (compat) {

@@ -1,5 +1,6 @@
 import { auditAs } from "@lorzobase/audit";
 import type { BackupService } from "@lorzobase/backups";
+import type { LorzConfig } from "@lorzobase/config";
 import { deriveKey, isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
 import { DataEngine, rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, isInternalSchema, type Pools, withServiceTransaction } from "@lorzobase/database";
@@ -25,6 +26,7 @@ import { z } from "zod";
 import type { ApiRegistry, RegistryChange } from "./api-registry";
 import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
+import { managedModules, managedPatch, McpConfigService } from "./mcp-config";
 import { McpOAuth } from "./mcp-oauth";
 import { McpReleaseService } from "./mcp-release";
 import type { RequestLog } from "./request-log";
@@ -59,6 +61,7 @@ export interface McpDeps {
   oauthEnabled?: boolean;
   publicUrl: string;
   allowInsecureOAuth?: boolean;
+  config?: LorzConfig;
   diff: () => Promise<{ sql: string }>;
 }
 
@@ -884,6 +887,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         version: deps.version,
         modules: deps.modules,
         registryEnabled: Boolean(deps.registry),
+        ...(deps.config?.MCP_CONFIG_MANAGEMENT_ENABLED ? await new McpConfigService(deps.pools,deps.config).read() : {}),
       })),
     );
   }
@@ -1051,6 +1055,21 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
   const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+  if (deps.config?.MCP_CONFIG_MANAGEMENT_ENABLED && allowed("config:manage")) {
+    const config=new McpConfigService(deps.pools,deps.config);
+    const revision=z.number().int().min(0);
+    const confirmation=z.string().max(40).optional();
+    server.registerTool("update_config",{description:"Stage allowlisted non-secret settings for next restart. Operator-owned security settings cannot be changed.",inputSchema:{expectedRevision:revision,patch:managedPatch,confirmation},annotations:destructive},
+      action<{expectedRevision:number;patch:z.infer<typeof managedPatch>;confirmation?:string}>("update_config",
+        a=>`Stage configuration revision ${a.expectedRevision}: ${JSON.stringify(a.patch)}. Restart required.`,
+        a=>config.change(a.expectedRevision,a.patch,null,ctx.createdBy,ctx.id)));
+    for (const tool of ["enable_module","disable_module"] as const) {
+      server.registerTool(tool,{description:"Stage an optional module for next restart; core/security modules cannot be changed.",inputSchema:{expectedRevision:revision,module:z.enum(managedModules),confirmation},annotations:destructive},
+        action<{expectedRevision:number;module:typeof managedModules[number];confirmation?:string}>(tool,
+          a=>`${tool} ${a.module}, configuration revision ${a.expectedRevision}. Restart required.`,
+          a=>config.change(a.expectedRevision,{}, {name:a.module,enabled:tool==="enable_module"},ctx.createdBy,ctx.id)));
+    }
+  }
   if (deps.secrets && allowed("secrets:write")) {
     const store = deps.secrets;
     const name = z.string().regex(SECRET_NAME_RE);

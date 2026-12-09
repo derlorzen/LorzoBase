@@ -89,3 +89,7 @@ Use `prepare_release` with an exact `PUBLIC_URL/mcp` target, version, current re
 ### Project and tenant scopes
 
 New bearer tokens are bound to the exact instance MCP URL. Existing tokens retain their original scope. An optional tenant ID requires an active membership and explicit read permissions. Tenant tokens can only read their own metadata and tenant-filtered RLS table exposures; global SQL, RPCs, logs and privileged functions are not exposed. Membership is checked again on requests. A project is one deployed LorzoBase instance; this is not a shared multi-project control plane.
+
+### Staged configuration
+
+Enable MCP_CONFIG_MANAGEMENT_ENABLED in the operator environment. The config:manage scope allows independently approved, versioned updates to a strict allowlist of non-secret numeric settings and locale; optional functions, realtime, notify and migration modules can be staged. Core/security modules, credentials, CORS, SMTP destinations, auth, network and filesystem settings remain operator-managed. Changes persist in PostgreSQL and activate on process restart; no automated restart is performed. Disable the opt-in flag to recover the environment-only configuration. Restart all replicas consistently. Disabling a module does not drop its data; existing scheduled jobs may need operator reconciliation.

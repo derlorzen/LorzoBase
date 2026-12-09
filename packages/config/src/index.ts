@@ -106,6 +106,7 @@ const baseSchema = z.object({
   DATABASE_INSPECT_URL: z.string().optional(),
   MCP_SQL_MIGRATION_URL: z.string().optional(),
   MCP_OAUTH_ENABLED: bool.default(false),
+  MCP_CONFIG_MANAGEMENT_ENABLED: bool.default(false),
   LORZ_DB_ROLE_SECRET: secret(32).optional(),
   LORZ_DB_ROLE_PREFIX: z
     .string()

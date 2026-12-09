@@ -36,6 +36,7 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `DATABASE_INSPECT_URL` 🔒 | Text | – | Nur-Lese-Verbindung der Datenbank-Ansicht im Admin (abgeleitet wie oben). |
 | `MCP_SQL_MIGRATION_URL` 🔒 | Text | – | Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien. |
 | `MCP_OAUTH_ENABLED` | `true`/`false` | `false` | OAuth 2.1 mit PKCE für vorab registrierte MCP-Clients aktivieren. |
+| `MCP_CONFIG_MANAGEMENT_ENABLED` | `true`/`false` | `false` | Nicht geheime, freigegebene Konfiguration und optionale Module über MCP für den nächsten Neustart verwalten. |
 | `LORZ_DB_ROLE_SECRET` 🔒 | Text | – | Geheimnis, aus dem die Passwörter der Laufzeitrollen abgeleitet werden (mind. 32 Zeichen). |
 | `LORZ_DB_ROLE_PREFIX` | Text | – | Präfix der Datenbankrollen; Standard ist der Datenbankname. |
 | `LORZ_DB_AUTO_BOOTSTRAP` | `true`/`false` | `false` | Rollen und Schemas beim Start anlegen (sonst `lorz db:bootstrap`). |
