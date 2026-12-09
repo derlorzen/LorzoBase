@@ -58,6 +58,7 @@ export const DESCRIPTIONS: Record<string, string> = {
   DATABASE_INSPECT_URL: "Nur-Lese-Verbindung der Datenbank-Ansicht im Admin (abgeleitet wie oben).",
   MCP_SQL_MIGRATION_URL:
     "Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien.",
+  MCP_OAUTH_ENABLED: "OAuth 2.1 mit PKCE für vorab registrierte MCP-Clients aktivieren.",
   LORZ_DB_ROLE_SECRET:
     "Geheimnis, aus dem die Passwörter der Laufzeitrollen abgeleitet werden (mind. 32 Zeichen).",
   LORZ_DB_ROLE_PREFIX: "Präfix der Datenbankrollen; Standard ist der Datenbankname.",

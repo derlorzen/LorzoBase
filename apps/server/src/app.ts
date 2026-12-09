@@ -459,6 +459,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       done(Object.assign(new Error("invalid JSON body"), { statusCode: 400 }), undefined);
     }
   });
+  if (cfg.modules.has("mcp") && cfg.MCP_OAUTH_ENABLED) {
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => done(null, body));
+  }
   app.decorate("lorzPolicy", { adminRequire2fa: cfg.AUTH_ADMIN_REQUIRE_2FA ?? cfg.isProduction });
   app.decorateRequest("principal", null as never);
   app.decorateRequest("authMethod", "none");
@@ -709,6 +712,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       req.url.startsWith("/health") ||
       req.url.startsWith("/admin") ||
       req.url === "/metrics" ||
+      (cfg.modules.has("mcp") && cfg.MCP_OAUTH_ENABLED && ["/oauth/mcp/token", "/oauth/mcp/revoke"].includes(req.url.split("?")[0] ?? "")) ||
       // The MCP endpoint authenticates its own tokens (lorz_mcp_…); no cookies, so no CSRF.
       (cfg.modules.has("mcp") && (req.url === "/mcp" || req.url.startsWith("/mcp?")))
     ) {
@@ -906,6 +910,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       authSecret: cfg.AUTH_SECRET,
       ownerRole: roleNames(cfg.dbRolePrefix).owner,
       sqlMigrationUrl: cfg.MCP_SQL_MIGRATION_URL,
+      oauthEnabled: cfg.MCP_OAUTH_ENABLED,
+      publicUrl: cfg.PUBLIC_URL,
+      allowInsecureOAuth: cfg.NODE_ENV === "test",
     });
   }
   if (compat) {
