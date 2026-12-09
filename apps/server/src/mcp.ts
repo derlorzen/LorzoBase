@@ -26,6 +26,7 @@ import type { ApiRegistry, RegistryChange } from "./api-registry";
 import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
 import { McpOAuth } from "./mcp-oauth";
+import { McpReleaseService } from "./mcp-release";
 import type { RequestLog } from "./request-log";
 import { SqlMigrationService } from "./sql-migration";
 
@@ -1309,6 +1310,23 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     );
     const changesSchema = z.array(changeSchema).min(1).max(50);
     const expectedChecksum = z.string().regex(/^[a-f0-9]{64}$/);
+    if (deps.sqlMigrationUrl && deps.backups && allowed("database:migrate")) {
+      const releases = new McpReleaseService(deps.pools, registry, new SqlMigrationService(deps.pools, deps.sqlMigrationUrl), deps.backups, new URL("/mcp", deps.publicUrl).toString());
+      const plan = z.object({
+        target: z.string().max(2048), version: z.string().min(1).max(100),
+        expectedRevision: revision,
+        migrations: z.array(z.object({name:z.string().max(160),sql:z.string().min(1).max(100_000),checksum:expectedChecksum})).max(10),
+        changes: z.array(changeSchema).max(50),
+      });
+      const normalizePlan = (p:z.infer<typeof plan>) => ({...p,changes:p.changes.map(normalize)});
+      server.registerTool("prepare_release", {description:"Preview an exact target-bound migration and API registry release; does not execute SQL.",inputSchema:{plan},annotations:ro},
+        safe(async(a:{plan:z.infer<typeof plan>})=>releases.prepare(normalizePlan(a.plan))));
+      server.registerTool("apply_release", {description:"Apply or resume an exact release. Each migration commits independently; registry activation is atomic. Requires a recent verified backup and browser approval. No automatic rollback of previous committed steps.",inputSchema:{plan,id:expectedChecksum,backupId:z.uuid(),confirmation},annotations:destructive},
+        action<{plan:z.infer<typeof plan>;id:string;backupId:string;confirmation?:string}>("apply_release",
+          a=>`Review release ${a.id}, backup ${a.backupId}: ${JSON.stringify(a.plan)}`,
+          a=>releases.apply(normalizePlan(a.plan),a.id,a.backupId,ctx.createdBy,ctx.id)));
+      server.registerTool("verify_release", {description:"Check release journal, migration checksums and active registry revision. Does not invoke application functions.",inputSchema:{id:expectedChecksum},annotations:ro},safe((a:{id:string})=>releases.verify(a.id,ctx.id)));
+    }
     server.registerTool(
       "preview_api_registry_batch",
       {

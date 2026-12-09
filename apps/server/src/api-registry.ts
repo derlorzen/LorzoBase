@@ -169,18 +169,25 @@ export class ApiRegistry {
     expectedChecksum: string,
     actor: string,
     token: string,
+    releaseId?: string,
   ) {
     return withServiceTransaction(this.pools.get("service"), async (db) => {
       await db.query("select pg_advisory_xact_lock($1)", [0x4c6f727b]);
+      if (releaseId) {
+        const existing = (await db.query<{ revision: number; config: DataApiConfig }>(
+          "select revision, config from lorz.mcp_api_registry where release_id=$1", [releaseId],
+        )).rows[0];
+        if (existing) return { revision: existing.revision, checksum: checksum(existing.config) };
+      }
       const s = await this.state(db);
       if (s.revision !== expectedRevision) throw new LorzError("CONFLICT", "registry revision changed");
       const config = await this.validateBatch(db, s, changes);
       if (checksum(config) !== expectedChecksum) throw new LorzError("CONFLICT", "registry preview changed");
       const row = (
         await db.query<{ revision: number }>(
-          `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id)
-           values ($1, $2::jsonb, $3, $4) returning revision`,
-          [s.base_checksum, JSON.stringify(config), actor, token],
+          `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id, release_id)
+           values ($1, $2::jsonb, $3, $4, $5) returning revision`,
+          [s.base_checksum, JSON.stringify(config), actor, token, releaseId ?? null],
         )
       ).rows[0];
       return { revision: row?.revision, checksum: expectedChecksum };
