@@ -1058,6 +1058,26 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       },
       safe(async (a: { name: string; sql: string }) => migrations.preview(a.name, a.sql)),
     );
+    if (deps.backups) {
+      const backups = deps.backups;
+      server.registerTool(
+        "validate_sql_migration",
+        {
+          description: "Restore a verified backup into a disposable database and validate SQL using the restricted application login. Requires browser approval.",
+          inputSchema: { name, sql, backupId: z.uuid(), confirmation: z.string().max(40).optional() },
+          annotations: destructive,
+        },
+        action<{name:string;sql:string;backupId:string;confirmation?:string}>(
+          "validate_sql_migration",
+          a=>`Validate migration ${a.name} against backup ${a.backupId}. SQL:\n${a.sql}`,
+          async a=>{
+            await backups.verify(a.backupId);
+            const checksum = migrations.preview(a.name,a.sql).checksum;
+            return backups.withValidationDatabase(a.backupId, target=>migrations.validateRestoredDatabase(target,[{name:a.name,sql:a.sql,checksum}]));
+          },
+        ),
+      );
+    }
     server.registerTool(
       "apply_sql_migration",
       {

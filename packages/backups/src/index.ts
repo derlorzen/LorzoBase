@@ -588,7 +588,7 @@ export class BackupService {
    * Only callers that generate SQL from trusted structured operations may use this method.
    * No arbitrary SQL from a remote client must be passed here.
    */
-  async validateSchemaChange(id: string, sql: string, ownerRole: string): Promise<{ valid: true }> {
+  async withValidationDatabase<T>(id: string, validate: (target: URL) => Promise<T>): Promise<T> {
     const row = await this.get(id);
     const name = `lorz_validation_${randomBytes(8).toString("hex")}`;
     const target = new URL(this.settings.databaseUrl);
@@ -605,6 +605,18 @@ export class BackupService {
         libpqEnv(target.toString()),
         this.settings.timeoutMs,
       );
+      return await validate(target);
+    } finally {
+      try {
+        if (created) await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`);
+      } finally {
+        if (fetched) await rm(fetched.dir, { recursive: true, force: true });
+      }
+    }
+  }
+
+  async validateSchemaChange(id: string, sql: string, ownerRole: string): Promise<{ valid: true }> {
+    return this.withValidationDatabase(id, async (target) => {
       const c = new pg.Client({
         connectionString: target.toString(),
         application_name: "lorzobase-migration-validation",
@@ -621,13 +633,7 @@ export class BackupService {
         await c.query("rollback").catch(() => undefined);
         await c.end();
       }
-    } finally {
-      try {
-        if (created) await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`);
-      } finally {
-        if (fetched) await rm(fetched.dir, { recursive: true, force: true });
-      }
-    }
+    });
   }
 
   /** Restore test of the newest successful backup (scheduled job). */
