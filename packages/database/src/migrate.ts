@@ -197,7 +197,9 @@ export async function applyStudioMigration(opts: {
   await client.connect();
   try {
     await client.query("select set_config('lock_timeout', $1, false)", [String(opts.lockTimeoutMs ?? 10000)]);
-    await client.query("select set_config('statement_timeout', $1, false)", [String(opts.statementTimeoutMs ?? 60000)]);
+    await client.query("select set_config('statement_timeout', $1, false)", [
+      String(opts.statementTimeoutMs ?? 60000),
+    ]);
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
     await client.query(`set role ${quoteIdent(opts.ownerRole)}`);
     await ensureMetaTable(client);
@@ -210,9 +212,12 @@ export async function applyStudioMigration(opts: {
         .slice(0, 50) || "change";
     const name = opts.name ?? `${stamp}_${slug}_${Math.random().toString(36).slice(2, 6)}.sql`;
     if (!FILE_RE.test(name)) throw new Error("invalid migration filename");
-    const previous = (await client.query<{ checksum: string }>(
-      "select checksum from lorz_meta.schema_migrations where module=$1 and name=$2", [STUDIO_MODULE, name],
-    )).rows[0];
+    const previous = (
+      await client.query<{ checksum: string }>(
+        "select checksum from lorz_meta.schema_migrations where module=$1 and name=$2",
+        [STUDIO_MODULE, name],
+      )
+    ).rows[0];
     if (previous) {
       if (previous.checksum !== sha256Hex(opts.sql)) throw new Error("applied migration checksum mismatch");
       return { name };
