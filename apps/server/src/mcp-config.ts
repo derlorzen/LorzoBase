@@ -14,7 +14,7 @@ export const managedPatch = z.strictObject({
   BACKUP_KEEP: z.number().int().min(1).max(365).optional(),
   REALTIME_MAX_CONNECTIONS: z.number().int().min(1).max(10000).optional(),
   REALTIME_MAX_PER_PRINCIPAL: z.number().int().min(1).max(100).optional(),
-  MAIL_DEFAULT_LOCALE: z.enum(["de","en"]).optional(),
+  MAIL_DEFAULT_LOCALE: z.enum(["de", "en"]).optional(),
 });
 const stored = z.strictObject({
   values: managedPatch,
@@ -22,7 +22,7 @@ const stored = z.strictObject({
 });
 type Settings = z.infer<typeof stored>;
 type Patch = z.infer<typeof managedPatch>;
-type ManagedModule = typeof managedModules[number];
+type ManagedModule = (typeof managedModules)[number];
 
 export function applyManagedSettings(base: LorzConfig, raw: unknown): LorzConfig {
   const settings = stored.parse(raw);
@@ -37,40 +37,71 @@ export function applyManagedSettings(base: LorzConfig, raw: unknown): LorzConfig
     throw new LorzError("VALIDATION_FAILED", "functions require data-api");
   if (modules.has("realtime") && (!modules.has("tenants") || !modules.has("auth")))
     throw new LorzError("VALIDATION_FAILED", "realtime requires auth and tenants");
-  const values = Object.fromEntries(Object.entries(settings.values).filter(([,v])=>v!==undefined));
-  return {...base,...values,modules};
+  const values = Object.fromEntries(Object.entries(settings.values).filter(([, v]) => v !== undefined));
+  return { ...base, ...values, modules };
 }
 
 export class McpConfigService {
-  constructor(private readonly pools: Pools, private readonly active: LorzConfig) {}
+  constructor(
+    private readonly pools: Pools,
+    private readonly active: LorzConfig,
+  ) {}
 
   async read() {
-    const row=(await this.pools.get("service").query<{revision:number;settings:Settings}>(
-      "select revision,settings from lorz.mcp_config_revisions order by revision desc limit 1",
-    )).rows[0];
-    const settings=stored.parse(row?.settings??{values:{},modules:{}});
-    const desired=applyManagedSettings(this.active,settings);
-    const activeValues=Object.fromEntries(Object.keys(managedPatch.shape).map(k=>[k,this.active[k as keyof Patch]]));
-    const pending=Object.entries(settings.values).some(([k,v])=>this.active[k as keyof Patch]!==v) ||
-      managedModules.some(m=>desired.modules.has(m)!==this.active.modules.has(m));
-    return {revision:row?.revision??0,settings,activeValues,activeModules:[...this.active.modules],desiredModules:[...desired.modules],restartRequired:pending};
+    const row = (
+      await this.pools
+        .get("service")
+        .query<{ revision: number; settings: Settings }>(
+          "select revision,settings from lorz.mcp_config_revisions order by revision desc limit 1",
+        )
+    ).rows[0];
+    const settings = stored.parse(row?.settings ?? { values: {}, modules: {} });
+    const desired = applyManagedSettings(this.active, settings);
+    const activeValues = Object.fromEntries(
+      Object.keys(managedPatch.shape).map((k) => [k, this.active[k as keyof Patch]]),
+    );
+    const pending =
+      Object.entries(settings.values).some(([k, v]) => this.active[k as keyof Patch] !== v) ||
+      managedModules.some((m) => desired.modules.has(m) !== this.active.modules.has(m));
+    return {
+      revision: row?.revision ?? 0,
+      settings,
+      activeValues,
+      activeModules: [...this.active.modules],
+      desiredModules: [...desired.modules],
+      restartRequired: pending,
+    };
   }
 
-  async change(revision:number, patch:Patch, module:{name:ManagedModule;enabled:boolean}|null, actor:string, token:string) {
-    return withServiceTransaction(this.pools.get("service"),async(db)=>{
-      await db.query("select pg_advisory_xact_lock($1)",[0x4c6f727c]);
-      const row=(await db.query<{revision:number;settings:Settings}>(
-        "select revision,settings from lorz.mcp_config_revisions order by revision desc limit 1",
-      )).rows[0];
-      if ((row?.revision??0)!==revision) throw new LorzError("CONFLICT","configuration revision changed");
-      const prev=stored.parse(row?.settings??{values:{},modules:{}});
-      const next=stored.parse({values:{...prev.values,...patch},modules:{...prev.modules,...(module?{[module.name]:module.enabled}:{})}});
-      applyManagedSettings(this.active,next);
-      const result=(await db.query<{revision:number}>(
-        "insert into lorz.mcp_config_revisions(settings,created_by,token_id) values($1,$2,$3) returning revision",
-        [JSON.stringify(next),actor,token],
-      )).rows[0];
-      return {revision:result?.revision,settings:next,restartRequired:true};
+  async change(
+    revision: number,
+    patch: Patch,
+    module: { name: ManagedModule; enabled: boolean } | null,
+    actor: string,
+    token: string,
+  ) {
+    return withServiceTransaction(this.pools.get("service"), async (db) => {
+      await db.query("select pg_advisory_xact_lock($1)", [0x4c6f727c]);
+      const row = (
+        await db.query<{ revision: number; settings: Settings }>(
+          "select revision,settings from lorz.mcp_config_revisions order by revision desc limit 1",
+        )
+      ).rows[0];
+      if ((row?.revision ?? 0) !== revision)
+        throw new LorzError("CONFLICT", "configuration revision changed");
+      const prev = stored.parse(row?.settings ?? { values: {}, modules: {} });
+      const next = stored.parse({
+        values: { ...prev.values, ...patch },
+        modules: { ...prev.modules, ...(module ? { [module.name]: module.enabled } : {}) },
+      });
+      applyManagedSettings(this.active, next);
+      const result = (
+        await db.query<{ revision: number }>(
+          "insert into lorz.mcp_config_revisions(settings,created_by,token_id) values($1,$2,$3) returning revision",
+          [JSON.stringify(next), actor, token],
+        )
+      ).rows[0];
+      return { revision: result?.revision, settings: next, restartRequired: true };
     });
   }
 }

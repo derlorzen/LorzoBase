@@ -179,8 +179,8 @@ export function Mcp() {
           name: String(f.get("name") ?? ""),
           scope: f.get("scope") === "write" ? "write" : "read",
           expiresInDays: days ? Number(days) : null,
-          ...(String(f.get("tenantId")??"").trim()?{tenantId:String(f.get("tenantId")).trim()}:{}),
-          projectScope:endpoint,
+          ...(String(f.get("tenantId") ?? "").trim() ? { tenantId: String(f.get("tenantId")).trim() } : {}),
+          projectScope: endpoint,
           ...(selected.length ? { permissions: selected } : {}),
         },
       });
@@ -472,7 +472,12 @@ export function Mcp() {
               </label>
             ))}
           </fieldset>
-          <Input label={lang==="de"?"Mandanten-ID (optional, nur Leserechte)":"Tenant ID (optional, read-only)"} name="tenantId" />
+          <Input
+            label={
+              lang === "de" ? "Mandanten-ID (optional, nur Leserechte)" : "Tenant ID (optional, read-only)"
+            }
+            name="tenantId"
+          />
           <Input label={c.expires} name="days" type="number" min={1} max={365} defaultValue={90} />
           <div className="flex justify-end gap-2">
             <Button onClick={() => setCreating(false)}>{c.cancel}</Button>

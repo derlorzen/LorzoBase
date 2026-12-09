@@ -122,7 +122,14 @@ export class McpTokens {
   /** Valid, unrevoked and unexpired token → its id, scope and creator. */
   async verify(
     token: string,
-  ): Promise<{ id: string; scope: McpScope; createdBy: string; permissions: McpPermission[] | null; tenantId: string | null; projectScope: string | null } | null> {
+  ): Promise<{
+    id: string;
+    scope: McpScope;
+    createdBy: string;
+    permissions: McpPermission[] | null;
+    tenantId: string | null;
+    projectScope: string | null;
+  } | null> {
     if (!token.startsWith(PREFIX) || token.length > 200) return null;
     const { rows } = await this.db().query<{
       id: string;
@@ -143,7 +150,14 @@ export class McpTokens {
       this.lastTouch.set(r.id, now);
       await this.db().query("update lorz.mcp_tokens set last_used_at = now() where id = $1", [r.id]);
     }
-    return { id: r.id, scope: r.scope, createdBy: r.created_by, permissions: r.permissions, tenantId:r.tenant_id, projectScope:r.project_scope };
+    return {
+      id: r.id,
+      scope: r.scope,
+      createdBy: r.created_by,
+      permissions: r.permissions,
+      tenantId: r.tenant_id,
+      projectScope: r.project_scope,
+    };
   }
 }
 

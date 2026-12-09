@@ -89,7 +89,10 @@ async function main() {
       await pools.close();
     }
     const managedDatabase = await prepareDatabase(cfg, logger);
-    if (!managedDatabase.ok) throw new Error("managed configuration database preparation failed; disable MCP_CONFIG_MANAGEMENT_ENABLED to recover");
+    if (!managedDatabase.ok)
+      throw new Error(
+        "managed configuration database preparation failed; disable MCP_CONFIG_MANAGEMENT_ENABLED to recover",
+      );
   }
   const lorz = await buildApp(cfg, { logger });
   await lorz.start();
