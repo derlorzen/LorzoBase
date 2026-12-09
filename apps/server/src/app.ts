@@ -58,8 +58,8 @@ import {
 } from "fastify-type-provider-zod";
 import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
-import { ApiRegistry } from "./api-registry";
 import { registerAdminRoutes } from "./admin-routes";
+import { ApiRegistry } from "./api-registry";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
 import { dbDiff } from "./db-diff";
@@ -874,13 +874,14 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     moduleDataApi(appModules),
     cfg.LORZ_DATA_API_CONFIG ? loadDataApiConfig(cfg.LORZ_DATA_API_CONFIG) : {},
   );
-  const registry = cfg.modules.has("mcp") && cfg.modules.has("data-api")
-    ? new ApiRegistry(pools, dataConfig)
-    : null;
+  const registry =
+    cfg.modules.has("mcp") && cfg.modules.has("data-api") ? new ApiRegistry(pools, dataConfig) : null;
   if (cfg.modules.has("data-api")) {
     const cat = registry ? await registry.catalog() : await loadCatalog(pools.get("service"), dataConfig);
     engine = new DataEngine(
-      pools.get("api"), cat, (err) => logger.error({ err }, "data api query failed"),
+      pools.get("api"),
+      cat,
+      (err) => logger.error({ err }, "data api query failed"),
       registry ? () => registry.catalog() : undefined,
     );
     registerDataRoutes(app, engine, { prefix: "/api/v1", tablePath: "/data", style: "lorz" });

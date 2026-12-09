@@ -10,11 +10,26 @@ export const MIGRATIONS_DIR = new URL("../migrations", import.meta.url).pathname
 
 export type McpScope = "read" | "write";
 export const MCP_PERMISSIONS = [
-  "database:read", "database:write", "database:migrate", "database:inspect",
-  "api:read", "api:manage", "functions:read", "functions:manage", "functions:invoke",
-  "storage:read", "storage:manage", "auth:read", "auth:manage",
-  "secrets:write", "config:read", "config:manage", "backup:read", "backup:create",
-  "backup:restore", "monitoring:read",
+  "database:read",
+  "database:write",
+  "database:migrate",
+  "database:inspect",
+  "api:read",
+  "api:manage",
+  "functions:read",
+  "functions:manage",
+  "functions:invoke",
+  "storage:read",
+  "storage:manage",
+  "auth:read",
+  "auth:manage",
+  "secrets:write",
+  "config:read",
+  "config:manage",
+  "backup:read",
+  "backup:create",
+  "backup:restore",
+  "monitoring:read",
 ] as const;
 export type McpPermission = (typeof MCP_PERMISSIONS)[number];
 export function isWritePermission(permission: McpPermission): boolean {
@@ -59,7 +74,14 @@ export class McpTokens {
       `insert into lorz.mcp_tokens (name, token_hash, scope, created_by, expires_at, permissions)
        values ($1, $2, $3, $4, case when $5::int is null then null else now() + make_interval(days => $5::int) end, $6)
        returning id`,
-      [input.name, hash(token), input.scope, input.createdBy, input.expiresInDays ?? null, input.permissions ?? null],
+      [
+        input.name,
+        hash(token),
+        input.scope,
+        input.createdBy,
+        input.expiresInDays ?? null,
+        input.permissions ?? null,
+      ],
     );
     return { id: (rows[0] as { id: string }).id, token };
   }
@@ -91,9 +113,16 @@ export class McpTokens {
   }
 
   /** Valid, unrevoked and unexpired token → its id, scope and creator. */
-  async verify(token: string): Promise<{ id: string; scope: McpScope; createdBy: string; permissions: McpPermission[] | null } | null> {
+  async verify(
+    token: string,
+  ): Promise<{ id: string; scope: McpScope; createdBy: string; permissions: McpPermission[] | null } | null> {
     if (!token.startsWith(PREFIX) || token.length > 200) return null;
-    const { rows } = await this.db().query<{ id: string; scope: McpScope; created_by: string; permissions: McpPermission[] | null }>(
+    const { rows } = await this.db().query<{
+      id: string;
+      scope: McpScope;
+      created_by: string;
+      permissions: McpPermission[] | null;
+    }>(
       `select id, scope, created_by, permissions from lorz.mcp_tokens
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())`,
       [hash(token)],
@@ -117,7 +146,9 @@ export class McpTokens {
 export class Confirmations {
   constructor(private readonly pools: Pools) {}
   private digest(tool: string, args: unknown): Buffer {
-    return createHash("sha256").update(JSON.stringify([tool, args])).digest();
+    return createHash("sha256")
+      .update(JSON.stringify([tool, args]))
+      .digest();
   }
 
   async issue(tokenId: string, tool: string, args: unknown): Promise<string> {

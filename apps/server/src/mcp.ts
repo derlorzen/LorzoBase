@@ -5,12 +5,21 @@ import { rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
-import { Confirmations, handleMcpRequest, isWritePermission, MCP_PERMISSIONS, type McpPermission, type McpScope, type McpServer, McpTokens } from "@lorzobase/mcp";
+import {
+  Confirmations,
+  handleMcpRequest,
+  isWritePermission,
+  MCP_PERMISSIONS,
+  type McpPermission,
+  type McpScope,
+  type McpServer,
+  McpTokens,
+} from "@lorzobase/mcp";
 import { objectJson, type StorageService } from "@lorzobase/storage";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import type { DatabaseInspector } from "./db-inspector";
 import type { ApiRegistry, RegistryChange } from "./api-registry";
+import type { DatabaseInspector } from "./db-inspector";
 import type { RequestLog } from "./request-log";
 
 /**
@@ -88,7 +97,10 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
       const permissions = req.body.permissions;
       if (permissions?.some(isWritePermission)) {
         if (req.body.scope !== "write" || !admin.mfa || req.body.expiresInDays === null) {
-          throw new LorzError("FORBIDDEN", "privileged scoped tokens require write scope, MFA-enabled admin and expiry");
+          throw new LorzError(
+            "FORBIDDEN",
+            "privileged scoped tokens require write scope, MFA-enabled admin and expiry",
+          );
         }
       }
       const created = await tokens.create({ ...req.body, createdBy: admin.userId });
@@ -193,67 +205,77 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
 
-  if (allowed("monitoring:read", true)) server.registerTool(
-    "overview",
-    {
-      title: "Instance overview",
-      description:
-        "Version, active modules, counts (users, tenants, files), database size and request statistics.",
-      annotations: ro,
-    },
-    safe(async () => {
-      const { rows } = await service().query(`select
+  if (allowed("monitoring:read", true))
+    server.registerTool(
+      "overview",
+      {
+        title: "Instance overview",
+        description:
+          "Version, active modules, counts (users, tenants, files), database size and request statistics.",
+        annotations: ro,
+      },
+      safe(async () => {
+        const { rows } = await service().query(`select
         (select count(*)::int from auth.users) as users,
         (select count(*)::int from lorz.tenants) as tenants,
         (select coalesce(sum(size), 0)::bigint from lorz.storage_objects) as storage_bytes,
         (select count(*)::int from lorz.storage_objects) as storage_objects,
         pg_database_size(current_database()) as database_bytes,
         current_setting('server_version') as postgres`);
-      return { version: deps.version, modules: deps.modules, ...rows[0], requests: deps.requestLog.stats() };
-    }),
-  );
+        return {
+          version: deps.version,
+          modules: deps.modules,
+          ...rows[0],
+          requests: deps.requestLog.stats(),
+        };
+      }),
+    );
 
   /* --------------------------------------------------------------- database */
-  if (allowed("database:inspect", true)) server.registerTool(
-    "list_schemas",
-    {
-      title: "List schemas",
-      description: "Database schemas with table counts; internal ones are marked.",
-      annotations: ro,
-    },
-    safe(() => deps.inspector.schemas()),
-  );
-  if (allowed("database:inspect", true)) server.registerTool(
-    "list_tables",
-    {
-      title: "List tables",
-      description: "Tables and views of a schema with row estimate, size, RLS status and policy count.",
-      inputSchema: { schema: IDENT.default("public") },
-      annotations: ro,
-    },
-    safe(({ schema }: { schema: string }) => deps.inspector.tables(schema)),
-  );
-  if (allowed("database:inspect", true)) server.registerTool(
-    "describe_table",
-    {
-      title: "Describe table",
-      description: "Columns, indexes, constraints, triggers, RLS policies and grants of a table.",
-      inputSchema: { schema: IDENT.default("public"), table: IDENT },
-      annotations: ro,
-    },
-    safe(({ schema, table }: { schema: string; table: string }) => deps.inspector.table(schema, table)),
-  );
-  if (allowed("database:read", true)) server.registerTool(
-    "query",
-    {
-      title: "Read-only SQL",
-      description:
-        "Runs one read-only SELECT/WITH/VALUES query (max 500 rows, 10 s) on application schemas. Internal schemas (lorz, auth, lorz_meta, pgboss) are not readable. Audited.",
-      inputSchema: { sql: z.string().min(1).max(20_000) },
-      annotations: ro,
-    },
-    safe(({ sql }: { sql: string }) => deps.inspector.query(ctx.createdBy, sql, `mcp:${ctx.id}`)),
-  );
+  if (allowed("database:inspect", true))
+    server.registerTool(
+      "list_schemas",
+      {
+        title: "List schemas",
+        description: "Database schemas with table counts; internal ones are marked.",
+        annotations: ro,
+      },
+      safe(() => deps.inspector.schemas()),
+    );
+  if (allowed("database:inspect", true))
+    server.registerTool(
+      "list_tables",
+      {
+        title: "List tables",
+        description: "Tables and views of a schema with row estimate, size, RLS status and policy count.",
+        inputSchema: { schema: IDENT.default("public") },
+        annotations: ro,
+      },
+      safe(({ schema }: { schema: string }) => deps.inspector.tables(schema)),
+    );
+  if (allowed("database:inspect", true))
+    server.registerTool(
+      "describe_table",
+      {
+        title: "Describe table",
+        description: "Columns, indexes, constraints, triggers, RLS policies and grants of a table.",
+        inputSchema: { schema: IDENT.default("public"), table: IDENT },
+        annotations: ro,
+      },
+      safe(({ schema, table }: { schema: string; table: string }) => deps.inspector.table(schema, table)),
+    );
+  if (allowed("database:read", true))
+    server.registerTool(
+      "query",
+      {
+        title: "Read-only SQL",
+        description:
+          "Runs one read-only SELECT/WITH/VALUES query (max 500 rows, 10 s) on application schemas. Internal schemas (lorz, auth, lorz_meta, pgboss) are not readable. Audited.",
+        inputSchema: { sql: z.string().min(1).max(20_000) },
+        annotations: ro,
+      },
+      safe(({ sql }: { sql: string }) => deps.inspector.query(ctx.createdBy, sql, `mcp:${ctx.id}`)),
+    );
 
   /* --------------------------------------------------------------- identity */
   if (allowed("auth:read", true)) server.registerTool(

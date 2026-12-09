@@ -178,13 +178,7 @@ export class DataEngine {
   async delete(resource: string, input: RequestInput): Promise<DataResult> {
     const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
     const q = parseQuery(input.query);
-    const built = buildDelete(
-      catalog,
-      resource,
-      q,
-      input.prefer.returnRepresentation,
-      this.scope(input),
-    );
+    const built = buildDelete(catalog, resource, q, input.prefer.returnRepresentation, this.scope(input));
     this.checkAnonymous(input.principal, built, catalog);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);

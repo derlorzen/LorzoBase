@@ -151,7 +151,9 @@ describe("MCP server", () => {
     );
     expect(done).toEqual({ output: { full: true, as: "user" } });
     expect(ran).toBe(1);
-    const replay = textOf(await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } }));
+    const replay = textOf(
+      await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } }),
+    );
     expect(replay).toContain("Not executed");
     expect(ran).toBe(1);
     const { rows } = await t.admin.query(
@@ -163,7 +165,8 @@ describe("MCP server", () => {
 
   it("scoped read tokens see only explicitly permitted tools", async () => {
     const response = await t.lorz.app.inject({
-      method: "POST", url: "/api/v1/admin/mcp/tokens",
+      method: "POST",
+      url: "/api/v1/admin/mcp/tokens",
       headers: { cookie: admin, ...ORIGIN },
       payload: { name: "registry viewer", scope: "read", permissions: ["api:read"] },
     });

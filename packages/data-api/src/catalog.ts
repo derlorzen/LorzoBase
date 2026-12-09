@@ -123,7 +123,9 @@ export async function loadCatalog(db: Queryable, config: DataApiConfig): Promise
     }
     if (exp.serviceRoleOnly) {
       if (exp.anonymous === true || exp.allowGet !== false || !exp.argumentTypes) {
-        throw new Error("data-api: service-only RPC requires explicit signature, POST-only and no anonymous access");
+        throw new Error(
+          "data-api: service-only RPC requires explicit signature, POST-only and no anonymous access",
+        );
       }
       const { rows: grants } = await db.query<{ service: boolean; anon: boolean; authenticated: boolean }>(
         `select has_function_privilege('service_role', $1::oid, 'EXECUTE') as service,

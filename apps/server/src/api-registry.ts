@@ -2,10 +2,10 @@ import { LorzError, sha256Hex } from "@lorzobase/core";
 import {
   type Catalog,
   type DataApiConfig,
-  type RpcExposure,
-  type TableExposure,
   loadCatalog,
   parseDataApiConfig,
+  type RpcExposure,
+  type TableExposure,
 } from "@lorzobase/data-api";
 import { isInternalSchema, type Pools, type Queryable, withServiceTransaction } from "@lorzobase/database";
 
@@ -25,17 +25,25 @@ export class ApiRegistry {
   private cached: { revision: number; catalog: Catalog } | undefined;
   private readonly baseChecksum: string;
 
-  constructor(private readonly pools: Pools, private readonly base: DataApiConfig) {
+  constructor(
+    private readonly pools: Pools,
+    private readonly base: DataApiConfig,
+  ) {
     this.baseChecksum = checksum(base);
   }
 
   private async state(db: Queryable = this.pools.get("service")): Promise<State> {
-    const row = (await db.query<State>(
-      "select revision, config, base_checksum from lorz.mcp_api_registry order by revision desc limit 1",
-    )).rows[0];
+    const row = (
+      await db.query<State>(
+        "select revision, config, base_checksum from lorz.mcp_api_registry order by revision desc limit 1",
+      )
+    ).rows[0];
     if (!row) return { revision: 0, config: this.base, base_checksum: this.baseChecksum };
     if (row.base_checksum !== this.baseChecksum) {
-      throw new LorzError("CONFLICT", "deployed registry baseline changed; reconcile the persistent registry before serving requests");
+      throw new LorzError(
+        "CONFLICT",
+        "deployed registry baseline changed; reconcile the persistent registry before serving requests",
+      );
     }
     return row;
   }
@@ -59,13 +67,17 @@ export class ApiRegistry {
   private candidate(state: State, change: RegistryChange): DataApiConfig {
     const tables = [...(state.config.tables ?? [])];
     const rpc = [...(state.config.rpc ?? [])];
-    const name = "exposure" in change
-      ? change.kind === "table" ? tableName(change.exposure) : change.exposure.name
-      : change.name;
+    const name =
+      "exposure" in change
+        ? change.kind === "table"
+          ? tableName(change.exposure)
+          : change.exposure.name
+        : change.name;
     const entries = change.kind === "table" ? tables : rpc;
-    const index = change.kind === "table"
-      ? tables.findIndex((e) => tableName(e) === name)
-      : rpc.findIndex((e) => e.name === name);
+    const index =
+      change.kind === "table"
+        ? tables.findIndex((e) => tableName(e) === name)
+        : rpc.findIndex((e) => e.name === name);
     if (change.operation === "register" && index >= 0) throw bad("entry already exists");
     if (change.operation !== "register" && index < 0) throw bad("entry does not exist");
     if (change.operation === "unregister") entries.splice(index, 1);
@@ -86,12 +98,14 @@ export class ApiRegistry {
   private async validate(db: Queryable, state: State, change: RegistryChange) {
     const config = this.candidate(state, change);
     if (change.kind === "table" && change.operation !== "unregister" && change.exposure.tenantColumn) {
-      const row = (await db.query<{ rls: boolean; kind: string }>(
-        `select c.relrowsecurity as rls, c.relkind as kind
+      const row = (
+        await db.query<{ rls: boolean; kind: string }>(
+          `select c.relrowsecurity as rls, c.relkind as kind
           from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = $1 and c.relname = $2`,
-        [change.exposure.schema ?? "public", change.exposure.table],
-      )).rows[0];
+          [change.exposure.schema ?? "public", change.exposure.table],
+        )
+      ).rows[0];
       if (!row?.rls || !["r", "p"].includes(row.kind)) throw bad("tenant table must have RLS enabled");
     }
     // Existing catalog validation: no automatic grants or changes to RLS.
@@ -114,11 +128,13 @@ export class ApiRegistry {
       const s = await this.state(db);
       if (s.revision !== expectedRevision) throw new LorzError("CONFLICT", "registry revision changed");
       const config = await this.validate(db, s, change);
-      const row = (await db.query<{ revision: number }>(
-        `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id)
+      const row = (
+        await db.query<{ revision: number }>(
+          `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id)
           values ($1, $2::jsonb, $3, $4) returning revision`,
-        [this.baseChecksum, JSON.stringify(config), actor, token],
-      )).rows[0];
+          [this.baseChecksum, JSON.stringify(config), actor, token],
+        )
+      ).rows[0];
       return { revision: row?.revision, checksum: checksum(config) };
     });
   }
