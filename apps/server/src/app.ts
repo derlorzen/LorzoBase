@@ -58,6 +58,7 @@ import {
 } from "fastify-type-provider-zod";
 import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
+import { ApiRegistry } from "./api-registry";
 import { registerAdminRoutes } from "./admin-routes";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
@@ -848,19 +849,6 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     () => dbDiff(cfg, logger, { appModules }),
   );
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
-  if (cfg.modules.has("mcp")) {
-    registerMcp(app, {
-      pools,
-      inspector,
-      storage,
-      functions,
-      backups,
-      requestLog,
-      version: VERSION,
-      modules: [...cfg.modules],
-      authSecret: cfg.AUTH_SECRET,
-    });
-  }
   registerMailRoutes(app, { pools, mailer, cfg });
   registerAdminRoutes(app, {
     pools,
@@ -886,10 +874,29 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     moduleDataApi(appModules),
     cfg.LORZ_DATA_API_CONFIG ? loadDataApiConfig(cfg.LORZ_DATA_API_CONFIG) : {},
   );
+  const registry = cfg.modules.has("mcp") && cfg.modules.has("data-api")
+    ? new ApiRegistry(pools, dataConfig)
+    : null;
   if (cfg.modules.has("data-api")) {
-    const cat = await loadCatalog(pools.get("service"), dataConfig);
-    engine = new DataEngine(pools.get("api"), cat, (err) => logger.error({ err }, "data api query failed"));
+    const cat = registry ? await registry.catalog() : await loadCatalog(pools.get("service"), dataConfig);
+    engine = new DataEngine(
+      pools.get("api"), cat, (err) => logger.error({ err }, "data api query failed"),
+      registry ? () => registry.catalog() : undefined,
+    );
     registerDataRoutes(app, engine, { prefix: "/api/v1", tablePath: "/data", style: "lorz" });
+  }
+  if (cfg.modules.has("mcp")) {
+    registerMcp(app, {
+      pools,
+      inspector,
+      storage,
+      functions,
+      backups,
+      requestLog,
+      version: VERSION,
+      modules: [...cfg.modules],
+      registry,
+    });
   }
   if (compat) {
     registerCompatRoutes(app, {

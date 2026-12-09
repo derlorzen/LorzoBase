@@ -151,11 +151,30 @@ describe("MCP server", () => {
     );
     expect(done).toEqual({ output: { full: true, as: "user" } });
     expect(ran).toBe(1);
+    const replay = textOf(await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } }));
+    expect(replay).toContain("Not executed");
+    expect(ran).toBe(1);
     const { rows } = await t.admin.query(
       "select count(*)::int as n from lorz.audit_log where action = 'mcp.action_executed'",
     );
     expect(rows[0].n).toBe(1);
     await c.close();
+  });
+
+  it("scoped read tokens see only explicitly permitted tools", async () => {
+    const response = await t.lorz.app.inject({
+      method: "POST", url: "/api/v1/admin/mcp/tokens",
+      headers: { cookie: admin, ...ORIGIN },
+      payload: { name: "registry viewer", scope: "read", permissions: ["api:read"] },
+    });
+    expect(response.statusCode).toBe(201);
+    const client = await connect(response.json().token);
+    const names = (await client.listTools()).tools.map((x) => x.name);
+    expect(names).toContain("export_api_registry");
+    expect(names).not.toContain("list_users");
+    expect(names).not.toContain("query");
+    expect(names).not.toContain("apply_api_registry");
+    await client.close();
   });
 
   it("stops working when the token is revoked or its admin loses the role", async () => {

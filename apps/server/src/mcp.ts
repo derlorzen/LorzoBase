@@ -1,14 +1,16 @@
 import { auditAs } from "@lorzobase/audit";
 import type { BackupService } from "@lorzobase/backups";
-import { deriveKey, isLorzError, LorzError } from "@lorzobase/core";
+import { isLorzError, LorzError } from "@lorzobase/core";
+import { rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
-import { Confirmations, handleMcpRequest, type McpScope, type McpServer, McpTokens } from "@lorzobase/mcp";
+import { Confirmations, handleMcpRequest, isWritePermission, MCP_PERMISSIONS, type McpPermission, type McpScope, type McpServer, McpTokens } from "@lorzobase/mcp";
 import { objectJson, type StorageService } from "@lorzobase/storage";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { DatabaseInspector } from "./db-inspector";
+import type { ApiRegistry, RegistryChange } from "./api-registry";
 import type { RequestLog } from "./request-log";
 
 /**
@@ -31,7 +33,7 @@ export interface McpDeps {
   requestLog: RequestLog;
   version: string;
   modules: string[];
-  authSecret: string;
+  registry: ApiRegistry | null;
 }
 
 const text = (v: unknown) => ({
@@ -60,7 +62,7 @@ const IDENT = z
 export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
   const app = typed(appRaw);
   const tokens = new McpTokens(deps.pools);
-  const confirmations = new Confirmations(deriveKey(deps.authSecret, "mcp-confirm"));
+  const confirmations = new Confirmations(deps.pools);
   const service = () => deps.pools.get("service");
 
   /* ------------------------------------------------------------ admin: tokens */
@@ -76,12 +78,19 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
         body: z.object({
           name: z.string().min(1).max(100),
           scope: z.enum(["read", "write"]).default("read"),
+          permissions: z.array(z.enum(MCP_PERMISSIONS)).min(1).max(MCP_PERMISSIONS.length).optional(),
           expiresInDays: z.number().int().min(1).max(365).nullable().default(90),
         }),
       },
     },
     async (req, reply) => {
       const admin = requirePlatformAdmin(req);
+      const permissions = req.body.permissions;
+      if (permissions?.some(isWritePermission)) {
+        if (req.body.scope !== "write" || !admin.mfa || req.body.expiresInDays === null) {
+          throw new LorzError("FORBIDDEN", "privileged scoped tokens require write scope, MFA-enabled admin and expiry");
+        }
+      }
       const created = await tokens.create({ ...req.body, createdBy: admin.userId });
       await withServiceTransaction(service(), (db) =>
         auditAs(db, {
@@ -90,7 +99,7 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
           action: "mcp.token_created",
           targetType: "mcp_token",
           targetId: created.id,
-          metadata: { name: req.body.name, scope: req.body.scope },
+          metadata: { name: req.body.name, scope: req.body.scope, permissions: permissions ?? null },
         }),
       );
       return reply.status(201).send(created);
@@ -162,6 +171,7 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
 interface ToolCtx {
   id: string;
   scope: McpScope;
+  permissions: McpPermission[] | null;
   createdBy: string;
   deps: McpDeps;
   confirmations: Confirmations;
@@ -171,6 +181,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   const { deps } = ctx;
   const service = () => deps.pools.get("service");
   const ro = { readOnlyHint: true, openWorldHint: false };
+  const allowed = (permission: McpPermission, legacy = false) =>
+    ctx.permissions === null ? legacy : ctx.permissions.includes(permission);
   const safe =
     <A>(fn: (args: A) => Promise<unknown>) =>
     async (args: A) => {
@@ -181,7 +193,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
 
-  server.registerTool(
+  if (allowed("monitoring:read", true)) server.registerTool(
     "overview",
     {
       title: "Instance overview",
@@ -202,7 +214,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   );
 
   /* --------------------------------------------------------------- database */
-  server.registerTool(
+  if (allowed("database:inspect", true)) server.registerTool(
     "list_schemas",
     {
       title: "List schemas",
@@ -211,7 +223,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     },
     safe(() => deps.inspector.schemas()),
   );
-  server.registerTool(
+  if (allowed("database:inspect", true)) server.registerTool(
     "list_tables",
     {
       title: "List tables",
@@ -221,7 +233,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     },
     safe(({ schema }: { schema: string }) => deps.inspector.tables(schema)),
   );
-  server.registerTool(
+  if (allowed("database:inspect", true)) server.registerTool(
     "describe_table",
     {
       title: "Describe table",
@@ -231,7 +243,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     },
     safe(({ schema, table }: { schema: string; table: string }) => deps.inspector.table(schema, table)),
   );
-  server.registerTool(
+  if (allowed("database:read", true)) server.registerTool(
     "query",
     {
       title: "Read-only SQL",
@@ -244,7 +256,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   );
 
   /* --------------------------------------------------------------- identity */
-  server.registerTool(
+  if (allowed("auth:read", true)) server.registerTool(
     "list_users",
     {
       title: "List users",
@@ -265,7 +277,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       return rows;
     }),
   );
-  server.registerTool(
+  if (allowed("auth:read", true)) server.registerTool(
     "list_tenants",
     {
       title: "List tenants",
@@ -289,7 +301,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   /* --------------------------------------------------------------- storage */
   if (deps.storage) {
     const storage = deps.storage;
-    server.registerTool(
+    if (allowed("storage:read", true)) server.registerTool(
       "list_buckets",
       {
         title: "List buckets",
@@ -310,7 +322,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         })),
       ),
     );
-    server.registerTool(
+    if (allowed("storage:read", true)) server.registerTool(
       "list_objects",
       {
         title: "List files",
@@ -335,7 +347,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   /* --------------------------------------------------------------- functions */
   if (deps.functions) {
     const fns = deps.functions;
-    server.registerTool(
+    if (allowed("functions:read", true)) server.registerTool(
       "list_functions",
       {
         title: "List functions",
@@ -358,7 +370,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         });
       }),
     );
-    server.registerTool(
+    if (allowed("functions:read", true)) server.registerTool(
       "function_invocations",
       {
         title: "Function invocations",
@@ -379,7 +391,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   }
 
   /* --------------------------------------------------------------- operations */
-  server.registerTool(
+  if (allowed("monitoring:read", true)) server.registerTool(
     "recent_errors",
     {
       title: "Recent failed or slow requests",
@@ -395,7 +407,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       deps.requestLog.entries({ minStatus }).slice(0, limit),
     ),
   );
-  server.registerTool(
+  if (allowed("monitoring:read", true)) server.registerTool(
     "audit_log",
     {
       title: "Audit log",
@@ -417,7 +429,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   );
   if (deps.backups) {
     const backups = deps.backups;
-    server.registerTool(
+    if (allowed("backup:read", true)) server.registerTool(
       "list_backups",
       {
         title: "List backups",
@@ -440,6 +452,92 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     );
   }
 
+  /* Scoped administrative inspection. No new tools are granted to legacy tokens. */
+  if (allowed("database:inspect")) {
+    server.registerTool("list_database_functions", {
+      title: "List SQL functions", description: "SQL function signatures (not server functions).",
+      inputSchema: { schema: IDENT.default("public") }, annotations: ro,
+    }, safe(async ({ schema }: { schema: string }) => {
+      if (["lorz", "auth", "lorz_meta", "pgboss", "private", "vault"].includes(schema) || schema.startsWith("pg_")) {
+        throw new LorzError("FORBIDDEN", "protected schema");
+      }
+      return (await service().query(
+        `select p.proname as name, pg_get_function_identity_arguments(p.oid) as signature,
+          pg_get_function_result(p.oid) as result, p.prosecdef as security_definer,
+          p.provolatile as volatility
+          from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+          where n.nspname=$1 and p.prokind='f' order by 1,2 limit 500`, [schema],
+      )).rows;
+    }));
+    server.registerTool("list_policies", {
+      description: "RLS policies for an application table.",
+      inputSchema: { schema: IDENT.default("public"), table: IDENT }, annotations: ro,
+    }, safe(async ({ schema, table }: { schema: string; table: string }) =>
+      (await deps.inspector.table(schema, table)).policies));
+    server.registerTool("list_grants", {
+      description: "Explicit and default table grants.",
+      inputSchema: { schema: IDENT.default("public"), table: IDENT }, annotations: ro,
+    }, safe(async ({ schema, table }: { schema: string; table: string }) =>
+      (await deps.inspector.table(schema, table)).grants));
+    server.registerTool("list_migrations", {
+      description: "Applied migration names, checksums and durations. No SQL or credentials.", annotations: ro,
+    }, safe(async () => (await service().query("select * from lorz.mcp_migration_history() limit 1000")).rows));
+    server.registerTool("get_migration", {
+      description: "Applied migration metadata.", inputSchema: { module: z.string().max(100), name: z.string().max(160) }, annotations: ro,
+    }, safe(async ({ module, name }: { module: string; name: string }) =>
+      (await service().query("select * from lorz.mcp_migration_history() where module=$1 and name=$2", [module, name])).rows[0] ?? null));
+  }
+  if (allowed("database:read")) {
+    server.registerTool("execute_sql", {
+      description: "One read-only application SQL query. DML and DDL are not supported by this tool.",
+      inputSchema: { sql: z.string().min(1).max(20_000) }, annotations: ro,
+    }, safe(({ sql }: { sql: string }) => deps.inspector.query(ctx.createdBy, sql, `mcp:${ctx.id}`)));
+  }
+  if (allowed("monitoring:read")) {
+    server.registerTool("get_database_stats", {
+      description: "Database size and aggregate connection/transaction statistics. No query text.", annotations: ro,
+    }, safe(async () => (await service().query(
+      `select pg_database_size(current_database()) as bytes, numbackends, xact_commit, xact_rollback,
+        blks_hit, blks_read, deadlocks from pg_stat_database where datname=current_database()`,
+    )).rows[0]));
+    server.registerTool("get_health", {
+      description: "Instance version, enabled modules and database connectivity.", annotations: ro,
+    }, safe(async () => {
+      await service().query("select 1");
+      return { database: "reachable", version: deps.version, modules: deps.modules };
+    }));
+  }
+  if (deps.registry && allowed("api:read")) {
+    const registry = deps.registry;
+    server.registerTool("export_api_registry", {
+      description: "Current persistent registry snapshot and revision.", annotations: ro,
+    }, safe(() => registry.read()));
+    server.registerTool("list_api_tables", {
+      description: "Registered table exposures.", annotations: ro,
+    }, safe(async () => {
+      const { revision, config } = await registry.read();
+      return { revision, tables: config.tables ?? [] };
+    }));
+    server.registerTool("get_api_table", {
+      description: "Registered table exposure.", inputSchema: { name: IDENT }, annotations: ro,
+    }, safe(async ({ name }: { name: string }) => {
+      const { revision, config } = await registry.read();
+      return { revision, table: config.tables?.find((x) => (x.name ?? x.table) === name) ?? null };
+    }));
+    server.registerTool("list_rpc", {
+      description: "Registered SQL RPC exposures.", annotations: ro,
+    }, safe(async () => {
+      const { revision, config } = await registry.read();
+      return { revision, rpc: config.rpc ?? [] };
+    }));
+    server.registerTool("describe_rpc", {
+      description: "Registered SQL RPC exposure and resolved arguments.", inputSchema: { name: IDENT }, annotations: ro,
+    }, safe(async ({ name }: { name: string }) => (await registry.catalog()).rpc.get(name) ?? null));
+    server.registerTool("validate_api_registry", {
+      description: "Validate the current registry against the database.", annotations: ro,
+    }, safe(() => registry.reload()));
+  }
+
   /* --------------------------------------------------------------- actions (write tokens) */
   if (ctx.scope !== "write") return;
 
@@ -452,9 +550,9 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     async (args: A) => {
       const { confirmation, ...rest } = args;
       try {
-        if (!ctx.confirmations.check(ctx.id, tool, rest, confirmation)) {
+        if (!(await ctx.confirmations.check(ctx.id, tool, rest, confirmation))) {
           return text(
-            `Not executed. ${describe(rest)}\nAsk the user to confirm, then call ${tool} again with the same arguments and confirmation: "${ctx.confirmations.issue(ctx.id, tool, rest)}" (valid for 5 minutes).`,
+            `Not executed. ${describe(rest)}\nAsk the user to confirm, then call ${tool} again with the same arguments and confirmation: "${await ctx.confirmations.issue(ctx.id, tool, rest)}" (valid for 5 minutes).`,
           );
         }
         const result = await run(rest);
@@ -473,11 +571,50 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         return fail(err);
       }
     };
-  const destructive = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+
+  if (deps.registry && allowed("api:manage")) {
+    const registry = deps.registry;
+    const revision = z.number().int().min(0);
+    const confirmation = z.string().max(40).optional();
+    const tableSchema = tableExposureSchema.strict();
+    const rpcSchema = rpcExposureSchema.strict();
+    const changeSchema = z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("table"), operation: z.enum(["register", "update"]), exposure: tableSchema }),
+      z.object({ kind: z.literal("rpc"), operation: z.enum(["register", "update"]), exposure: rpcSchema }),
+      z.object({ kind: z.literal("remove_table"), name: IDENT }),
+      z.object({ kind: z.literal("remove_rpc"), name: IDENT }),
+    ]);
+    const normalize = (c: z.infer<typeof changeSchema>): RegistryChange => {
+      if (c.kind === "remove_table" || c.kind === "remove_rpc") {
+        return { kind: c.kind === "remove_table" ? "table" : "rpc", operation: "unregister", name: c.name };
+      }
+      // The Zod optional fields may be explicit undefined; JSON normalizes them away.
+      return JSON.parse(JSON.stringify(c)) as RegistryChange;
+    };
+    server.registerTool("preview_api_registry", {
+      description: "Validate one proposed registry change without activating it.",
+      inputSchema: { expectedRevision: revision, change: changeSchema }, annotations: ro,
+    }, safe(({ expectedRevision, change }: { expectedRevision: number; change: z.infer<typeof changeSchema> }) =>
+      registry.preview(normalize(change), expectedRevision)));
+    server.registerTool("apply_api_registry", {
+      description: "Apply one validated registry change with optimistic revision check and one-use confirmation.",
+      inputSchema: { expectedRevision: revision, change: changeSchema, confirmation },
+      annotations: destructive,
+    }, action<{ expectedRevision: number; change: z.infer<typeof changeSchema>; confirmation?: string }>(
+      "apply_api_registry",
+      (a) => `Registry revision ${a.expectedRevision}: ${JSON.stringify(a.change)}. Validate with preview_api_registry first.`,
+      (a) => registry.apply(normalize(a.change), a.expectedRevision, ctx.createdBy, ctx.id),
+    ));
+    server.registerTool("reload_api_registry", {
+      description: "Revalidate and rebuild this process's catalog; other processes observe revisions automatically.",
+      annotations: ro,
+    }, safe(() => registry.reload()));
+  }
 
   if (deps.functions) {
     const fns = deps.functions;
-    server.registerTool(
+    if (allowed("functions:invoke", true)) server.registerTool(
       "invoke_function",
       {
         title: "Run a function",
@@ -523,7 +660,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   }
   if (deps.backups) {
     const backups = deps.backups;
-    server.registerTool(
+    if (allowed("backup:create", true)) server.registerTool(
       "create_backup",
       {
         title: "Create a backup",
@@ -535,8 +672,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         "create_backup",
         () => "This starts a full database backup (pg_dump) now.",
         async () => {
-          void backups.create("manual", ctx.createdBy).catch(() => undefined);
-          return { status: "started" };
+          const backup = await backups.create("manual", ctx.createdBy);
+          return { id: backup.id, status: backup.status, verifiedAt: backup.verified_at };
         },
       ),
     );

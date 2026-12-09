@@ -89,9 +89,11 @@ export async function loadCatalog(db: Queryable, config: DataApiConfig): Promise
   const rpc = new Map<string, RpcInfo>();
   for (const exp of config.rpc ?? []) {
     const schema = exp.schema ?? "public";
+    if (rpc.has(exp.name)) throw new Error(`data-api: duplicate RPC "${exp.name}"`);
     if (!IDENT.test(schema) || !IDENT.test(exp.name))
       throw new Error(`data-api: invalid rpc identifier "${exp.name}"`);
     const { rows } = await db.query<{
+      oid: string;
       arg_names: string[] | null;
       arg_types: string[];
       n_defaults: number;
@@ -101,7 +103,7 @@ export async function loadCatalog(db: Queryable, config: DataApiConfig): Promise
       ret_kind: string;
       volatility: string;
     }>(
-      `select p.proargnames as arg_names,
+      `select p.oid::text as oid, p.proargnames as arg_names,
               array(select format_type(t, null) from unnest(p.proargtypes) t) as arg_types,
               p.pronargdefaults as n_defaults, p.pronargs as n_in, p.proretset as retset,
               format_type(p.prorettype, null) as ret_type,
@@ -116,6 +118,24 @@ export async function loadCatalog(db: Queryable, config: DataApiConfig): Promise
     if (rows.length > 1)
       throw new Error(`data-api: overloaded function ${schema}.${exp.name} is not supported`);
     const r = rows[0] as (typeof rows)[number];
+    if (exp.argumentTypes && JSON.stringify(exp.argumentTypes) !== JSON.stringify(r.arg_types)) {
+      throw new Error(`data-api: signature mismatch for ${schema}.${exp.name}`);
+    }
+    if (exp.serviceRoleOnly) {
+      if (exp.anonymous === true || exp.allowGet !== false || !exp.argumentTypes) {
+        throw new Error("data-api: service-only RPC requires explicit signature, POST-only and no anonymous access");
+      }
+      const { rows: grants } = await db.query<{ service: boolean; anon: boolean; authenticated: boolean }>(
+        `select has_function_privilege('service_role', $1::oid, 'EXECUTE') as service,
+                has_function_privilege('anon', $1::oid, 'EXECUTE') as anon,
+                has_function_privilege('authenticated', $1::oid, 'EXECUTE') as authenticated`,
+        [r.oid],
+      );
+      const g = grants[0];
+      if (!g?.service || g.anon || g.authenticated) {
+        throw new Error(`data-api: unsafe SQL grants for service-only RPC ${schema}.${exp.name}`);
+      }
+    }
     const names = (r.arg_names ?? []).slice(0, r.n_in);
     if (names.length !== r.n_in || names.some((n) => !n)) {
       throw new Error(`data-api: function ${schema}.${exp.name} must use named arguments`);

@@ -35,3 +35,13 @@ Andere Clients: Endpunkt `https://<host>/mcp`, Header `Authorization: Bearer lor
 - **Aktionen in zwei Schritten**: Der erste Aufruf führt nichts aus, sondern beschreibt die Aktion und liefert einen Bestätigungscode, gebunden an Token, Werkzeug und exakt diese Argumente (5 Minuten gültig). Erst der zweite Aufruf mit Code führt aus. So sieht der Mensch im Chat, was passieren wird.
 - **Audit**: Abfragen (`database.query`, `via: mcp:<token-id>`), Aktionen (`mcp.action_executed`) sowie Anlegen und Widerrufen von Tokens stehen im Audit-Log.
 - 120 Anfragen pro Minute; der Endpunkt nutzt keine Cookies (kein CSRF).
+
+## Administrative extension (development branch)
+
+The legacy read/write tokens retain their original tool set. The token creation API accepts an optional `permissions` array; scoped write tokens require an MFA-enabled admin account and a finite expiry. Only explicitly selected permissions grant access. The existing UI still creates legacy tokens.
+
+New permissions include `api:read` and `api:manage`. Registry snapshots are persisted in PostgreSQL and use optimistic revision checks. Use `export_api_registry`, `preview_api_registry`, then `apply_api_registry` with the returned confirmation. Catalog validation runs before the transaction commits; no SQL GRANT or RLS changes are performed. New requests on every replica observe the committed revision. Changes to the deployed baseline config require operator reconciliation; the platform refuses to silently overwrite persistent changes. Requests already in flight may finish using the previous catalog. Overloaded RPCs are still unsupported. A service-only RPC must include exact PostgreSQL argument types, `allowGet: false`, and `serviceRoleOnly: true`, with EXECUTE granted to service_role but not anon/authenticated/PUBLIC.
+
+Confirmation codes are random, hashed in the database, expire after five minutes and are consumed atomically before execution. They are replay protection, not an independent human approval channel. If execution fails after consumption, request a fresh confirmation. No production migration is authorized by this extension.
+
+This branch does not yet implement arbitrary migration SQL, function deployment, secret writes, OAuth 2.1, tenant-scoped tokens or an administrative UI for the new scopes. Bearer authentication remains available for clients that support it. ChatGPT's OAuth flow is not yet supported; do not disable authentication to connect it. See https://developers.openai.com/plugins/build/auth and https://modelcontextprotocol.io/specification/latest/basic/authorization.
