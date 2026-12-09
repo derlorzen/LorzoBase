@@ -4,7 +4,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
-- MCP (Entwicklungsstand): granulare Berechtigungen, separate Browser-Freigaben, persistente Registry-Revisionen und atomare Registry-Batches; strukturierte Migrationen mit Backup-Prüfung, isolierter Validierung, Herkunftsmetadaten und Prüfsummen; Secret-Verwaltung und Restore-Tests. OAuth, freie SQL-Migrationen und produktiver Restore sind noch nicht freigegeben.
+- MCP-Administration: granulare Berechtigungen und instanz-/mandantengebundene Tokens, Browser-Freigaben, OAuth 2.1 mit PKCE und rotierenden Tokens, persistente Registry-Revisionen, strukturierte und freigegebene SQL-Dateimigrationen mit Prüfsummen, Backup-Prüfung und isolierter Validierung, wiederaufnehmbare Releases, Secret-Verwaltung, versionierte eingeschränkte Function-Deployments, Konfigurationsrevisionen und getrennte Recovery-Datenbanken. Die Admin-Oberfläche bietet Werkzeugkatalog, Registry-Editor, Schema-Diff und Audit-Ansicht. Neue Schreibfunktionen bleiben explizit freizuschalten; kein Restore über die laufende Produktionsdatenbank.
 - Sicherheitskorrektur: Die Inspektionsrolle erhält keinen Zugriff auf die internen Supabase-Kompatibilitätsschemas Vault, net und cron mehr.
 
 ### Hinzugefügt

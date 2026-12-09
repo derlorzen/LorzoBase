@@ -105,6 +105,8 @@ const baseSchema = z.object({
   /** Optional read-only connection for the admin database browser (derived from LORZ_DB_ROLE_SECRET if missing). */
   DATABASE_INSPECT_URL: z.string().optional(),
   MCP_SQL_MIGRATION_URL: z.string().optional(),
+  MCP_SQL_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(60_000),
+  MCP_SQL_LOCK_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
   MCP_OAUTH_ENABLED: bool.default(false),
   MCP_CONFIG_MANAGEMENT_ENABLED: bool.default(false),
   MCP_FUNCTION_DEPLOYMENT_ENABLED: bool.default(false),

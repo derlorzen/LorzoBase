@@ -35,6 +35,8 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `DATABASE_SERVICE_URL` 🔒 | Text | – | Verbindung der Service-Rolle (abgeleitet wie oben). |
 | `DATABASE_INSPECT_URL` 🔒 | Text | – | Nur-Lese-Verbindung der Datenbank-Ansicht im Admin (abgeleitet wie oben). |
 | `MCP_SQL_MIGRATION_URL` 🔒 | Text | – | Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien. |
+| `MCP_SQL_STATEMENT_TIMEOUT_MS` | Zahl | `60000` | Maximale Laufzeit einer MCP-Migrationsanweisung in Millisekunden. |
+| `MCP_SQL_LOCK_TIMEOUT_MS` | Zahl | `10000` | Maximale Wartezeit auf Datenbanksperren bei MCP-Migrationen in Millisekunden. |
 | `MCP_OAUTH_ENABLED` | `true`/`false` | `false` | OAuth 2.1 mit PKCE für vorab registrierte MCP-Clients aktivieren. |
 | `MCP_CONFIG_MANAGEMENT_ENABLED` | `true`/`false` | `false` | Nicht geheime, freigegebene Konfiguration und optionale Module über MCP für den nächsten Neustart verwalten. |
 | `MCP_FUNCTION_DEPLOYMENT_ENABLED` | `true`/`false` | `false` | Freigegebene, versionierte JavaScript-Functions in einem eingeschränkten Deno-Prozess ausführen. |
