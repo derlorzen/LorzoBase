@@ -60,6 +60,23 @@ describe("database backups", () => {
     ).toEqual([]);
   }, 60_000);
 
+  it("creates a disconnected recovery database without changing the source", async () => {
+    const backups = t.lorz.backups;
+    if (!backups) throw new Error("backups disabled");
+    const [latest] = await backups.list(1);
+    if (!latest) throw new Error("no backup");
+    const recovered = await backups.restoreRecovery(latest.id, "fixture");
+    expect(recovered.database).toMatch(/^lorz_recovery_[a-f0-9]+$/);
+    try {
+      expect(recovered.storageRestored).toBe(false);
+      const result = await t.admin.query("select datallowconn from pg_database where datname=$1", [recovered.database]);
+      expect(result.rows).toEqual([{ datallowconn: false }]);
+      expect((await t.admin.query("select current_database() as db")).rows[0].db).not.toBe(recovered.database);
+    } finally {
+      await t.admin.query(`drop database ${recovered.database} with (force)`);
+    }
+  }, 60_000);
+
   it("detects a damaged backup file", async () => {
     const backups = t.lorz.backups;
     if (!backups) throw new Error("backups disabled");

@@ -180,7 +180,6 @@ export function Mcp() {
           scope: f.get("scope") === "write" ? "write" : "read",
           expiresInDays: days ? Number(days) : null,
           ...(String(f.get("tenantId") ?? "").trim() ? { tenantId: String(f.get("tenantId")).trim() } : {}),
-          projectScope: endpoint,
           ...(selected.length ? { permissions: selected } : {}),
         },
       });
