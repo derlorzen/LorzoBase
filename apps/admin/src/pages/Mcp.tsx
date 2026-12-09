@@ -142,6 +142,10 @@ export function Mcp() {
       tokenName: string;
     }[];
   }>("/api/v1/admin/mcp/approvals");
+  const oauth = useQuery<{ items: { id: string; name: string; redirectUri: string; permissions: string[]; revokedAt: string | null }[] }>("/api/v1/admin/mcp/oauth/clients");
+  const [oauthCreating, setOauthCreating] = useState(false);
+  const [oauthCreated, setOauthCreated] = useState<{clientId:string;clientSecret:string|null}|null>(null);
+  const [oauthScopes, setOauthScopes] = useState<string[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
@@ -175,6 +179,22 @@ export function Mcp() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function createOAuth(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form=new FormData(e.currentTarget);
+    setBusy(true);
+    setFormError(null);
+    try {
+      const result=await api<{clientId:string;clientSecret:string|null}>("/api/v1/admin/mcp/oauth/clients",{
+        method:"POST",json:{name:String(form.get("name")),redirectUri:String(form.get("redirectUri")),confidential:form.get("confidential")==="on",permissions:oauthScopes}
+      });
+      setOauthCreating(false);
+      setOauthCreated(result);
+      setOauthScopes([]);
+      void oauth.reload();
+    } catch (error) { setFormError(error); } finally {setBusy(false);}
   }
 
   async function revoke(t: TokenRow) {
@@ -212,6 +232,16 @@ export function Mcp() {
           <CopyLine value={endpoint} label={c} />
         </Card>
         <ErrorBanner error={error} onRetry={reload} />
+        {oauth.data && (
+          <Card title="OAuth 2.1 · ChatGPT / Codex / Claude">
+            <p className="mb-3 text-sm text-fg-muted">{lang === "de" ? "Registriere einen Client mit exakter Callback-URL und minimalen Berechtigungen. Verwende die Client-ID und das einmal angezeigte Secret in der OAuth-Konfiguration." : "Register a client with its exact callback URL and least-privilege scopes. Use the client ID and one-time secret in the OAuth configuration."}</p>
+            <Button onClick={()=>setOauthCreating(true)}>{lang==="de"?"Client registrieren":"Register client"}</Button>
+            {oauth.data.items.map((client)=><div key={client.id} className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm">
+              <strong>{client.name}</strong><CopyLine value={client.id} label={c}/><span className="break-all">{client.redirectUri}</span><span>{client.permissions.join(", ")}</span>
+              {!client.revokedAt && <Button variant="dangerSubtle" size="sm" onClick={()=>{if(window.confirm(c.revokeConfirm))void api(`/api/v1/admin/mcp/oauth/clients/${client.id}`,{method:"DELETE"}).then(()=>oauth.reload()).catch(setFormError);}}>{c.revoke}</Button>}
+            </div>)}
+          </Card>
+        )}
         <Card title={lang === "de" ? "Ausstehende Freigaben" : "Pending approvals"}>
           <Button size="sm" onClick={() => void approvals.reload()}>
             {lang === "de" ? "Aktualisieren" : "Refresh"}
@@ -296,6 +326,19 @@ export function Mcp() {
         </Card>
       </div>
 
+      <Modal open={oauthCreating} title="OAuth client" onClose={()=>setOauthCreating(false)}>
+        <form className="grid gap-3" onSubmit={createOAuth}>
+          <ErrorBanner error={formError}/>
+          <Input label={c.name} name="name" required maxLength={100}/>
+          <Input label="Redirect URI" name="redirectUri" type="url" required/>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="confidential" defaultChecked/>Client secret</label>
+          {scopes.data?.items.map((scope)=><label className="flex items-center gap-2 text-sm" key={scope}><input type="checkbox" checked={oauthScopes.includes(scope)} onChange={(e)=>setOauthScopes((current)=>e.target.checked?[...current,scope]:current.filter((p)=>p!==scope))}/>{scope}</label>)}
+          <Button type="submit" variant="primary" disabled={!oauthScopes.length} loading={busy}>{lang==="de"?"Registrieren":"Register"}</Button>
+        </form>
+      </Modal>
+      <Modal open={oauthCreated!==null} title="OAuth client credentials" onClose={()=>setOauthCreated(null)}>
+        {oauthCreated && <div className="grid gap-3 text-sm"><span>Client ID</span><CopyLine value={oauthCreated.clientId} label={c}/>{oauthCreated.clientSecret && <><span>Client secret · {c.shownOnce}</span><CopyLine value={oauthCreated.clientSecret} label={c}/></>}</div>}
+      </Modal>
       <Modal open={creating} title={c.create} onClose={() => setCreating(false)}>
         <form className="grid gap-4" onSubmit={create}>
           <ErrorBanner error={formError} />

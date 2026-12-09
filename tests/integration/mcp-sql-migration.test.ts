@@ -3,7 +3,7 @@ import { sha256Hex } from "@lorzobase/core";
 import { DataEngine } from "@lorzobase/data-api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ApiRegistry } from "../../apps/server/src/api-registry";
+import { ApiRegistry, type RegistryChange } from "../../apps/server/src/api-registry";
 import { migrationStatements, SqlMigrationService } from "../../apps/server/src/sql-migration";
 import { ADMIN_URL, createTestApp, type TestContext } from "../helpers/harness";
 
@@ -114,7 +114,7 @@ describe("restricted SQL migrations", () => {
       )
     ).rows[0].id as string;
     const registry = new ApiRegistry(t.lorz.pools, { tables: [], rpc: [] });
-    const change = {
+    const change: RegistryChange = {
       kind: "rpc",
       operation: "register",
       exposure: {
@@ -124,7 +124,7 @@ describe("restricted SQL migrations", () => {
         allowGet: false,
         serviceRoleOnly: true,
       },
-    } as const;
+    };
     await registry.apply(change, 0, actor, token);
     const engine = new DataEngine(t.lorz.pools.get("api"), await registry.catalog(), undefined, () =>
       registry.catalog(),
