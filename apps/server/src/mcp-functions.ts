@@ -17,7 +17,7 @@ const event = z.enum([
   "tenant.ownership.transferred",
 ]);
 const cron = z.string().refine((value) => {
-  const bounds = [
+  const bounds: [number, number][] = [
     [0, 59],
     [0, 23],
     [1, 31],

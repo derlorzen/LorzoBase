@@ -164,7 +164,37 @@ export function Mcp() {
   const [pending, setPending] = useState<TokenRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);
-  const endpoint = `${location.origin}/mcp`;
+  const administration = useQuery<{
+    endpoint:string; version:string; modules:string[];
+    tools:{name:string;description:string;readOnly:boolean}[];
+    registry:{revision:number;config:unknown}|null;
+    migrations:unknown[]; audit:unknown[];
+  }>("/api/v1/admin/mcp/administration");
+  const [registryChanges,setRegistryChanges]=useState("[]");
+  const [registryPreview,setRegistryPreview]=useState<{checksum:string;revision:number;changes:unknown}|null>(null);
+  const [registryToken,setRegistryToken]=useState("");
+  const [adminError,setAdminError]=useState<unknown>(null);
+  const [diff,setDiff]=useState<string|null>(null);
+  const endpoint = administration.data?.endpoint ?? `${location.origin}/mcp`;
+  async function previewRegistry(){
+    try{
+      setAdminError(null);
+      setRegistryPreview(null);
+      const changes:unknown=JSON.parse(registryChanges);
+      const expectedRevision=administration.data?.registry?.revision ?? 0;
+      const result=await api<{checksum:string;revision:number}>("/api/v1/admin/mcp/registry/preview",{method:"POST",json:{changes,expectedRevision}});
+      setRegistryPreview({...result,changes});
+    }catch(error){setAdminError(error);}
+  }
+  async function applyRegistry(){
+    if(!registryPreview || !registryToken || !window.confirm(lang==="de"?"Geprüfte Registry-Änderungen jetzt aktivieren?":"Activate reviewed registry changes now?"))return;
+    try{
+      setAdminError(null);
+      await api("/api/v1/admin/mcp/registry/apply",{method:"POST",json:{changes:registryPreview.changes,expectedRevision:registryPreview.revision,checksum:registryPreview.checksum,tokenId:registryToken}});
+      setRegistryPreview(null);
+      void administration.reload();
+    }catch(error){setAdminError(error);}
+  }
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -258,6 +288,37 @@ export function Mcp() {
           <CopyLine value={endpoint} label={c} />
         </Card>
         <ErrorBanner error={error} onRetry={reload} />
+        {administration.data && (
+          <>
+            <Card title={lang==="de"?"Verwaltung und Verbindungsstatus":"Administration and connection status"}>
+              <p className="text-sm">LorzoBase {administration.data.version} · {administration.data.tools.length} tools · {lang==="de"?"Endpunkt erreichbar":"Endpoint available"}</p>
+              <p className="text-xs text-fg-muted">{administration.data.modules.join(", ")}</p>
+              <Button size="sm" onClick={()=>void administration.reload()}>{lang==="de"?"Aktualisieren":"Refresh"}</Button>
+              <details className="mt-3">
+                <summary>{lang==="de"?"Werkzeugkatalog (maximale Berechtigungen)":"Tool catalog (maximum permissions)"}</summary>
+                {administration.data.tools.map(tool=><div key={tool.name} className="border-b border-border py-2 text-sm"><strong>{tool.name}</strong> · {tool.readOnly?"read":"write"}<p className="text-fg-muted">{tool.description}</p></div>)}
+              </details>
+              <p className="mt-3 text-xs text-fg-muted">{lang==="de"?"ChatGPT: OAuth-Client registrieren und MCP-Endpunkt in der App hinterlegen. Codex und Claude: Streamable HTTP mit OAuth oder Bearer-Token gemäß Client-Konfiguration.":"ChatGPT: register an OAuth client and configure the MCP endpoint in the app. Codex and Claude: Streamable HTTP with OAuth or bearer authentication as supported by the client."}</p>
+            </Card>
+            <Card title="Data API Registry">
+              <ErrorBanner error={adminError}/>
+              {administration.data.registry && <>
+                <p className="text-sm">Revision {administration.data.registry.revision}</p>
+                <details><summary>{lang==="de"?"Aktive Registry":"Active registry"}</summary><pre className="max-h-80 overflow-auto text-xs">{JSON.stringify(administration.data.registry.config,null,2)}</pre></details>
+                <label className="mt-3 block text-sm" htmlFor="registryChanges">{lang==="de"?"Änderungen als JSON-Array (register/update/remove_table/remove_rpc)":"Changes as JSON array (register/update/remove_table/remove_rpc)"}</label>
+                <textarea id="registryChanges" className="w-full rounded-md border border-border bg-muted p-2 font-mono text-xs" rows={6} value={registryChanges} onChange={e=>{setRegistryChanges(e.target.value);setRegistryPreview(null);}}/>
+                <Button size="sm" onClick={()=>void previewRegistry()}>{lang==="de"?"Vorschau prüfen":"Validate preview"}</Button>
+                {registryPreview && <div className="mt-3 grid gap-2"><p className="break-all text-xs">SHA-256: {registryPreview.checksum}</p><pre className="max-h-60 overflow-auto text-xs">{JSON.stringify(registryPreview.changes,null,2)}</pre><label htmlFor="registryToken" className="text-sm">API management token</label><select id="registryToken" className="rounded border border-border bg-muted p-2 text-sm" value={registryToken} onChange={e=>setRegistryToken(e.target.value)}><option value="">–</option>{data?.items.filter(t=>!t.revokedAt&&!t.tenantId&&t.scope==="write"&&t.permissions?.includes("api:manage")).map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select><Button variant="primary" disabled={!registryToken} onClick={()=>void applyRegistry()}>{lang==="de"?"Aktivieren (MFA)":"Activate (MFA)"}</Button></div>}
+              </>}
+            </Card>
+            <Card title={lang==="de"?"Migrationen und Schema-Diff":"Migrations and schema diff"}>
+              <Button size="sm" onClick={()=>void api<{sql:string}>("/api/v1/admin/mcp/schema-diff").then(r=>setDiff(r.sql)).catch(setAdminError)}>Schema-Diff</Button>
+              {diff!==null && <pre className="max-h-80 overflow-auto text-xs">{diff || "–"}</pre>}
+              <details className="mt-3"><summary>{lang==="de"?"Installierte Migrationen":"Installed migrations"} ({administration.data.migrations.length})</summary><pre className="max-h-80 overflow-auto text-xs">{JSON.stringify(administration.data.migrations,null,2)}</pre></details>
+            </Card>
+            <Card title="MCP Audit-Log"><pre className="max-h-80 overflow-auto text-xs">{JSON.stringify(administration.data.audit,null,2)}</pre></Card>
+          </>
+        )}
         {oauth.data && (
           <Card title="OAuth 2.1 · ChatGPT / Codex / Claude">
             <p className="mb-3 text-sm text-fg-muted">
