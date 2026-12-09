@@ -25,9 +25,9 @@ import { z } from "zod";
 import type { ApiRegistry, RegistryChange } from "./api-registry";
 import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
+import { McpOAuth } from "./mcp-oauth";
 import type { RequestLog } from "./request-log";
 import { SqlMigrationService } from "./sql-migration";
-import { McpOAuth } from "./mcp-oauth";
 
 /**
  * MCP server for AI assistants (module "mcp", opt-in) at POST /mcp – Streamable HTTP,
@@ -88,7 +88,9 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
   const app = typed(appRaw);
   const tokens = new McpTokens(deps.pools);
   const confirmations = new Confirmations(deps.pools, deriveKey(deps.authSecret, "mcp-confirm"));
-  const oauth = deps.oauthEnabled ? new McpOAuth(deps.pools, deps.publicUrl, Boolean(deps.allowInsecureOAuth)) : null;
+  const oauth = deps.oauthEnabled
+    ? new McpOAuth(deps.pools, deps.publicUrl, Boolean(deps.allowInsecureOAuth))
+    : null;
   oauth?.register(appRaw);
   const service = () => deps.pools.get("service");
 
@@ -191,13 +193,18 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
   const unauthorized = (reply: import("fastify").FastifyReply) =>
     reply
       .status(401)
-      .header("www-authenticate", oauth ? 'Bearer realm="lorzobase-mcp", resource_metadata="' + oauth.metadataUrl + '"' : 'Bearer realm="lorzobase-mcp"')
+      .header(
+        "www-authenticate",
+        oauth
+          ? 'Bearer realm="lorzobase-mcp", resource_metadata="' + oauth.metadataUrl + '"'
+          : 'Bearer realm="lorzobase-mcp"',
+      )
       .send({ error: { code: "UNAUTHENTICATED", message: "MCP token required" } });
 
   const endpoint = async (req: import("fastify").FastifyRequest, reply: import("fastify").FastifyReply) => {
     const h = req.headers.authorization;
     const token = typeof h === "string" && h.startsWith("Bearer ") ? h.slice(7).trim() : "";
-    const t = token ? (await tokens.verify(token)) ?? (await oauth?.verify(token)) ?? null : null;
+    const t = token ? ((await tokens.verify(token)) ?? (await oauth?.verify(token)) ?? null) : null;
     if (!t) return unauthorized(reply);
     // The token acts as its creator, who must still be an active platform admin.
     const owner = (

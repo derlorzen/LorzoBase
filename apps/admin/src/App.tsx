@@ -136,7 +136,11 @@ export function App() {
       const s = await api<SessionInfo | null>("/api/auth/get-session");
       setSession(s);
       const oauthReturn = new URLSearchParams(location.search).get("oauth_return");
-      if (s?.user.role === "admin" && s.user.twoFactorEnabled && oauthReturn?.startsWith("/oauth/mcp/authorize?")) {
+      if (
+        s?.user.role === "admin" &&
+        s.user.twoFactorEnabled &&
+        oauthReturn?.startsWith("/oauth/mcp/authorize?")
+      ) {
         location.assign(oauthReturn);
         return;
       }

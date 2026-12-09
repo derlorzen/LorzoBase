@@ -460,7 +460,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     }
   });
   if (cfg.modules.has("mcp") && cfg.MCP_OAUTH_ENABLED) {
-    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) => done(null, body));
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) =>
+      done(null, body),
+    );
   }
   app.decorate("lorzPolicy", { adminRequire2fa: cfg.AUTH_ADMIN_REQUIRE_2FA ?? cfg.isProduction });
   app.decorateRequest("principal", null as never);
@@ -712,7 +714,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       req.url.startsWith("/health") ||
       req.url.startsWith("/admin") ||
       req.url === "/metrics" ||
-      (cfg.modules.has("mcp") && cfg.MCP_OAUTH_ENABLED && ["/oauth/mcp/token", "/oauth/mcp/revoke"].includes(req.url.split("?")[0] ?? "")) ||
+      (cfg.modules.has("mcp") &&
+        cfg.MCP_OAUTH_ENABLED &&
+        ["/oauth/mcp/token", "/oauth/mcp/revoke"].includes(req.url.split("?")[0] ?? "")) ||
       // The MCP endpoint authenticates its own tokens (lorz_mcp_…); no cookies, so no CSRF.
       (cfg.modules.has("mcp") && (req.url === "/mcp" || req.url.startsWith("/mcp?")))
     ) {
