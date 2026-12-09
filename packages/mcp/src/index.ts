@@ -120,9 +120,7 @@ export class McpTokens {
   }
 
   /** Valid, unrevoked and unexpired token → its id, scope and creator. */
-  async verify(
-    token: string,
-  ): Promise<{
+  async verify(token: string): Promise<{
     id: string;
     scope: McpScope;
     createdBy: string;

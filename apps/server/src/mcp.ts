@@ -5,7 +5,6 @@ import { deriveKey, isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
 import { DataEngine, rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, isInternalSchema, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
-import type { EdgeFunctions } from "@lorzobase/supabase-db";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
 import {
   Confirmations,
@@ -19,6 +18,7 @@ import {
 } from "@lorzobase/mcp";
 import { SECRET_NAME_RE, type SecretStore } from "@lorzobase/secrets";
 import { objectJson, type StorageService } from "@lorzobase/storage";
+import type { EdgeFunctions } from "@lorzobase/supabase-db";
 import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
 import { generateTypescript } from "@supabase/postgrest-typegen/generation";
 import { introspect } from "@supabase/postgrest-typegen/introspection";
@@ -28,8 +28,8 @@ import type { ApiRegistry, RegistryChange } from "./api-registry";
 import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
 import { McpConfigService, managedModules, managedPatch } from "./mcp-config";
-import { McpOAuth } from "./mcp-oauth";
 import { type ManagedFunctions, managedFunctionName, managedFunctionSpec } from "./mcp-functions";
+import { McpOAuth } from "./mcp-oauth";
 import { McpReleaseService } from "./mcp-release";
 import type { RequestLog } from "./request-log";
 import { SqlMigrationService } from "./sql-migration";
@@ -639,13 +639,49 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       );
   }
 
-  if(allowed("functions:read")){
-    server.registerTool("list_edge_functions",{description:"Trusted file-based Supabase Edge Functions.",annotations:ro},safe(async()=>[...(deps.edge?.names??[])].map(name=>({name,kind:"edge",verifyJwt:deps.edge?.requiresJwt(name),managed:false}))));
-    if(deps.managedFunctions){
-      const managed=deps.managedFunctions;
-      server.registerTool("list_function_versions",{description:"Version history and metadata of managed native and edge functions.",annotations:ro},safe(()=>managed.list()));
-      server.registerTool("get_function_source",{description:"Exact reviewed source of a managed function version; trusted disk files and secrets are not read.",inputSchema:{name:managedFunctionName,version:z.number().int().positive()},annotations:ro},safe((a:{name:string;version:number})=>managed.get(a.name,a.version)));
-      server.registerTool("get_function_logs",{description:"Managed function execution status and duration, without request data or arbitrary output.",inputSchema:{name:managedFunctionName},annotations:ro},safe((a:{name:string})=>managed.logs(a.name)));
+  if (allowed("functions:read")) {
+    server.registerTool(
+      "list_edge_functions",
+      { description: "Trusted file-based Supabase Edge Functions.", annotations: ro },
+      safe(async () =>
+        [...(deps.edge?.names ?? [])].map((name) => ({
+          name,
+          kind: "edge",
+          verifyJwt: deps.edge?.requiresJwt(name),
+          managed: false,
+        })),
+      ),
+    );
+    if (deps.managedFunctions) {
+      const managed = deps.managedFunctions;
+      server.registerTool(
+        "list_function_versions",
+        {
+          description: "Version history and metadata of managed native and edge functions.",
+          annotations: ro,
+        },
+        safe(() => managed.list()),
+      );
+      server.registerTool(
+        "get_function_source",
+        {
+          description:
+            "Exact reviewed source of a managed function version; trusted disk files and secrets are not read.",
+          inputSchema: { name: managedFunctionName, version: z.number().int().positive() },
+          annotations: ro,
+        },
+        safe((a: { name: string; version: number }) => managed.get(a.name, a.version)),
+      );
+      server.registerTool(
+        "get_function_logs",
+        {
+          description:
+            "Managed function execution status and duration, without request data or arbitrary output.",
+          inputSchema: { name: managedFunctionName },
+          annotations: ro,
+        },
+        safe((a: { name: string }) => managed.logs(a.name)),
+      );
     }
   }
 
@@ -1162,17 +1198,55 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
   const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
-  if(deps.managedFunctions && allowed("functions:manage")){
-    const managed=deps.managedFunctions;
-    const confirmation=z.string().max(40).optional();
-    const version=z.number().int().positive();
-    const expectedActiveVersion=z.number().int().min(0);
-    const checksum=z.string().regex(/^[0-9a-f]{64}$/);
-    server.registerTool("stage_function",{description:"Validate and persist a self-contained JavaScript function; does not execute or activate source. Never include secrets.",inputSchema:{spec:managedFunctionSpec,confirmation},annotations:destructive},
-      action<{spec:z.infer<typeof managedFunctionSpec>;confirmation?:string}>("stage_function",a=>`Review source and configuration: ${JSON.stringify(a.spec)}. No execution.`,a=>managed.stage(a.spec,ctx.createdBy,ctx.id)));
-    for(const tool of ["deploy_function","disable_function","rollback_function"] as const){
-      server.registerTool(tool,{description:"Activate or deactivate one immutable reviewed version. Native triggers require a process restart. No unrestricted host permissions.",inputSchema:{name:managedFunctionName,version,checksum,expectedActiveVersion,confirmation},annotations:destructive},
-        action<{name:string;version:number;checksum:string;expectedActiveVersion:number;confirmation?:string}>(tool,a=>`${tool} ${a.name} version ${a.version}, SHA-256 ${a.checksum}, expected active ${a.expectedActiveVersion}. Review get_function_source first.`,a=>managed.activate(a.name,a.version,a.checksum,a.expectedActiveVersion,tool!=="disable_function")));
+  if (deps.managedFunctions && allowed("functions:manage")) {
+    const managed = deps.managedFunctions;
+    const confirmation = z.string().max(40).optional();
+    const version = z.number().int().positive();
+    const expectedActiveVersion = z.number().int().min(0);
+    const checksum = z.string().regex(/^[0-9a-f]{64}$/);
+    server.registerTool(
+      "stage_function",
+      {
+        description:
+          "Validate and persist a self-contained JavaScript function; does not execute or activate source. Never include secrets.",
+        inputSchema: { spec: managedFunctionSpec, confirmation },
+        annotations: destructive,
+      },
+      action<{ spec: z.infer<typeof managedFunctionSpec>; confirmation?: string }>(
+        "stage_function",
+        (a) => `Review source and configuration: ${JSON.stringify(a.spec)}. No execution.`,
+        (a) => managed.stage(a.spec, ctx.createdBy, ctx.id),
+      ),
+    );
+    for (const tool of ["deploy_function", "disable_function", "rollback_function"] as const) {
+      server.registerTool(
+        tool,
+        {
+          description:
+            "Activate or deactivate one immutable reviewed version. Native triggers require a process restart. No unrestricted host permissions.",
+          inputSchema: { name: managedFunctionName, version, checksum, expectedActiveVersion, confirmation },
+          annotations: destructive,
+        },
+        action<{
+          name: string;
+          version: number;
+          checksum: string;
+          expectedActiveVersion: number;
+          confirmation?: string;
+        }>(
+          tool,
+          (a) =>
+            `${tool} ${a.name} version ${a.version}, SHA-256 ${a.checksum}, expected active ${a.expectedActiveVersion}. Review get_function_source first.`,
+          (a) =>
+            managed.activate(
+              a.name,
+              a.version,
+              a.checksum,
+              a.expectedActiveVersion,
+              tool !== "disable_function",
+            ),
+        ),
+      );
     }
   }
   if (deps.config?.MCP_CONFIG_MANAGEMENT_ENABLED && allowed("config:manage")) {
