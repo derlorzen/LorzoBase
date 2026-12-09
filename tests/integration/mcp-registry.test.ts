@@ -7,7 +7,7 @@ let t: TestContext;
 beforeAll(async () => {
   t = await createTestApp({
     env: {
-      LORZ_MODULES: "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,mcp",
+      LORZ_MODULES: "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,mcp,supabase-db",
     },
     setupSql: () => `
       create function public.test_service_rpc(p_actor uuid,p_club text,p_action text,p_payload jsonb default '{}'::jsonb)
@@ -62,6 +62,14 @@ describe("persistent API registry", () => {
     await expect(
       engine.rpc(exposure.name, "GET", { ...input, principal: { type: "service" } }),
     ).rejects.toMatchObject({ status: 405 });
+    const successful = await engine.rpc(exposure.name, "POST", {
+      ...input, principal: { type: "service" },
+      body: { p_actor: "11111111-1111-4111-8111-111111111111", p_club: "fixture", p_action: "test" },
+    });
+    expect(JSON.parse(successful.body ?? "null")).toEqual({ ok: true, action: "test" });
+    const newBaseline = new ApiRegistry(t.lorz.pools, { tables: [], rpc: [{ name: "not_deployed" }] });
+    expect((await newBaseline.read()).baselineChanged).toBe(true);
+    expect((await newBaseline.catalog()).rpc.has(exposure.name)).toBe(true);
     await registry.apply({ kind: "rpc", operation: "unregister", name: exposure.name }, 1, "fixture", owner);
     expect((await replica.catalog()).rpc.has(exposure.name)).toBe(false);
   });

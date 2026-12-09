@@ -16,7 +16,17 @@ export type RegistryChange =
   | { kind: "table" | "rpc"; operation: "unregister"; name: string };
 
 const tableName = (e: TableExposure) => e.name ?? e.table;
-const checksum = (config: DataApiConfig) => sha256Hex(JSON.stringify(config));
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value !== null && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [k, canonical(v)]),
+    );
+  }
+  return value;
+}
+const checksum = (config: DataApiConfig) => sha256Hex(JSON.stringify(canonical(config)));
 const protectedSchema = (s: string) =>
   isInternalSchema(s) || ["private", "vault", "storage", "net", "cron", "realtime"].includes(s);
 const bad = (message: string) => new LorzError("VALIDATION_FAILED", message);
@@ -39,18 +49,12 @@ export class ApiRegistry {
       )
     ).rows[0];
     if (!row) return { revision: 0, config: this.base, base_checksum: this.baseChecksum };
-    if (row.base_checksum !== this.baseChecksum) {
-      throw new LorzError(
-        "CONFLICT",
-        "deployed registry baseline changed; reconcile the persistent registry before serving requests",
-      );
-    }
     return row;
   }
 
   async read() {
-    const { revision, config } = await this.state();
-    return { revision, config };
+    const { revision, config, base_checksum } = await this.state();
+    return { revision, config, baselineChanged: base_checksum !== this.baseChecksum };
   }
 
   /** Each request uses its own immutable catalog snapshot. Revocations are observed on every
@@ -132,7 +136,7 @@ export class ApiRegistry {
         await db.query<{ revision: number }>(
           `insert into lorz.mcp_api_registry (base_checksum, config, created_by, token_id)
           values ($1, $2::jsonb, $3, $4) returning revision`,
-          [this.baseChecksum, JSON.stringify(config), actor, token],
+          [s.base_checksum, JSON.stringify(config), actor, token],
         )
       ).rows[0];
       return { revision: row?.revision, checksum: checksum(config) };

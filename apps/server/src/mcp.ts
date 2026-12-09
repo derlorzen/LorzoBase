@@ -1,8 +1,8 @@
 import { auditAs } from "@lorzobase/audit";
 import type { BackupService } from "@lorzobase/backups";
-import { isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
+import { deriveKey, isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
 import { rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
-import { escapeLike, type Pools, withServiceTransaction } from "@lorzobase/database";
+import { escapeLike, isInternalSchema, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
 import {
@@ -15,7 +15,11 @@ import {
   type McpServer,
   McpTokens,
 } from "@lorzobase/mcp";
+import { SECRET_NAME_RE, type SecretStore } from "@lorzobase/secrets";
 import { objectJson, type StorageService } from "@lorzobase/storage";
+import { sortGeneratorMetadata } from "@supabase/postgrest-typegen";
+import { generateTypescript } from "@supabase/postgrest-typegen/generation";
+import { introspect } from "@supabase/postgrest-typegen/introspection";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { ApiRegistry, RegistryChange } from "./api-registry";
@@ -45,6 +49,8 @@ export interface McpDeps {
   modules: string[];
   registry: ApiRegistry | null;
   editor: TableEditor | null;
+  secrets: SecretStore | null;
+  authSecret: string;
   diff: () => Promise<{ sql: string }>;
 }
 
@@ -74,7 +80,7 @@ const IDENT = z
 export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
   const app = typed(appRaw);
   const tokens = new McpTokens(deps.pools);
-  const confirmations = new Confirmations(deps.pools);
+  const confirmations = new Confirmations(deps.pools, deriveKey(deps.authSecret, "mcp-confirm"));
   const service = () => deps.pools.get("service");
 
   /* ------------------------------------------------------------ admin: tokens */
@@ -841,6 +847,40 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     );
   }
 
+  if (allowed("database:read")) {
+    server.registerTool(
+      "explain_query",
+      { description: "Estimate a read-only query plan without executing ANALYZE. Uses the inspection role.", inputSchema: { sql: z.string().min(1).max(20_000) }, annotations: ro },
+      safe(({ sql }: { sql: string }) => deps.inspector.explain(ctx.createdBy, sql, `mcp:${ctx.id}`)),
+    );
+  }
+  if (allowed("database:inspect")) {
+    server.registerTool(
+      "generate_typescript_types",
+      { description: "Generate Supabase-compatible TypeScript types from selected application schemas.", inputSchema: { schemas: z.array(IDENT).min(1).max(10).default(["public"]) }, annotations: ro },
+      safe(async ({ schemas }: { schemas: string[] }) => {
+        if (schemas.some((schema) => isInternalSchema(schema) || ["private", "vault", "storage", "net", "cron", "realtime"].includes(schema))) {
+          throw new LorzError("FORBIDDEN", "protected schema");
+        }
+        const client = await deps.pools.get("inspect").connect();
+        try {
+          const metadata = await introspect(client, { includedSchemas: schemas });
+          return { typescript: await generateTypescript(sortGeneratorMetadata(metadata), { postgrestVersion: "12", format: async (code) => code }) };
+        } finally {
+          client.release();
+        }
+      }),
+    );
+  }
+  if (deps.secrets && allowed("secrets:write")) {
+    const store = deps.secrets;
+    server.registerTool(
+      "list_secrets",
+      { description: "Global secret names and version metadata only. Values and descriptions are never returned.", annotations: ro },
+      safe(async () => (await store.list(null)).map(({ name, currentVersion, updatedAt }) => ({ name, currentVersion, updatedAt }))),
+    );
+  }
+
   /* --------------------------------------------------------------- actions (write tokens) */
   if (ctx.scope !== "write") return;
 
@@ -884,6 +924,45 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       }
     };
   const destructive = { readOnlyHint: false, destructiveHint: true, openWorldHint: true };
+  if (deps.secrets && allowed("secrets:write")) {
+    const store = deps.secrets;
+    const name = z.string().regex(SECRET_NAME_RE);
+    const value = z.string().min(1).max(65_536);
+    const confirmation = z.string().max(40).optional();
+    const actor = { type: "platform_admin" as const, id: ctx.createdBy };
+    for (const tool of ["set_secret", "rotate_secret"] as const) {
+      server.registerTool(
+        tool,
+        { description: "Create a new encrypted global secret version. Value is never returned, stored in the approval preview or added to audit metadata. Browser approval required.", inputSchema: { name, value, confirmation }, annotations: destructive },
+        action<{ name: string; value: string; confirmation?: string }>(
+          tool,
+          (a) => `Write a new encrypted version of global secret ${a.name}. Value omitted; verify it in the requesting client.`,
+          async (a) => {
+            if (tool === "rotate_secret" && !(await store.list(null)).some((item) => item.name === a.name)) {
+              throw new LorzError("NOT_FOUND", "secret not found");
+            }
+            const version = await store.set({ name: a.name, tenantId: null }, a.value, actor);
+            return { name: a.name, version };
+          },
+        ),
+      );
+    }
+    server.registerTool(
+      "delete_secret",
+      { description: "Delete a global secret and its versions; requires browser approval.", inputSchema: { name, confirmation }, annotations: destructive },
+      action<{ name: string; confirmation?: string }>(
+        "delete_secret",
+        (a) => `Delete global secret ${a.name} and its versions.`,
+        async (a) => {
+          if (!(await store.delete({ name: a.name, tenantId: null }, actor))) {
+            throw new LorzError("NOT_FOUND", "secret not found");
+          }
+          return { name: a.name, deleted: true };
+        },
+      ),
+    );
+  }
+
   if (deps.editor && allowed("database:migrate")) {
     const editor = deps.editor;
     const filename = z

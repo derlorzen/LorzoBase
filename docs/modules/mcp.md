@@ -53,3 +53,9 @@ New scoped write actions require an independent approval from the token owner's 
 `preview_migration` generates SQL from a typed studio operation. `apply_migration` requires the exact preview checksum, a successful backup less than one hour old (reverified), and browser approval. It reuses the studio migration engine, with a named immutable migration, advisory locking and transaction timeouts. `export_migrations` exports studio history, and `get_schema_diff` uses the existing shadow-database comparison. Arbitrary SQL migration files are intentionally not executed by MCP yet: the existing owner connection is not a suitable sandbox for untrusted SQL. Preview does not validate the proposed operation against a shadow database.
 
 Backup status and verification, limited security/performance advisors, module/config summaries and request/pool monitoring are available with explicit scopes. Live restore, function deployment, secret writes and OAuth remain outstanding.
+
+### Additional administrative tools
+
+Scoped database read/inspect access includes non-executing EXPLAIN plans and TypeScript generation from explicitly chosen application schemas. Scoped secret-write tokens can list global secret names and versions, set/rotate encrypted values and delete secrets. The value is not included in the approval preview or tool response. Supply secrets only over TLS and consider provisioning them directly in the admin UI: MCP clients may retain their own tool-call histories. Confirmation arguments are now bound using HMAC; no plaintext secret is persisted in the confirmation table.
+
+The persisted registry remains authoritative after a baseline-file change, so a deployment cannot silently re-expose an endpoint removed by the administrator. The exported snapshot reports `baselineChanged`. Explicitly reconcile individual registry entries; there is no automatic baseline rebase.

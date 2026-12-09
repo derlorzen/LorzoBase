@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { iso } from "@lorzobase/core";
 import type { Pools } from "@lorzobase/database";
@@ -143,9 +143,9 @@ export class McpTokens {
  * This is a replay guard, not independent evidence that a human approved the action.
  */
 export class Confirmations {
-  constructor(private readonly pools: Pools) {}
+  constructor(private readonly pools: Pools, private readonly key: Buffer) {}
   private digest(tool: string, args: unknown): Buffer {
-    return createHash("sha256")
+    return createHmac("sha256", this.key)
       .update(JSON.stringify([tool, args]))
       .digest();
   }
