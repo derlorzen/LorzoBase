@@ -26,6 +26,7 @@ import type { ApiRegistry, RegistryChange } from "./api-registry";
 import { type SchemaOp, schemaOp, type TableEditor } from "./db-editor";
 import type { DatabaseInspector } from "./db-inspector";
 import type { RequestLog } from "./request-log";
+import { SqlMigrationService } from "./sql-migration";
 
 /**
  * MCP server for AI assistants (module "mcp", opt-in) at POST /mcp – Streamable HTTP,
@@ -52,6 +53,7 @@ export interface McpDeps {
   secrets: SecretStore | null;
   authSecret: string;
   ownerRole: string;
+  sqlMigrationUrl?: string | undefined;
   diff: () => Promise<{ sql: string }>;
 }
 
@@ -1026,6 +1028,40 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     );
   }
 
+  if (deps.sqlMigrationUrl && allowed("database:migrate")) {
+    const migrations = new SqlMigrationService(deps.pools, deps.sqlMigrationUrl);
+    const name = z.string().regex(/^\d{14}_[A-Za-z0-9_-]+\.sql$/).max(160);
+    const sql = z.string().min(1).max(100_000);
+    server.registerTool(
+      "preview_sql_migration",
+      { description: "Check migration file syntax boundaries and compute exact checksum; never executes SQL.", inputSchema: { name, sql }, annotations: ro },
+      safe(async (a: { name: string; sql: string }) => migrations.preview(a.name, a.sql)),
+    );
+    server.registerTool(
+      "apply_sql_migration",
+      {
+        description: "Apply versioned SQL using a separate application-only database login, not the platform owner. Requires recent verified backup and browser approval. Never put secrets in migration SQL.",
+        inputSchema: {
+          name, sql, expectedChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+          backupId: z.uuid(), confirmation: z.string().max(40).optional(),
+        },
+        annotations: destructive,
+      },
+      action<{ name: string; sql: string; expectedChecksum: string; backupId: string; confirmation?: string }>(
+        "apply_sql_migration",
+        (a) => `Migration ${a.name}, SHA-256 ${a.expectedChecksum}, backup ${a.backupId}. Review SQL:\n${a.sql}`,
+        async (a) => {
+          if (!deps.backups) throw new LorzError("CONFLICT", "configure backups first");
+          const backup = await deps.backups.get(a.backupId);
+          if (backup.status !== "ok" || !backup.finished_at || Date.now() - backup.finished_at.getTime() > 3600_000) {
+            throw new LorzError("CONFLICT", "a successful backup less than one hour old is required");
+          }
+          await deps.backups.verify(a.backupId);
+          return migrations.apply(a.name, a.sql, a.expectedChecksum, ctx.createdBy, { tokenId: ctx.id, backupId: a.backupId });
+        },
+      ),
+    );
+  }
   if (deps.editor && allowed("database:migrate")) {
     const editor = deps.editor;
     const filename = z

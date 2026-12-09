@@ -905,6 +905,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       secrets,
       authSecret: cfg.AUTH_SECRET,
       ownerRole: roleNames(cfg.dbRolePrefix).owner,
+      sqlMigrationUrl: cfg.MCP_SQL_MIGRATION_URL,
     });
   }
   if (compat) {

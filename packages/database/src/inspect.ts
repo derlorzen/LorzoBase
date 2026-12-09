@@ -5,7 +5,7 @@ import { quoteIdent, roleNames } from "./roles";
  * Schemas that hold platform internals (sessions, password hashes, key material, job queue).
  * The read-only inspect role never gets access to them, only their structure is shown.
  */
-export const INTERNAL_SCHEMAS = ["lorz", "lorz_meta", "auth", "pgboss", "vault", "net", "cron"] as const;
+export const INTERNAL_SCHEMAS = ["lorz", "lorz_meta", "auth", "pgboss", "vault", "net", "cron", "lorz_mcp_migration"] as const;
 
 const SYSTEM_SCHEMA = /^(pg_|information_schema$)/;
 
