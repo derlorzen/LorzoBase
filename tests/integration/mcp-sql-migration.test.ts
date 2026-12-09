@@ -4,6 +4,7 @@ import { DataEngine } from "@lorzobase/data-api";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ApiRegistry, type RegistryChange } from "../../apps/server/src/api-registry";
+import { McpReleaseService, type ReleasePlan } from "../../apps/server/src/mcp-release";
 import { migrationStatements, SqlMigrationService } from "../../apps/server/src/sql-migration";
 import { ADMIN_URL, createTestApp, type TestContext } from "../helpers/harness";
 
@@ -151,6 +152,36 @@ describe("restricted SQL migrations", () => {
     await expect(
       migrations.apply(names[0] ?? "", changed, sha256Hex(changed), actor, provenance),
     ).rejects.toThrow(/checksum mismatch/);
+  });
+
+  it("resumes a journaled release without replaying committed SQL", async () => {
+    const token = (
+      await t.admin.query(
+        "insert into lorz.mcp_tokens(name,token_hash,scope,created_by) values('release-fixture',decode('1235','hex'),'write','fixture') returning id",
+      )
+    ).rows[0].id as string;
+    const registry = new ApiRegistry(t.lorz.pools, { tables: [], rpc: [] });
+    const sql = "create table private.release_fixture(id int primary key); insert into private.release_fixture values (1);";
+    const backups = {
+      get: async () => ({ status: "ok", finished_at: new Date() }),
+      verify: async () => ({ entries: 1 }),
+    } as unknown as ConstructorParameters<typeof McpReleaseService>[3];
+    const releases = new McpReleaseService(t.lorz.pools, registry, migrations, backups, "https://fixture.example/mcp");
+    const plan: ReleasePlan = {
+      target: "https://fixture.example/mcp",
+      version: "fixture-1",
+      expectedRevision: (await registry.read()).revision,
+      migrations: [{ name: "20261209000004_release.sql", sql, checksum: sha256Hex(sql) }],
+      changes: [],
+    };
+    expect(() => releases.prepare({ ...plan, target: "https://wrong.example/mcp" })).toThrow(/target/);
+    const prepared = releases.prepare(plan);
+    expect(await releases.apply(plan, prepared.id, other, actor, token)).toMatchObject({ valid: true });
+    expect(await releases.apply(plan, prepared.id, other, actor, token)).toMatchObject({ valid: true });
+    await t.admin.query("update lorz.mcp_releases set status='failed' where id=$1", [prepared.id]);
+    expect(await releases.apply(plan, prepared.id, other, actor, token)).toMatchObject({ valid: true });
+    expect((await t.admin.query("select id from private.release_fixture")).rows).toEqual([{ id: 1 }]);
+    await expect(releases.apply({ ...plan, version: "different" }, prepared.id, other, actor, token)).rejects.toThrow(/manifest changed/);
   });
 
   it("rolls back failed DDL and refuses platform internals or a privileged login", async () => {
