@@ -24,7 +24,10 @@ export function migrationStatements(sql: string): string[] {
   };
   while (i < sql.length) {
     const ch = sql[i];
-    if (/\s/.test(ch ?? "")) { i++; continue; }
+    if (/\s/.test(ch ?? "")) {
+      i++;
+      continue;
+    }
     if (sql.startsWith("--", i)) {
       const end = sql.indexOf("\n", i + 2);
       i = end < 0 ? sql.length : end + 1;
@@ -34,9 +37,13 @@ export function migrationStatements(sql: string): string[] {
       i += 2;
       let depth = 1;
       while (i < sql.length && depth) {
-        if (sql.startsWith("/*", i)) { depth++; i += 2; }
-        else if (sql.startsWith("*/", i)) { depth--; i += 2; }
-        else i++;
+        if (sql.startsWith("/*", i)) {
+          depth++;
+          i += 2;
+        } else if (sql.startsWith("*/", i)) {
+          depth--;
+          i += 2;
+        } else i++;
       }
       if (depth) throw invalid("unterminated SQL comment");
       continue;
@@ -46,10 +53,18 @@ export function migrationStatements(sql: string): string[] {
       let closed = false;
       i++;
       while (i < sql.length) {
-        if (escaped && sql[i] === "\\") { i += 2; continue; }
+        if (escaped && sql[i] === "\\") {
+          i += 2;
+          continue;
+        }
         if (sql[i] === ch) {
-          if (sql[i + 1] === ch) { i += 2; continue; }
-          i++; closed = true; break;
+          if (sql[i + 1] === ch) {
+            i += 2;
+            continue;
+          }
+          i++;
+          closed = true;
+          break;
         }
         i++;
       }
@@ -67,7 +82,11 @@ export function migrationStatements(sql: string): string[] {
         continue;
       }
     }
-    if (ch === ";") { push(i); i++; continue; }
+    if (ch === ";") {
+      push(i);
+      i++;
+      continue;
+    }
     const word = /^[A-Za-z_][A-Za-z0-9_$]*/.exec(sql.slice(i))?.[0];
     if (word) {
       words.push(word.toLowerCase());
@@ -84,15 +103,36 @@ export function migrationStatements(sql: string): string[] {
     statements.shift();
     statements.pop();
   }
-  const allowed = new Set(["create", "alter", "drop", "grant", "revoke", "comment", "insert", "update", "delete", "truncate", "select", "do", "with"]);
-  if (!statements.length || statements.length > 1000 || statements.some((s) => !allowed.has(s.words[0] ?? ""))) {
+  const allowed = new Set([
+    "create",
+    "alter",
+    "drop",
+    "grant",
+    "revoke",
+    "comment",
+    "insert",
+    "update",
+    "delete",
+    "truncate",
+    "select",
+    "do",
+    "with",
+  ]);
+  if (
+    !statements.length ||
+    statements.length > 1000 ||
+    statements.some((s) => !allowed.has(s.words[0] ?? ""))
+  ) {
     throw invalid("unsupported statement or transaction control in migration");
   }
   return statements.map((s) => s.sql);
 }
 
 export class SqlMigrationService {
-  constructor(private readonly pools: Pools, private readonly url: string) {}
+  constructor(
+    private readonly pools: Pools,
+    private readonly url: string,
+  ) {}
 
   preview(name: string, sql: string) {
     if (!FILE.test(name) || name.length > 160) throw invalid("invalid migration filename");
@@ -101,23 +141,30 @@ export class SqlMigrationService {
   }
 
   private async checkRole(client: pg.Client) {
-    const role = (await client.query<{ login: string; safe: boolean }>(
-      "select session_user as login, not (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls) " +
-      "and current_user = session_user and not exists(select 1 from pg_auth_members where member=r.oid) " +
-      "and not has_database_privilege(current_database(), 'CREATE') as safe from pg_roles r where rolname=session_user",
-    )).rows[0];
-    if (!role?.safe) throw new LorzError("FORBIDDEN", "SQL migration requires a dedicated unprivileged application login");
-    const schemas = (await client.query<{ name: string; cancreate: boolean }>(
-      "select nspname as name, has_schema_privilege(oid, 'CREATE') as cancreate from pg_namespace",
-    )).rows;
+    const role = (
+      await client.query<{ login: string; safe: boolean }>(
+        "select session_user as login, not (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls) " +
+          "and current_user = session_user and not exists(select 1 from pg_auth_members where member=r.oid) " +
+          "and not has_database_privilege(current_database(), 'CREATE') as safe from pg_roles r where rolname=session_user",
+      )
+    ).rows[0];
+    if (!role?.safe)
+      throw new LorzError("FORBIDDEN", "SQL migration requires a dedicated unprivileged application login");
+    const schemas = (
+      await client.query<{ name: string; cancreate: boolean }>(
+        "select nspname as name, has_schema_privilege(oid, 'CREATE') as cancreate from pg_namespace",
+      )
+    ).rows;
     if (schemas.some((s) => isInternalSchema(s.name) && s.cancreate)) {
       throw new LorzError("FORBIDDEN", "migration login can modify protected schemas");
     }
-    const exposed = (await client.query<{ schema: string }>(
-      "select n.nspname as schema from pg_class c join pg_namespace n on n.oid=c.relnamespace " +
-      "where c.relkind in ('r','p','v','m','f') and n.nspname in ('lorz','lorz_meta','auth','pgboss','vault','net','cron','lorz_mcp_migration') " +
-      "and has_schema_privilege(n.oid,'USAGE') and (has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_any_column_privilege(c.oid,'SELECT,INSERT,UPDATE')) limit 1",
-    )).rows;
+    const exposed = (
+      await client.query<{ schema: string }>(
+        "select n.nspname as schema from pg_class c join pg_namespace n on n.oid=c.relnamespace " +
+          "where c.relkind in ('r','p','v','m','f') and n.nspname in ('lorz','lorz_meta','auth','pgboss','vault','net','cron','lorz_mcp_migration') " +
+          "and has_schema_privilege(n.oid,'USAGE') and (has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_any_column_privilege(c.oid,'SELECT,INSERT,UPDATE')) limit 1",
+      )
+    ).rows;
     if (exposed.length) throw new LorzError("FORBIDDEN", "migration login can access protected data");
     return role.login;
   }
@@ -134,7 +181,11 @@ export class SqlMigrationService {
     const db = this.pools.get("service");
     const ticket = randomBytes(32).toString("base64url");
     const digest = Buffer.from(sha256Hex(ticket), "hex");
-    const client = new pg.Client({ connectionString: this.url, application_name: "lorzobase-mcp-sql", connectionTimeoutMillis: 10000 });
+    const client = new pg.Client({
+      connectionString: this.url,
+      application_name: "lorzobase-mcp-sql",
+      connectionTimeoutMillis: 10000,
+    });
     try {
       await client.connect();
       const login = await this.checkRole(client);
@@ -152,12 +203,15 @@ export class SqlMigrationService {
       await client.query("set local search_path = pg_catalog, public");
       await client.query("select pg_advisory_xact_lock($1)", [LOCK]);
       await client.query("select lorz_mcp_migration.check_ticket($1)", [ticket]);
-      const previous = (await db.query<{ checksum: string }>(
-        "select checksum from lorz.mcp_migration_history() where module='studio' and name=$1",
-        [name],
-      )).rows[0];
+      const previous = (
+        await db.query<{ checksum: string }>(
+          "select checksum from lorz.mcp_migration_history() where module='studio' and name=$1",
+          [name],
+        )
+      ).rows[0];
       if (previous) {
-        if (previous.checksum !== expectedChecksum) throw new LorzError("CONFLICT", "applied migration checksum mismatch");
+        if (previous.checksum !== expectedChecksum)
+          throw new LorzError("CONFLICT", "applied migration checksum mismatch");
         await client.query("rollback");
         return { ...preview, alreadyApplied: true };
       }

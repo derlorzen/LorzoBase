@@ -56,7 +56,8 @@ export const DESCRIPTIONS: Record<string, string> = {
   DATABASE_AUTH_URL: "Verbindung der Auth-Rolle (abgeleitet wie oben).",
   DATABASE_SERVICE_URL: "Verbindung der Service-Rolle (abgeleitet wie oben).",
   DATABASE_INSPECT_URL: "Nur-Lese-Verbindung der Datenbank-Ansicht im Admin (abgeleitet wie oben).",
-  MCP_SQL_MIGRATION_URL: "Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien.",
+  MCP_SQL_MIGRATION_URL:
+    "Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien.",
   LORZ_DB_ROLE_SECRET:
     "Geheimnis, aus dem die Passwörter der Laufzeitrollen abgeleitet werden (mind. 32 Zeichen).",
   LORZ_DB_ROLE_PREFIX: "Präfix der Datenbankrollen; Standard ist der Datenbankname.",
