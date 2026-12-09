@@ -1,4 +1,4 @@
-import { migrate, roleNames } from "@lorzobase/database";
+import { applyStudioMigration, migrate, roleNames } from "@lorzobase/database";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { migrationSources } from "../../apps/server/src/migrations";
 import { createAdmin, createTestApp, ORIGIN, signUpVerified, type TestContext } from "../helpers/harness";
@@ -218,6 +218,31 @@ describe("table editor", () => {
     expect(
       (await call("POST", "/api/v1/admin/database/tables/lorz/tenants/rows", { values: {} })).statusCode,
     ).toBe(403);
+  });
+
+  it("serializes named migrations, rejects checksum changes and rolls back failed DDL", async () => {
+    const name = "20261209000000_named_fixture.sql";
+    const options = {
+      url: t.dbUrl,
+      ownerRole: roleNames(t.prefix).owner,
+      sql: "create table public.named_fixture (id integer primary key);",
+      summary: "named fixture",
+      createdBy: "fixture",
+      name,
+    };
+    const results = await Promise.all([applyStudioMigration(options), applyStudioMigration(options)]);
+    expect(results).toEqual([{ name }, { name }]);
+    expect(await q("select name from lorz_meta.studio_migrations where name='20261209000000_named_fixture.sql'")).toHaveLength(1);
+    await expect(applyStudioMigration({ ...options, sql: "drop table public.named_fixture;" })).rejects.toThrow(/checksum mismatch/);
+    await expect(
+      applyStudioMigration({
+        ...options,
+        name: "20261209000001_failed_fixture.sql",
+        sql: "create table public.rollback_fixture (id integer); select * from public.nonexistent_fixture;",
+      }),
+    ).rejects.toThrow();
+    expect(await q("select to_regclass('public.rollback_fixture') as r")).toEqual([{ r: null }]);
+    expect(await q("select name from lorz_meta.studio_migrations where name='20261209000001_failed_fixture.sql'")).toEqual([]);
   });
 
   it("drops tables", async () => {

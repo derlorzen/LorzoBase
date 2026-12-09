@@ -615,19 +615,21 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     server.registerTool(
       "get_migration",
       {
-        description: "Applied migration metadata.",
+        description: "Applied migration metadata and recorded MCP origin. Repository and commit are caller-supplied labels.",
         inputSchema: { module: z.string().max(100), name: z.string().max(160) },
         annotations: ro,
       },
-      safe(
-        async ({ module, name }: { module: string; name: string }) =>
-          (
-            await service().query("select * from lorz.mcp_migration_history() where module=$1 and name=$2", [
-              module,
-              name,
-            ])
-          ).rows[0] ?? null,
-      ),
+      safe(async ({ module, name }: { module: string; name: string }) => {
+        const { rows } = await service().query(
+          "select * from lorz.mcp_migration_history() where module=$1 and name=$2",
+          [module, name],
+        );
+        if (!rows[0]) return null;
+        const provenance = module === "studio"
+          ? (await service().query("select lorz.mcp_studio_provenance($1) as value", [name])).rows[0]?.value
+          : null;
+        return { ...rows[0], provenance };
+      }),
     );
   }
   if (allowed("database:read")) {
@@ -1090,6 +1092,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           operation: schemaOp,
           expectedChecksum: checksum,
           backupId: z.uuid(),
+          source: z.object({ repository: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/).max(200), commit: z.string().regex(/^[a-f0-9]{40}$/) }).optional(),
           confirmation: z.string().max(40).optional(),
         },
         annotations: destructive,
@@ -1099,11 +1102,12 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         operation: SchemaOp;
         expectedChecksum: string;
         backupId: string;
+        source?: { repository: string; commit: string };
         confirmation?: string;
       }>(
         "apply_migration",
         (a) =>
-          `Migration ${a.name}, operation ${JSON.stringify(a.operation)}, SHA-256 ${a.expectedChecksum}, backup ${a.backupId}.`,
+          `Migration ${a.name}, operation ${JSON.stringify(a.operation)}, SHA-256 ${a.expectedChecksum}, backup ${a.backupId}, source ${JSON.stringify(a.source ?? null)}.`,
         async (a) => {
           if (!deps.backups)
             throw new LorzError("CONFLICT", "configure verified backups before MCP migrations");
@@ -1116,7 +1120,11 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
             throw new LorzError("CONFLICT", "a successful backup less than one hour old is required");
           }
           await deps.backups.verify(a.backupId);
-          return editor.applyNamed(ctx.createdBy, a.name, a.operation, a.expectedChecksum);
+          return editor.applyNamed(ctx.createdBy, a.name, a.operation, a.expectedChecksum, {
+            tokenId: ctx.id,
+            backupId: a.backupId,
+            ...a.source,
+          });
         },
       ),
     );

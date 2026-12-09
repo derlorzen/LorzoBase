@@ -183,6 +183,13 @@ export async function migrate(opts: MigrateOptions): Promise<MigrationPlan> {
  * lock (never concurrent with migrations), owner role, one transaction, recorded in
  * lorz_meta.schema_migrations (module "studio") and stored with its SQL for export.
  */
+export interface StudioMigrationProvenance {
+  tokenId: string;
+  backupId: string;
+  repository?: string | undefined;
+  commit?: string | undefined;
+}
+
 export async function applyStudioMigration(opts: {
   url: string;
   ownerRole: string;
@@ -190,6 +197,7 @@ export async function applyStudioMigration(opts: {
   summary: string;
   createdBy: string;
   name?: string;
+  provenance?: StudioMigrationProvenance;
   lockTimeoutMs?: number;
   statementTimeoutMs?: number;
 }): Promise<{ name: string }> {
@@ -230,6 +238,12 @@ export async function applyStudioMigration(opts: {
         "insert into lorz_meta.studio_migrations (name, summary, sql, created_by) values ($1, $2, $3, $4)",
         [name, opts.summary, opts.sql, opts.createdBy],
       );
+      if (opts.provenance) {
+        await client.query(
+          "update lorz_meta.studio_migrations set mcp_provenance = $2::jsonb where name = $1",
+          [name, JSON.stringify(opts.provenance)],
+        );
+      }
       await client.query(
         "insert into lorz_meta.schema_migrations (module, name, checksum, duration_ms) values ($1, $2, $3, $4)",
         [STUDIO_MODULE, name, sha256Hex(opts.sql), Date.now() - started],

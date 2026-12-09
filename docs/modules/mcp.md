@@ -67,3 +67,5 @@ The persisted registry remains authoritative after a baseline-file change, so a 
 ### Registry batches
 
 Use `preview_api_registry_batch` to validate up to 50 table/RPC exposure changes and obtain a checksum. `apply_api_registry_batch` requires that exact checksum, the expected revision and the scoped browser approval. An invalid entry leaves the previous revision active; all successful changes become visible together. Individual `register_api_table`, `update_api_table`, `unregister_api_table`, `register_rpc`, `update_rpc` and `unregister_rpc` tools reuse the same validated registry service.
+
+Structured migrations can also record a caller-supplied GitHub-style `source.repository` and full Git commit in addition to the creating user, MCP token and backup ID. The provenance is persisted atomically with the Studio SQL and exposed through `get_migration`. This is attribution, not proof that the submitted operation matches that Git commit. Named migration retries with the same checksum are idempotent; different SQL for an existing name is rejected.
