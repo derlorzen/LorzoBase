@@ -103,8 +103,8 @@ export class SqlMigrationService {
   private async checkRole(client: pg.Client) {
     const role = (await client.query<{ login: string; safe: boolean }>(
       "select session_user as login, not (rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls) " +
-      "and current_user = session_user and not exists(select 1 from pg_auth_members where member=oid) " +
-      "and not has_database_privilege(current_database(), 'CREATE') as safe from pg_roles where rolname=session_user",
+      "and current_user = session_user and not exists(select 1 from pg_auth_members where member=r.oid) " +
+      "and not has_database_privilege(current_database(), 'CREATE') as safe from pg_roles r where rolname=session_user",
     )).rows[0];
     if (!role?.safe) throw new LorzError("FORBIDDEN", "SQL migration requires a dedicated unprivileged application login");
     const schemas = (await client.query<{ name: string; cancreate: boolean }>(
@@ -116,7 +116,7 @@ export class SqlMigrationService {
     const exposed = (await client.query<{ schema: string }>(
       "select n.nspname as schema from pg_class c join pg_namespace n on n.oid=c.relnamespace " +
       "where c.relkind in ('r','p','v','m','f') and n.nspname in ('lorz','lorz_meta','auth','pgboss','vault','net','cron','lorz_mcp_migration') " +
-      "and has_schema_privilege(n.oid,'USAGE') and has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') limit 1",
+      "and has_schema_privilege(n.oid,'USAGE') and (has_table_privilege(c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') or has_any_column_privilege(c.oid,'SELECT,INSERT,UPDATE')) limit 1",
     )).rows;
     if (exposed.length) throw new LorzError("FORBIDDEN", "migration login can access protected data");
     return role.login;
@@ -149,6 +149,7 @@ export class SqlMigrationService {
       await client.query("begin");
       await client.query("set local statement_timeout = '60s'");
       await client.query("set local lock_timeout = '10s'");
+      await client.query("set local search_path = pg_catalog, public");
       await client.query("select pg_advisory_xact_lock($1)", [LOCK]);
       await client.query("select lorz_mcp_migration.check_ticket($1)", [ticket]);
       const previous = (await db.query<{ checksum: string }>(
@@ -171,7 +172,7 @@ export class SqlMigrationService {
       await client.query("rollback").catch(() => undefined);
       if (error instanceof LorzError) throw error;
       // PostgreSQL diagnostics may contain sensitive SQL literals. Never return them via MCP.
-      throw new LorzError("BAD_REQUEST", "SQL migration failed; no migration was committed");
+      throw new LorzError("BAD_REQUEST", "SQL migration failed; verify migration history before retrying");
     } finally {
       await client.end().catch(() => undefined);
       await db.query("delete from lorz.mcp_sql_tickets where digest=$1", [digest]).catch(() => undefined);
