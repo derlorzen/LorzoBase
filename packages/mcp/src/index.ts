@@ -143,7 +143,10 @@ export class McpTokens {
  * This is a replay guard, not independent evidence that a human approved the action.
  */
 export class Confirmations {
-  constructor(private readonly pools: Pools, private readonly key: Buffer) {}
+  constructor(
+    private readonly pools: Pools,
+    private readonly key: Buffer,
+  ) {}
   private digest(tool: string, args: unknown): Buffer {
     return createHmac("sha256", this.key)
       .update(JSON.stringify([tool, args]))

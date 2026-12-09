@@ -871,11 +871,13 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     moduleDataApi(appModules),
     cfg.LORZ_DATA_API_CONFIG ? loadDataApiConfig(cfg.LORZ_DATA_API_CONFIG) : {},
   );
-  const persistedRegistry = cfg.modules.has("data-api") && (
-    await pools.get("service").query<{ exists: boolean }>(
-      "select to_regclass('lorz.mcp_api_registry') is not null as exists",
-    )
-  ).rows[0]?.exists;
+  const persistedRegistry =
+    cfg.modules.has("data-api") &&
+    (
+      await pools
+        .get("service")
+        .query<{ exists: boolean }>("select to_regclass('lorz.mcp_api_registry') is not null as exists")
+    ).rows[0]?.exists;
   const registry = persistedRegistry ? new ApiRegistry(pools, dataConfig) : null;
   if (cfg.modules.has("data-api")) {
     const cat = registry ? await registry.catalog() : await loadCatalog(pools.get("service"), dataConfig);

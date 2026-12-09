@@ -181,40 +181,79 @@ describe("MCP server", () => {
   });
 
   it("requires a separate browser approval for scoped registry writes and consumes the code once", async () => {
-    const issue = () => t.lorz.app.inject({
-      method: "POST",
-      url: "/api/v1/admin/mcp/tokens",
-      headers: { cookie: admin, ...ORIGIN },
-      payload: { name: "scoped registry writer", scope: "write", permissions: ["api:manage"], expiresInDays: 1 },
-    });
+    const issue = () =>
+      t.lorz.app.inject({
+        method: "POST",
+        url: "/api/v1/admin/mcp/tokens",
+        headers: { cookie: admin, ...ORIGIN },
+        payload: {
+          name: "scoped registry writer",
+          scope: "write",
+          permissions: ["api:manage"],
+          expiresInDays: 1,
+        },
+      });
     expect((await issue()).statusCode).toBe(403);
-    await t.admin.query('update auth.users set "twoFactorEnabled"=true where email=\'root@example.com\'');
+    await t.admin.query("update auth.users set \"twoFactorEnabled\"=true where email='root@example.com'");
     try {
       const issued = await issue();
       expect(issued.statusCode).toBe(201);
       const token = issued.json().token as string;
       const tokenId = issued.json().id as string;
       const client = await connect(token);
-      const args = { expectedRevision: 0, change: { kind: "table", operation: "register", exposure: { table: "notes", operations: ["select"] } } };
+      const args = {
+        expectedRevision: 0,
+        change: {
+          kind: "table",
+          operation: "register",
+          exposure: { table: "notes", operations: ["select"] },
+        },
+      };
       const first = textOf(await client.callTool({ name: "apply_api_registry", arguments: args }));
       const code = /confirmation: "([^"]+)"/.exec(first)?.[1] as string;
       expect(code).toBeTruthy();
-      const before = textOf(await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }));
+      const before = textOf(
+        await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }),
+      );
       expect(before).toContain("awaiting admin approval");
-      const pending = await t.lorz.app.inject({ method: "GET", url: "/api/v1/admin/mcp/approvals", headers: { cookie: admin } });
+      const pending = await t.lorz.app.inject({
+        method: "GET",
+        url: "/api/v1/admin/mcp/approvals",
+        headers: { cookie: admin },
+      });
       const approval = pending.json().items.find((x: { tool: string }) => x.tool === "apply_api_registry");
       expect(approval).toBeTruthy();
-      const denied = await t.lorz.app.inject({ method: "POST", url: `/api/v1/admin/mcp/approvals/${approval.id}`, headers: { authorization: `Bearer ${token}`, ...ORIGIN } });
+      const denied = await t.lorz.app.inject({
+        method: "POST",
+        url: `/api/v1/admin/mcp/approvals/${approval.id}`,
+        headers: { authorization: `Bearer ${token}`, ...ORIGIN },
+      });
       expect(denied.statusCode).toBe(401);
-      const approved = await t.lorz.app.inject({ method: "POST", url: `/api/v1/admin/mcp/approvals/${approval.id}`, headers: { cookie: admin, ...ORIGIN } });
+      const approved = await t.lorz.app.inject({
+        method: "POST",
+        url: `/api/v1/admin/mcp/approvals/${approval.id}`,
+        headers: { cookie: admin, ...ORIGIN },
+      });
       expect(approved.statusCode).toBe(200);
-      const done = JSON.parse(textOf(await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } })));
+      const done = JSON.parse(
+        textOf(
+          await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }),
+        ),
+      );
       expect(done.revision).toBe(1);
-      expect(textOf(await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }))).toContain("Not executed");
+      expect(
+        textOf(
+          await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }),
+        ),
+      ).toContain("Not executed");
       await client.close();
-      await t.lorz.app.inject({ method: "DELETE", url: `/api/v1/admin/mcp/tokens/${tokenId}`, headers: { cookie: admin, ...ORIGIN } });
+      await t.lorz.app.inject({
+        method: "DELETE",
+        url: `/api/v1/admin/mcp/tokens/${tokenId}`,
+        headers: { cookie: admin, ...ORIGIN },
+      });
     } finally {
-      await t.admin.query('update auth.users set "twoFactorEnabled"=false where email=\'root@example.com\'');
+      await t.admin.query("update auth.users set \"twoFactorEnabled\"=false where email='root@example.com'");
     }
   });
 
@@ -224,7 +263,12 @@ describe("MCP server", () => {
       url: "/api/v1/admin/mcp/tokens",
       headers: { cookie: admin },
     });
-    const items = list.json().items as { id: string; name: string; scope: string; lastUsedAt: string | null }[];
+    const items = list.json().items as {
+      id: string;
+      name: string;
+      scope: string;
+      lastUsedAt: string | null;
+    }[];
     expect(items.find((i) => i.scope === "read")?.lastUsedAt).not.toBeNull();
     const writeId = items.find((i) => i.name === "assistant write")?.id as string;
     const del = await t.lorz.app.inject({

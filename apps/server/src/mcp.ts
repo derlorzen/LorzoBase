@@ -850,22 +850,41 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   if (allowed("database:read")) {
     server.registerTool(
       "explain_query",
-      { description: "Estimate a read-only query plan without executing ANALYZE. Uses the inspection role.", inputSchema: { sql: z.string().min(1).max(20_000) }, annotations: ro },
+      {
+        description: "Estimate a read-only query plan without executing ANALYZE. Uses the inspection role.",
+        inputSchema: { sql: z.string().min(1).max(20_000) },
+        annotations: ro,
+      },
       safe(({ sql }: { sql: string }) => deps.inspector.explain(ctx.createdBy, sql, `mcp:${ctx.id}`)),
     );
   }
   if (allowed("database:inspect")) {
     server.registerTool(
       "generate_typescript_types",
-      { description: "Generate Supabase-compatible TypeScript types from selected application schemas.", inputSchema: { schemas: z.array(IDENT).min(1).max(10).default(["public"]) }, annotations: ro },
+      {
+        description: "Generate Supabase-compatible TypeScript types from selected application schemas.",
+        inputSchema: { schemas: z.array(IDENT).min(1).max(10).default(["public"]) },
+        annotations: ro,
+      },
       safe(async ({ schemas }: { schemas: string[] }) => {
-        if (schemas.some((schema) => isInternalSchema(schema) || ["private", "vault", "storage", "net", "cron", "realtime"].includes(schema))) {
+        if (
+          schemas.some(
+            (schema) =>
+              isInternalSchema(schema) ||
+              ["private", "vault", "storage", "net", "cron", "realtime"].includes(schema),
+          )
+        ) {
           throw new LorzError("FORBIDDEN", "protected schema");
         }
         const client = await deps.pools.get("inspect").connect();
         try {
           const metadata = await introspect(client, { includedSchemas: schemas });
-          return { typescript: await generateTypescript(sortGeneratorMetadata(metadata), { postgrestVersion: "12", format: async (code) => code }) };
+          return {
+            typescript: await generateTypescript(sortGeneratorMetadata(metadata), {
+              postgrestVersion: "12",
+              format: async (code) => code,
+            }),
+          };
         } finally {
           client.release();
         }
@@ -876,8 +895,18 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     const store = deps.secrets;
     server.registerTool(
       "list_secrets",
-      { description: "Global secret names and version metadata only. Values and descriptions are never returned.", annotations: ro },
-      safe(async () => (await store.list(null)).map(({ name, currentVersion, updatedAt }) => ({ name, currentVersion, updatedAt }))),
+      {
+        description:
+          "Global secret names and version metadata only. Values and descriptions are never returned.",
+        annotations: ro,
+      },
+      safe(async () =>
+        (await store.list(null)).map(({ name, currentVersion, updatedAt }) => ({
+          name,
+          currentVersion,
+          updatedAt,
+        })),
+      ),
     );
   }
 
@@ -933,10 +962,16 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     for (const tool of ["set_secret", "rotate_secret"] as const) {
       server.registerTool(
         tool,
-        { description: "Create a new encrypted global secret version. Value is never returned, stored in the approval preview or added to audit metadata. Browser approval required.", inputSchema: { name, value, confirmation }, annotations: destructive },
+        {
+          description:
+            "Create a new encrypted global secret version. Value is never returned, stored in the approval preview or added to audit metadata. Browser approval required.",
+          inputSchema: { name, value, confirmation },
+          annotations: destructive,
+        },
         action<{ name: string; value: string; confirmation?: string }>(
           tool,
-          (a) => `Write a new encrypted version of global secret ${a.name}. Value omitted; verify it in the requesting client.`,
+          (a) =>
+            `Write a new encrypted version of global secret ${a.name}. Value omitted; verify it in the requesting client.`,
           async (a) => {
             if (tool === "rotate_secret" && !(await store.list(null)).some((item) => item.name === a.name)) {
               throw new LorzError("NOT_FOUND", "secret not found");
@@ -949,7 +984,11 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
     }
     server.registerTool(
       "delete_secret",
-      { description: "Delete a global secret and its versions; requires browser approval.", inputSchema: { name, confirmation }, annotations: destructive },
+      {
+        description: "Delete a global secret and its versions; requires browser approval.",
+        inputSchema: { name, confirmation },
+        annotations: destructive,
+      },
       action<{ name: string; confirmation?: string }>(
         "delete_secret",
         (a) => `Delete global secret ${a.name} and its versions.`,
