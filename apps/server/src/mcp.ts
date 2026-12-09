@@ -159,7 +159,7 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     async (req) => {
       const admin = requirePlatformAdmin(req);
       // A bearer MCP token can never approve its own request.
-      if (!admin.mfa || !req.headers.cookie || req.headers.authorization) {
+      if (!admin.mfa || req.authMethod !== "cookie") {
         throw new LorzError("FORBIDDEN", "approve from an MFA-enabled admin browser session");
       }
       if (!(await confirmations.approve(req.params.id, admin.userId))) {

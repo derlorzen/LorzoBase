@@ -234,7 +234,7 @@ describe("MCP server", () => {
         url: `/api/v1/admin/mcp/approvals/${approval.id}`,
         headers: { cookie: admin, ...ORIGIN },
       });
-      expect(approved.statusCode).toBe(200);
+      expect(approved.statusCode, approved.body).toBe(200);
       const done = JSON.parse(
         textOf(
           await client.callTool({ name: "apply_api_registry", arguments: { ...args, confirmation: code } }),
