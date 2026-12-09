@@ -1,7 +1,7 @@
 import { auditAs } from "@lorzobase/audit";
 import type { BackupService } from "@lorzobase/backups";
 import { deriveKey, isLorzError, LorzError, sha256Hex } from "@lorzobase/core";
-import { rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
+import { DataEngine, rpcExposureSchema, tableExposureSchema } from "@lorzobase/data-api";
 import { escapeLike, isInternalSchema, type Pools, withServiceTransaction } from "@lorzobase/database";
 import type { FunctionRuntime } from "@lorzobase/functions";
 import { requirePlatformAdmin, typed } from "@lorzobase/http";
@@ -110,6 +110,8 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
           scope: z.enum(["read", "write"]).default("read"),
           permissions: z.array(z.enum(MCP_PERMISSIONS)).min(1).max(MCP_PERMISSIONS.length).optional(),
           expiresInDays: z.number().int().min(1).max(365).nullable().default(90),
+          tenantId: z.uuid().optional(),
+          projectScope: z.string().max(2048).optional(),
         }),
       },
     },
@@ -124,7 +126,17 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
           );
         }
       }
-      const created = await tokens.create({ ...req.body, createdBy: admin.userId });
+      const projectScope = new URL("/mcp", deps.publicUrl).toString();
+      if (req.body.projectScope && req.body.projectScope !== projectScope)
+        throw new LorzError("FORBIDDEN", "project scope must match this instance");
+      if (req.body.tenantId) {
+        if (!deps.modules.includes("tenants") || req.body.scope !== "read" || !permissions?.length ||
+          permissions.some(p=>!["auth:read","api:read","database:read"].includes(p)))
+          throw new LorzError("FORBIDDEN","tenant tokens support only scoped auth, API and database reads");
+        const member = (await service().query("select 1 from lorz.memberships m join lorz.tenants t on t.id=m.tenant_id where m.user_id=$1 and m.tenant_id=$2 and m.status='active' and t.status='active'",[admin.userId,req.body.tenantId])).rowCount;
+        if (!member) throw new LorzError("FORBIDDEN","active membership in the requested tenant required");
+      }
+      const created = await tokens.create({ ...req.body, projectScope, createdBy: admin.userId });
       await withServiceTransaction(service(), (db) =>
         auditAs(db, {
           actorType: "platform_admin",
@@ -132,7 +144,7 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
           action: "mcp.token_created",
           targetType: "mcp_token",
           targetId: created.id,
-          metadata: { name: req.body.name, scope: req.body.scope, permissions: permissions ?? null },
+          metadata: { name: req.body.name, scope: req.body.scope, permissions: permissions ?? null, tenantId:req.body.tenantId??null, projectScope },
         }),
       );
       return reply.status(201).send(created);
@@ -207,6 +219,10 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     const token = typeof h === "string" && h.startsWith("Bearer ") ? h.slice(7).trim() : "";
     const t = token ? ((await tokens.verify(token)) ?? (await oauth?.verify(token)) ?? null) : null;
     if (!t) return unauthorized(reply);
+    const tenantId = "tenantId" in t ? t.tenantId : null;
+    const projectScope = "projectScope" in t ? t.projectScope : null;
+    if (projectScope && projectScope !== new URL("/mcp",deps.publicUrl).toString()) return unauthorized(reply);
+    if (tenantId && (!deps.modules.includes("tenants") || !(await service().query("select 1 from lorz.memberships m join lorz.tenants t on t.id=m.tenant_id where m.user_id=$1 and m.tenant_id=$2 and m.status='active' and t.status='active'",[t.createdBy,tenantId])).rowCount)) return unauthorized(reply);
     // The token acts as its creator, who must still be an active platform admin.
     const owner = (
       await service().query<{ ok: boolean; mfa: boolean }>(
@@ -226,7 +242,7 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
       reply.raw,
       req.body,
       { name: "lorzobase", version: deps.version },
-      (server) => registerTools(server, { ...t, deps, confirmations }),
+      (server) => registerTools(server, { ...t, tenantId, deps, confirmations }),
     );
   };
   app.route({
@@ -244,6 +260,7 @@ interface ToolCtx {
   scope: McpScope;
   permissions: McpPermission[] | null;
   createdBy: string;
+  tenantId?: string | null;
   deps: McpDeps;
   confirmations: Confirmations;
 }
@@ -263,6 +280,47 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         return fail(err);
       }
     };
+
+  // Tenant tokens take a separate fail-closed path. Never expose global tools.
+  if (ctx.tenantId) {
+    const tenantId=ctx.tenantId;
+    if (allowed("auth:read")) server.registerTool("get_tenant",{
+      description:"Metadata for this token's tenant only.",annotations:ro,
+    },safe(async()=> {
+      const row=(await service().query("select t.id,t.name,t.slug,t.status from lorz.tenants t join lorz.memberships m on m.tenant_id=t.id join lorz.roles r on r.id=m.role_id where t.id=$1 and m.user_id=$2 and t.status='active' and m.status='active' and lorz.permission_matches(r.permissions,'tenant.read')",[tenantId,ctx.createdBy])).rows[0];
+      if(!row) throw new LorzError("FORBIDDEN","tenant access denied");
+      return row;
+    }));
+    if (deps.registry && (allowed("api:read") || allowed("database:read"))) {
+      const registry=deps.registry;
+      const permittedTables=async()=>{
+        const catalog=await registry.catalog();
+        const tables=[];
+        for (const t of catalog.tables.values()) {
+          if (!t.exposure.tenantColumn || !t.exposure.operations.includes("select") || isInternalSchema(t.schema)) continue;
+          const row=(await service().query<{ok:boolean}>("select relrowsecurity and relkind in ('r','p') as ok from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and c.relname=$2",[t.schema,t.table])).rows[0];
+          if (row?.ok) tables.push(t);
+        }
+        return tables;
+      };
+      server.registerTool("list_api_tables",{description:"Tenant-filtered RLS-enabled table exposures.",annotations:ro},safe(async()=> (await permittedTables()).map(t=>({name:t.resource,columns:[...t.readable]}))));
+      if (allowed("database:read")) server.registerTool("select_tenant_rows",{
+        description:"Read only from a tenant-filtered RLS table; no embeds, RPC or arbitrary SQL.",
+        inputSchema:{table:IDENT,columns:z.array(IDENT).min(1).max(50),limit:z.number().int().min(1).max(100).default(25)},annotations:ro,
+      },safe(async(a:{table:string;columns:string[];limit:number})=>{
+        const t=(await permittedTables()).find(x=>x.resource===a.table);
+        if (!t || !a.columns.every(c=>t.readable.has(c))) throw new LorzError("FORBIDDEN","table or column not available");
+        const member=(await service().query<{email:string}>("select u.email from auth.users u join lorz.memberships m on m.user_id=u.id join lorz.roles r on r.id=m.role_id where u.id=$1 and m.tenant_id=$2 and m.status='active' and lorz.permission_matches(r.permissions,'data.read')",[ctx.createdBy,tenantId])).rows[0];
+        if(!member) throw new LorzError("FORBIDDEN","data.read required");
+        const catalog={tables:new Map([[t.resource,t]]),rpc:new Map(),foreignKeys:[]};
+        const engine=new DataEngine(deps.pools.get("api"),catalog);
+        const result=await engine.select(t.resource,{principal:{type:"user",userId:ctx.createdBy,sessionId:"mcp:"+ctx.id,email:member.email,emailVerified:true,platformRole:"user"},tenantId,query:{select:a.columns.join(","),limit:String(a.limit)},prefer:{returnRepresentation:false,count:false}});
+        await withServiceTransaction(service(),db=>auditAs(db,{actorType:"platform_admin",actorId:ctx.createdBy,action:"mcp.tenant_read",targetType:"table",targetId:t.resource,tenantId,metadata:{token:ctx.id}}));
+        return JSON.parse(result.body??"[]");
+      }));
+    }
+    return;
+  }
 
   if (allowed("monitoring:read", true))
     server.registerTool(

@@ -41,6 +41,8 @@ export interface McpTokenRow {
   name: string;
   scope: McpScope;
   permissions: McpPermission[] | null;
+  tenantId: string | null;
+  projectScope: string | null;
   createdBy: string;
   createdAt: string;
   expiresAt: string | null;
@@ -67,11 +69,13 @@ export class McpTokens {
     createdBy: string;
     expiresInDays?: number | null;
     permissions?: McpPermission[] | null | undefined;
+    tenantId?: string | undefined;
+    projectScope?: string | undefined;
   }): Promise<{ id: string; token: string }> {
     const token = `${PREFIX}${randomBytes(32).toString("base64url")}`;
     const { rows } = await this.db().query<{ id: string }>(
-      `insert into lorz.mcp_tokens (name, token_hash, scope, created_by, expires_at, permissions)
-       values ($1, $2, $3, $4, case when $5::int is null then null else now() + make_interval(days => $5::int) end, $6)
+      `insert into lorz.mcp_tokens (name, token_hash, scope, created_by, expires_at, permissions, tenant_id, project_scope)
+       values ($1, $2, $3, $4, case when $5::int is null then null else now() + make_interval(days => $5::int) end, $6, $7, $8)
        returning id`,
       [
         input.name,
@@ -80,6 +84,8 @@ export class McpTokens {
         input.createdBy,
         input.expiresInDays ?? null,
         input.permissions ?? null,
+        input.tenantId ?? null,
+        input.projectScope ?? null,
       ],
     );
     return { id: (rows[0] as { id: string }).id, token };
@@ -87,7 +93,7 @@ export class McpTokens {
 
   async list(): Promise<McpTokenRow[]> {
     const { rows } = await this.db().query(
-      `select id, name, scope, permissions, created_by, created_at, expires_at, last_used_at, revoked_at
+      `select id, name, scope, permissions, tenant_id, project_scope, created_by, created_at, expires_at, last_used_at, revoked_at
        from lorz.mcp_tokens order by created_at desc limit 200`,
     );
     return rows.map((r) => ({
@@ -95,6 +101,8 @@ export class McpTokens {
       name: r.name,
       scope: r.scope,
       permissions: r.permissions,
+      tenantId: r.tenant_id,
+      projectScope: r.project_scope,
       createdBy: r.created_by,
       createdAt: iso(r.created_at),
       expiresAt: r.expires_at ? iso(r.expires_at) : null,
@@ -114,15 +122,17 @@ export class McpTokens {
   /** Valid, unrevoked and unexpired token → its id, scope and creator. */
   async verify(
     token: string,
-  ): Promise<{ id: string; scope: McpScope; createdBy: string; permissions: McpPermission[] | null } | null> {
+  ): Promise<{ id: string; scope: McpScope; createdBy: string; permissions: McpPermission[] | null; tenantId: string | null; projectScope: string | null } | null> {
     if (!token.startsWith(PREFIX) || token.length > 200) return null;
     const { rows } = await this.db().query<{
       id: string;
       scope: McpScope;
       created_by: string;
       permissions: McpPermission[] | null;
+      tenant_id: string | null;
+      project_scope: string | null;
     }>(
-      `select id, scope, created_by, permissions from lorz.mcp_tokens
+      `select id, scope, created_by, permissions, tenant_id, project_scope from lorz.mcp_tokens
        where token_hash = $1 and revoked_at is null and (expires_at is null or expires_at > now())`,
       [hash(token)],
     );
@@ -133,7 +143,7 @@ export class McpTokens {
       this.lastTouch.set(r.id, now);
       await this.db().query("update lorz.mcp_tokens set last_used_at = now() where id = $1", [r.id]);
     }
-    return { id: r.id, scope: r.scope, createdBy: r.created_by, permissions: r.permissions };
+    return { id: r.id, scope: r.scope, createdBy: r.created_by, permissions: r.permissions, tenantId:r.tenant_id, projectScope:r.project_scope };
   }
 }
 

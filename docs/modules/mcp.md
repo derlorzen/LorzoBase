@@ -85,3 +85,7 @@ Set `MCP_OAUTH_ENABLED=true` with HTTPS PUBLIC_URL. The MCP server publishes RFC
 ### Resumable releases
 
 Use `prepare_release` with an exact `PUBLIC_URL/mcp` target, version, current registry revision, migration files and checksums, and proposed registry changes. Review and approve `apply_release` with its manifest ID and a recent verified backup. Individual migrations are transactional; a release can partially commit before registry activation. Re-submit the identical manifest to resume; `verify_release` checks the migration ledger and the active registry revision. It does not execute application RPCs. Validate SQL against a disposable backup restore using `validate_sql_migration` before applying. This executes with the configured restricted application login, not the owner role. Releases require a service pool of at least two connections.
+
+### Project and tenant scopes
+
+New bearer tokens are bound to the exact instance MCP URL. Existing tokens retain their original scope. An optional tenant ID requires an active membership and explicit read permissions. Tenant tokens can only read their own metadata and tenant-filtered RLS table exposures; global SQL, RPCs, logs and privileged functions are not exposed. Membership is checked again on requests. A project is one deployed LorzoBase instance; this is not a shared multi-project control plane.
