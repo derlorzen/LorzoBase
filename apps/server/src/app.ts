@@ -401,6 +401,22 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   // --- Functions ---------------------------------------------------------------------
+  const edge =
+    cfg.modules.has("supabase-db") && cfg.LORZ_EDGE_FUNCTIONS_DIR && cfg.LORZ_MODE !== "worker"
+      ? new EdgeFunctions({
+          dir: cfg.LORZ_EDGE_FUNCTIONS_DIR,
+          denoPath: cfg.DENO_PATH,
+          cacheDir: cfg.EDGE_FUNCTIONS_CACHE_DIR,
+          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
+          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+          serviceRoleKey: cfg.COMPAT_SERVICE_ROLE_KEYS[0],
+          idleSeconds: cfg.EDGE_FUNCTIONS_IDLE_SECONDS,
+          maxProcesses: cfg.EDGE_FUNCTIONS_MAX,
+          logger,
+        })
+      : null;
+
+
   const managedFunctions =
     cfg.modules.has("mcp") && cfg.MCP_FUNCTION_DEPLOYMENT_ENABLED
       ? new ManagedFunctions(
@@ -411,6 +427,7 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
           cfg.modules.has("supabase-db"),
         )
       : null;
+  if (edge) managedFunctions?.reserve(edge.names);
   let functions: FunctionRuntime | null = null;
   if (cfg.modules.has("functions")) {
     functions = new FunctionRuntime({
@@ -621,22 +638,6 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
 
   // Module supabase-db: unmodified Supabase Edge Functions in Deno (only with a functions dir).
-  const edge =
-    cfg.modules.has("supabase-db") && cfg.LORZ_EDGE_FUNCTIONS_DIR && cfg.LORZ_MODE !== "worker"
-      ? new EdgeFunctions({
-          dir: cfg.LORZ_EDGE_FUNCTIONS_DIR,
-          denoPath: cfg.DENO_PATH,
-          cacheDir: cfg.EDGE_FUNCTIONS_CACHE_DIR,
-          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
-          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
-          serviceRoleKey: cfg.COMPAT_SERVICE_ROLE_KEYS[0],
-          idleSeconds: cfg.EDGE_FUNCTIONS_IDLE_SECONDS,
-          maxProcesses: cfg.EDGE_FUNCTIONS_MAX,
-          logger,
-        })
-      : null;
-
-  if (edge) managedFunctions?.reserve(edge.names);
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled

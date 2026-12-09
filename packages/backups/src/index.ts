@@ -636,6 +636,37 @@ export class BackupService {
     });
   }
 
+  /** Recover into a NEW, disconnected database. No client-supplied DB identifiers or credentials. */
+  async restoreRecovery(id: string, actorId: string): Promise<{ database: string; storageRestored: false }> {
+    const row = await this.get(id);
+    const name = `lorz_recovery_${randomBytes(8).toString("hex")}`;
+    const target = new URL(this.settings.databaseUrl);
+    target.pathname = `/${name}`;
+    let created = false;
+    let fetched: { dir: string; dump: string } | null = null;
+    try {
+      fetched = await this.fetch(row);
+      await this.adminQuery(`create database ${quoteIdent(name)} allow_connections false`);
+      created = true;
+      await this.adminQuery(`revoke connect on database ${quoteIdent(name)} from public`);
+      await this.adminQuery(`alter database ${quoteIdent(name)} allow_connections true`);
+      await run(
+        this.settings.pgRestore,
+        ["--no-password", "--exit-on-error", "--single-transaction", `--dbname=${name}`, fetched.dump],
+        libpqEnv(target.toString()),
+        this.settings.timeoutMs,
+      );
+      await this.adminQuery(`alter database ${quoteIdent(name)} allow_connections false`);
+      await this.audit("backup.recovery_created", id, actorId, { database: name });
+      return { database: name, storageRestored: false };
+    } catch {
+      if (created) await this.adminQuery(`drop database ${quoteIdent(name)} with (force)`).catch(() => undefined);
+      throw new LorzError("INTERNAL", "recovery failed; no live database was overwritten");
+    } finally {
+      if (fetched) await rm(fetched.dir, { recursive: true, force: true });
+    }
+  }
+
   /** Restore test of the newest successful backup (scheduled job). */
   async testLatest(): Promise<RestoreTestResult | null> {
     const { rows } = await this.servicePool.query<{ id: string }>(

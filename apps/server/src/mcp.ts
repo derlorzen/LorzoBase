@@ -1422,6 +1422,40 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       ),
     );
   }
+  if (deps.editor && allowed("database:write")) {
+    const editor = deps.editor;
+    const values = z.record(IDENT, z.unknown());
+    const confirmation = z.string().max(40).optional();
+    const rowSchema = z.object({ schema: IDENT, table: IDENT, key: values.default({}), values: values.default({}), backupId: z.uuid(), confirmation });
+    for (const tool of ["insert_row", "update_row", "delete_row"] as const) {
+      server.registerTool(
+        tool,
+        {
+          description: "Parameterized application row edit by complete primary key, with a recent verified backup and browser approval. No free SQL or bulk update.",
+          inputSchema: rowSchema.shape,
+          annotations: destructive,
+        },
+        action<z.infer<typeof rowSchema>>(
+          tool,
+          (a) => `${tool} on ${a.schema}.${a.table}, key fields ${Object.keys(a.key).join(", ")}, columns ${Object.keys(a.values).join(", ")}, arguments SHA-256 ${sha256Hex(JSON.stringify(a))}. Verify exact values in the requesting client.`,
+          async (a) => {
+            if (isInternalSchema(a.schema) || ["vault", "storage", "net", "cron", "realtime", "private"].includes(a.schema))
+              throw new LorzError("FORBIDDEN", "protected schema");
+            if (!deps.backups) throw new LorzError("CONFLICT", "configure backups first");
+            const backup = await deps.backups.get(a.backupId);
+            if (backup.status !== "ok" || !backup.finished_at || Date.now() - backup.finished_at.getTime() > 3600_000)
+              throw new LorzError("CONFLICT", "a successful backup less than one hour old is required");
+            await deps.backups.verify(a.backupId);
+            if (tool === "insert_row") return editor.insertRow(ctx.createdBy,a.schema,a.table,a.values);
+            if (!Object.keys(a.key).length) throw new LorzError("VALIDATION_FAILED","complete primary key required");
+            if (tool === "update_row") await editor.updateRow(ctx.createdBy,a.schema,a.table,a.key,a.values);
+            else await editor.deleteRow(ctx.createdBy,a.schema,a.table,a.key);
+            return {ok:true};
+          },
+        ),
+      );
+    }
+  }
   if (deps.editor && allowed("database:migrate")) {
     const editor = deps.editor;
     const filename = z
@@ -1537,6 +1571,24 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   }
   if (deps.backups && allowed("backup:restore")) {
     const backups = deps.backups;
+    server.registerTool(
+      "restore_backup",
+      {
+        description: "Restore a verified backup to a new disconnected recovery database on this instance; never overwrite live data. Storage files are not restored.",
+        inputSchema: { id: z.uuid(), target: z.string().max(2048), confirmation: z.string().max(40).optional() },
+        annotations: destructive,
+      },
+      action<{ id: string; target: string; confirmation?: string }>(
+        "restore_backup",
+        (a) => `Restore ${a.id} on ${a.target} into a NEW isolated database. Does not overwrite or switch production.`,
+        async (a) => {
+          if (a.target !== new URL("/mcp", deps.publicUrl).toString())
+            throw new LorzError("FORBIDDEN", "recovery target must match this instance");
+          await backups.verify(a.id);
+          return backups.restoreRecovery(a.id, ctx.createdBy);
+        },
+      ),
+    );
     server.registerTool(
       "test_restore_backup",
       {
@@ -1880,7 +1932,9 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           () => "This starts a full database backup (pg_dump) now.",
           async () => {
             const backup = await backups.create("manual", ctx.createdBy);
-            return { id: backup.id, status: backup.status, verifiedAt: backup.verified_at };
+            await backups.verify(backup.id);
+            const verified = await backups.get(backup.id);
+            return { id: verified.id, status: verified.status, verifiedAt: verified.verified_at };
           },
         ),
       );

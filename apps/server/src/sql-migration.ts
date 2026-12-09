@@ -132,6 +132,8 @@ export class SqlMigrationService {
   constructor(
     private readonly pools: Pools,
     private readonly url: string,
+    private readonly statementTimeoutMs = 60_000,
+    private readonly lockTimeoutMs = 10_000,
   ) {}
 
   preview(name: string, sql: string) {
@@ -188,8 +190,8 @@ export class SqlMigrationService {
         throw new LorzError("CONFLICT", "unexpected validation database");
       await this.checkRole(client);
       await client.query("begin");
-      await client.query("set local statement_timeout = '60s'");
-      await client.query("set local lock_timeout = '10s'");
+      await client.query("select set_config('statement_timeout', $1, true)", [String(this.statementTimeoutMs)]);
+      await client.query("select set_config('lock_timeout', $1, true)", [String(this.lockTimeoutMs)]);
       await client.query("set local search_path = pg_catalog, public");
       for (const m of migrations) {
         if (this.preview(m.name, m.sql).checksum !== m.checksum)
@@ -238,8 +240,8 @@ export class SqlMigrationService {
         [digest, login, name, sql, expectedChecksum, actor, JSON.stringify(provenance)],
       );
       await client.query("begin");
-      await client.query("set local statement_timeout = '60s'");
-      await client.query("set local lock_timeout = '10s'");
+      await client.query("select set_config('statement_timeout', $1, true)", [String(this.statementTimeoutMs)]);
+      await client.query("select set_config('lock_timeout', $1, true)", [String(this.lockTimeoutMs)]);
       await client.query("set local search_path = pg_catalog, public");
       await client.query("select pg_advisory_xact_lock($1)", [LOCK]);
       await client.query("select lorz_mcp_migration.check_ticket($1)", [ticket]);
