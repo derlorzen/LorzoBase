@@ -34,8 +34,10 @@ export async function sendWebResponse(reply: FastifyReply, res: Response): Promi
 export function registerAuthRoutes(app: FastifyInstance, auth: LorzAuth, publicUrl: string): void {
   app.register(async (scope) => {
     if (!scope.hasContentTypeParser("application/x-www-form-urlencoded")) {
-      scope.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_r, body, done) =>
-        done(null, body),
+      scope.addContentTypeParser(
+        "application/x-www-form-urlencoded",
+        { parseAs: "string" },
+        (_r, body, done) => done(null, body),
       );
     }
     scope.route({
