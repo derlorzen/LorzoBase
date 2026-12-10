@@ -250,43 +250,95 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     // Capture registrations, never invoke handlers or fabricate a credential.
     const collector = {
       registerTool(name: string, opts: { description?: string; annotations?: { readOnlyHint?: boolean } }) {
-        tools.push({name,description:opts.description ?? "",readOnly:opts.annotations?.readOnlyHint === true});
+        tools.push({
+          name,
+          description: opts.description ?? "",
+          readOnly: opts.annotations?.readOnlyHint === true,
+        });
       },
     } as unknown as McpServer;
-    registerTools(collector, { id: "", scope: "write", permissions: [...MCP_PERMISSIONS], createdBy: admin.userId, deps, confirmations });
+    registerTools(collector, {
+      id: "",
+      scope: "write",
+      permissions: [...MCP_PERMISSIONS],
+      createdBy: admin.userId,
+      deps,
+      confirmations,
+    });
     return {
-      endpoint:new URL("/mcp",deps.publicUrl).toString(),
-      version:deps.version,
-      modules:deps.modules,
+      endpoint: new URL("/mcp", deps.publicUrl).toString(),
+      version: deps.version,
+      modules: deps.modules,
       tools,
-      registry:deps.registry ? await deps.registry.read() : null,
-      migrations:(await service().query("select * from lorz.mcp_migration_history() limit 200")).rows,
-      audit:(await service().query("select id::text,occurred_at,action,target_type,target_id,actor_id from lorz.audit_log where action like 'mcp.%' order by occurred_at desc limit 100")).rows,
+      registry: deps.registry ? await deps.registry.read() : null,
+      migrations: (await service().query("select * from lorz.mcp_migration_history() limit 200")).rows,
+      audit: (
+        await service().query(
+          "select id::text,occurred_at,action,target_type,target_id,actor_id from lorz.audit_log where action like 'mcp.%' order by occurred_at desc limit 100",
+        )
+      ).rows,
     };
   });
 
-  app.get("/api/v1/admin/mcp/schema-diff", {schema:{tags:["platform-admin"]}},async(req)=>{
+  app.get("/api/v1/admin/mcp/schema-diff", { schema: { tags: ["platform-admin"] } }, async (req) => {
     requirePlatformAdmin(req);
     return deps.diff();
   });
 
-  const registryBatch = z.object({expectedRevision:z.number().int().min(0),changes:z.array(changeSchema).min(1).max(50)});
-  app.post("/api/v1/admin/mcp/registry/preview",{schema:{tags:["platform-admin"],body:registryBatch}},async(req)=>{
-    requirePlatformAdmin(req);
-    if(!deps.registry)throw new LorzError("MODULE_DISABLED","registry unavailable");
-    return deps.registry.previewBatch(req.body.changes.map(normalize),req.body.expectedRevision);
+  const registryBatch = z.object({
+    expectedRevision: z.number().int().min(0),
+    changes: z.array(changeSchema).min(1).max(50),
   });
-  app.post("/api/v1/admin/mcp/registry/apply",{schema:{tags:["platform-admin"],body:registryBatch.extend({checksum:z.string().regex(/^[a-f0-9]{64}$/),tokenId:z.uuid()})}},async(req)=>{
-    const admin=requirePlatformAdmin(req);
-    if(!admin.mfa || req.authMethod!=="cookie")throw new LorzError("FORBIDDEN","MFA-enabled admin browser session required");
-    if(!deps.registry)throw new LorzError("MODULE_DISABLED","registry unavailable");
-    const {tokenId,expectedRevision,checksum,changes}=req.body;
-    const valid=(await service().query("select 1 from lorz.mcp_tokens where id=$1 and created_by=$2 and scope='write' and 'api:manage'=any(permissions) and tenant_id is null and revoked_at is null and expires_at>now() and project_scope=$3",[tokenId,admin.userId,new URL("/mcp",deps.publicUrl).toString()])).rowCount;
-    if(!valid)throw new LorzError("FORBIDDEN","active instance-bound API management token required");
-    const result=await deps.registry.applyBatch(changes.map(normalize),expectedRevision,checksum,admin.userId,tokenId);
-    await withServiceTransaction(service(),db=>auditAs(db,{actorType:"platform_admin",actorId:admin.userId,action:"mcp.registry_admin_applied",targetType:"api_registry",targetId:String(result.revision),metadata:{token:tokenId,checksum}}));
-    return result;
-  });
+  app.post(
+    "/api/v1/admin/mcp/registry/preview",
+    { schema: { tags: ["platform-admin"], body: registryBatch } },
+    async (req) => {
+      requirePlatformAdmin(req);
+      if (!deps.registry) throw new LorzError("MODULE_DISABLED", "registry unavailable");
+      return deps.registry.previewBatch(req.body.changes.map(normalize), req.body.expectedRevision);
+    },
+  );
+  app.post(
+    "/api/v1/admin/mcp/registry/apply",
+    {
+      schema: {
+        tags: ["platform-admin"],
+        body: registryBatch.extend({ checksum: z.string().regex(/^[a-f0-9]{64}$/), tokenId: z.uuid() }),
+      },
+    },
+    async (req) => {
+      const admin = requirePlatformAdmin(req);
+      if (!admin.mfa || req.authMethod !== "cookie")
+        throw new LorzError("FORBIDDEN", "MFA-enabled admin browser session required");
+      if (!deps.registry) throw new LorzError("MODULE_DISABLED", "registry unavailable");
+      const { tokenId, expectedRevision, checksum, changes } = req.body;
+      const valid = (
+        await service().query(
+          "select 1 from lorz.mcp_tokens where id=$1 and created_by=$2 and scope='write' and 'api:manage'=any(permissions) and tenant_id is null and revoked_at is null and expires_at>now() and project_scope=$3",
+          [tokenId, admin.userId, new URL("/mcp", deps.publicUrl).toString()],
+        )
+      ).rowCount;
+      if (!valid) throw new LorzError("FORBIDDEN", "active instance-bound API management token required");
+      const result = await deps.registry.applyBatch(
+        changes.map(normalize),
+        expectedRevision,
+        checksum,
+        admin.userId,
+        tokenId,
+      );
+      await withServiceTransaction(service(), (db) =>
+        auditAs(db, {
+          actorType: "platform_admin",
+          actorId: admin.userId,
+          action: "mcp.registry_admin_applied",
+          targetType: "api_registry",
+          targetId: String(result.revision),
+          metadata: { token: tokenId, checksum },
+        }),
+      );
+      return result;
+    },
+  );
 
   /* ------------------------------------------------------------ endpoint */
   const unauthorized = (reply: import("fastify").FastifyReply) =>
