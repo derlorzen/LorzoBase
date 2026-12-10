@@ -1457,7 +1457,12 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
   }
 
   if (deps.sqlMigrationUrl && allowed("database:migrate")) {
-    const migrations = new SqlMigrationService(deps.pools, deps.sqlMigrationUrl, deps.config?.MCP_SQL_STATEMENT_TIMEOUT_MS, deps.config?.MCP_SQL_LOCK_TIMEOUT_MS);
+    const migrations = new SqlMigrationService(
+      deps.pools,
+      deps.sqlMigrationUrl,
+      deps.config?.MCP_SQL_STATEMENT_TIMEOUT_MS,
+      deps.config?.MCP_SQL_LOCK_TIMEOUT_MS,
+    );
     const name = z
       .string()
       .regex(/^\d{14}_[A-Za-z0-9_-]+\.sql$/)
@@ -1808,7 +1813,12 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
       const releases = new McpReleaseService(
         deps.pools,
         registry,
-        new SqlMigrationService(deps.pools, deps.sqlMigrationUrl, deps.config?.MCP_SQL_STATEMENT_TIMEOUT_MS, deps.config?.MCP_SQL_LOCK_TIMEOUT_MS),
+        new SqlMigrationService(
+          deps.pools,
+          deps.sqlMigrationUrl,
+          deps.config?.MCP_SQL_STATEMENT_TIMEOUT_MS,
+          deps.config?.MCP_SQL_LOCK_TIMEOUT_MS,
+        ),
         deps.backups,
         new URL("/mcp", deps.publicUrl).toString(),
       );
