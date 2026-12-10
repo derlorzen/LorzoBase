@@ -1,9 +1,11 @@
 import { ConfigError, describeConfig, type LorzConfig, loadConfig } from "@lorzobase/config";
 import { createLogger, type Logger } from "@lorzobase/core";
+import { Pools } from "@lorzobase/database";
 import type { FastifyInstance } from "fastify";
 import pg from "pg";
 import { buildApp } from "./app";
 import { runBootstrap, runMigrations } from "./lifecycle";
+import { applyManagedSettings, McpConfigService } from "./mcp-config";
 import { resolveModules } from "./project";
 import {
   configDiagnostics,
@@ -77,6 +79,20 @@ async function main() {
     }
     await setupServer.close();
     logger.info("database ready – leaving setup mode");
+  }
+  if (cfg.modules.has("mcp") && cfg.MCP_CONFIG_MANAGEMENT_ENABLED) {
+    const pools = new Pools(cfg, logger, cfg.dbRolePrefix);
+    try {
+      const current = await new McpConfigService(pools, cfg).read();
+      cfg = applyManagedSettings(cfg, current.settings);
+    } finally {
+      await pools.close();
+    }
+    const managedDatabase = await prepareDatabase(cfg, logger);
+    if (!managedDatabase.ok)
+      throw new Error(
+        "managed configuration database preparation failed; disable MCP_CONFIG_MANAGEMENT_ENABLED to recover",
+      );
   }
   const lorz = await buildApp(cfg, { logger });
   await lorz.start();

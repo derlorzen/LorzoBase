@@ -9,6 +9,10 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## Kommende MCP-Erweiterung (noch nicht veröffentlicht)
+
+Vor einem Update ein verifiziertes Backup erstellen. Bei aktiviertem MCP werden neue additive Migrationen für Registry, Bestätigungen und Migrationsherkunft installiert. Legacy-Tokens erhalten keine neuen privilegierten Rechte; neue granulare Schreibrechte benötigen MFA, Ablaufdatum und Browser-Freigabe. Die persistente Registry bleibt nach Dateiänderungen maßgeblich; `baselineChanged` meldet Abweichungen. Die Inspektionsrolle verliert versehentlich gewährte Rechte auf Vault, net und cron. Bestehende Anwendungsrollen bleiben unverändert. Kein Downgrade auf ein Image ohne diese Migrationen ohne vorherige Wiederherstellung des Update-Backups.
+
 ## 0.5 → 0.6
 
 Ohne das neue Modul `supabase-db` ändert sich an Datenbank und Betrieb nichts: keine neuen Migrationen, keine neuen Prozesse. Diese Punkte betreffen die Supabase-Kompatibilität (`/auth/v1`, supabase-js):
@@ -45,3 +49,7 @@ Alle neuen Variablen mit Standardwerten: [Konfiguration](../reference/configurat
 ## 0.2 → 0.3
 
 Siehe [CHANGELOG](../../CHANGELOG.md#030--2026-11-28). Ohne besondere Schritte; neue Funktionen sind standardmäßig aus.
+
+## 0.6 → 0.7
+
+Back up the instance and verify the backup before upgrading. Existing tokens retain their legacy permissions; they do not receive new write scopes automatically. Enable `mcp` and run the normal versioned database migrations using the supported migration command or automatic migration at startup. No destructive data migration is needed. Opt in separately to `MCP_OAUTH_ENABLED`, `MCP_CONFIG_MANAGEMENT_ENABLED`, `MCP_FUNCTION_DEPLOYMENT_ENABLED`, and a dedicated `MCP_SQL_MIGRATION_URL` only after reviewing [MCP security and operational limits](../modules/mcp.md). For OAuth use HTTPS and exact registered redirects. Config changes and native function deployments require coordinated restarts. Roll back application images only after evaluating database schema compatibility; never overwrite live data with an automatic restore.

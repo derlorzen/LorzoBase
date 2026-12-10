@@ -104,6 +104,12 @@ const baseSchema = z.object({
   DATABASE_SERVICE_URL: z.string().optional(),
   /** Optional read-only connection for the admin database browser (derived from LORZ_DB_ROLE_SECRET if missing). */
   DATABASE_INSPECT_URL: z.string().optional(),
+  MCP_SQL_MIGRATION_URL: z.string().optional(),
+  MCP_SQL_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).max(600_000).default(60_000),
+  MCP_SQL_LOCK_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).default(10_000),
+  MCP_OAUTH_ENABLED: bool.default(false),
+  MCP_CONFIG_MANAGEMENT_ENABLED: bool.default(false),
+  MCP_FUNCTION_DEPLOYMENT_ENABLED: bool.default(false),
   LORZ_DB_ROLE_SECRET: secret(32).optional(),
   LORZ_DB_ROLE_PREFIX: z
     .string()
@@ -360,6 +366,7 @@ export const SECRET_KEYS = [
   "DATABASE_AUTH_URL",
   "DATABASE_SERVICE_URL",
   "DATABASE_INSPECT_URL",
+  "MCP_SQL_MIGRATION_URL",
   "LORZ_DB_ROLE_SECRET",
   "AUTH_SECRET",
   "GOOGLE_CLIENT_SECRET",

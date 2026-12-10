@@ -56,6 +56,15 @@ export const DESCRIPTIONS: Record<string, string> = {
   DATABASE_AUTH_URL: "Verbindung der Auth-Rolle (abgeleitet wie oben).",
   DATABASE_SERVICE_URL: "Verbindung der Service-Rolle (abgeleitet wie oben).",
   DATABASE_INSPECT_URL: "Nur-Lese-Verbindung der Datenbank-Ansicht im Admin (abgeleitet wie oben).",
+  MCP_SQL_MIGRATION_URL:
+    "Optionale Verbindung einer eigens eingerichteten, nicht privilegierten Anwendungs-Migrationsrolle für MCP-SQL-Dateien.",
+  MCP_SQL_STATEMENT_TIMEOUT_MS: "Maximale Laufzeit einer MCP-Migrationsanweisung in Millisekunden.",
+  MCP_SQL_LOCK_TIMEOUT_MS: "Maximale Wartezeit auf Datenbanksperren bei MCP-Migrationen in Millisekunden.",
+  MCP_OAUTH_ENABLED: "OAuth 2.1 mit PKCE für vorab registrierte MCP-Clients aktivieren.",
+  MCP_FUNCTION_DEPLOYMENT_ENABLED:
+    "Freigegebene, versionierte JavaScript-Functions in einem eingeschränkten Deno-Prozess ausführen.",
+  MCP_CONFIG_MANAGEMENT_ENABLED:
+    "Nicht geheime, freigegebene Konfiguration und optionale Module über MCP für den nächsten Neustart verwalten.",
   LORZ_DB_ROLE_SECRET:
     "Geheimnis, aus dem die Passwörter der Laufzeitrollen abgeleitet werden (mind. 32 Zeichen).",
   LORZ_DB_ROLE_PREFIX: "Präfix der Datenbankrollen; Standard ist der Datenbankname.",

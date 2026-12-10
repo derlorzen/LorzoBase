@@ -71,16 +71,17 @@ export class DataEngine {
     private readonly pool: pg.Pool,
     private catalog: Catalog,
     private readonly onUnexpected?: (err: unknown) => void,
+    private readonly currentCatalog?: () => Promise<Catalog>,
   ) {}
 
   setCatalog(c: Catalog): void {
     this.catalog = c;
   }
 
-  private checkAnonymous(principal: Principal, q: BuiltQuery) {
+  private checkAnonymous(principal: Principal, q: BuiltQuery, catalog: Catalog) {
     if (principal.type !== "anonymous") return;
     for (const r of q.resources) {
-      if (!this.catalog.tables.get(r)?.exposure.anonymous) {
+      if (!catalog.tables.get(r)?.exposure.anonymous) {
         throw new DataApiError(401, "PGRST301", "authentication required");
       }
     }
@@ -114,21 +115,22 @@ export class DataEngine {
   }
 
   async select(resource: string, input: RequestInput): Promise<DataResult> {
+    const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
     const q = parseQuery(input.query);
-    const built = buildSelect(this.catalog, resource, q, this.scope(input));
-    this.checkAnonymous(input.principal, built);
+    const built = buildSelect(catalog, resource, q, this.scope(input));
+    this.checkAnonymous(input.principal, built, catalog);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string; k?: string }>(built.text, built.values);
       const headers: Record<string, string> = {};
       let page = rows;
       if (built.cursorKeys) {
-        const limit = Math.min(q.limit ?? this.catalog.tables.get(resource)?.exposure.maxRows ?? 1000, 1000);
+        const limit = Math.min(q.limit ?? catalog.tables.get(resource)?.exposure.maxRows ?? 1000, 1000);
         page = rows.slice(0, limit);
         const last = page.at(-1);
         if (rows.length > limit && last?.k) headers["x-next-cursor"] = encodeCursor(JSON.parse(last.k));
       }
       if (input.prefer.count) {
-        const c = buildCount(this.catalog, resource, q, this.scope(input));
+        const c = buildCount(catalog, resource, q, this.scope(input));
         const n = (await db.query<{ n: string }>(c.text, c.values)).rows[0]?.n ?? "0";
         const from = q.offset ?? 0;
         headers["content-range"] = page.length ? `${from}-${from + page.length - 1}/${n}` : `*/${n}`;
@@ -138,12 +140,13 @@ export class DataEngine {
   }
 
   async insert(resource: string, input: RequestInput): Promise<DataResult> {
+    const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
     const q = parseQuery(input.query);
-    const built = buildInsert(this.catalog, resource, q, input.body, {
+    const built = buildInsert(catalog, resource, q, input.body, {
       returnRows: input.prefer.returnRepresentation,
       ...(input.prefer.resolution ? { upsert: input.prefer.resolution } : {}),
     });
-    this.checkAnonymous(input.principal, built);
+    this.checkAnonymous(input.principal, built, catalog);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);
       return input.prefer.returnRepresentation
@@ -153,16 +156,17 @@ export class DataEngine {
   }
 
   async update(resource: string, input: RequestInput): Promise<DataResult> {
+    const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
     const q = parseQuery(input.query);
     const built = buildUpdate(
-      this.catalog,
+      catalog,
       resource,
       q,
       input.body,
       input.prefer.returnRepresentation,
       this.scope(input),
     );
-    this.checkAnonymous(input.principal, built);
+    this.checkAnonymous(input.principal, built, catalog);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);
       return input.prefer.returnRepresentation
@@ -172,15 +176,10 @@ export class DataEngine {
   }
 
   async delete(resource: string, input: RequestInput): Promise<DataResult> {
+    const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
     const q = parseQuery(input.query);
-    const built = buildDelete(
-      this.catalog,
-      resource,
-      q,
-      input.prefer.returnRepresentation,
-      this.scope(input),
-    );
-    this.checkAnonymous(input.principal, built);
+    const built = buildDelete(catalog, resource, q, input.prefer.returnRepresentation, this.scope(input));
+    this.checkAnonymous(input.principal, built, catalog);
     return this.run(input, async (db) => {
       const { rows } = await db.query<{ j: string | null }>(built.text, built.values);
       return input.prefer.returnRepresentation
@@ -190,8 +189,12 @@ export class DataEngine {
   }
 
   async rpc(name: string, method: "GET" | "POST", input: RequestInput): Promise<DataResult> {
-    const fn = this.catalog.rpc.get(name);
+    const catalog = this.currentCatalog ? await this.currentCatalog() : this.catalog;
+    const fn = catalog.rpc.get(name);
     if (!fn) throw new DataApiError(404, "PGRST202", `function "${name}" not found`);
+    if (fn.exposure.serviceRoleOnly && input.principal.type !== "service") {
+      throw new DataApiError(403, "42501", "service role required");
+    }
     if (input.principal.type === "anonymous" && !fn.exposure.anonymous) {
       throw new DataApiError(401, "PGRST301", "authentication required");
     }

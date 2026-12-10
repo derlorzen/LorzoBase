@@ -33,9 +33,13 @@ export async function sendWebResponse(reply: FastifyReply, res: Response): Promi
 /** Mounts Better Auth under /api/auth/*. */
 export function registerAuthRoutes(app: FastifyInstance, auth: LorzAuth, publicUrl: string): void {
   app.register(async (scope) => {
-    scope.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_r, body, done) =>
-      done(null, body),
-    );
+    if (!scope.hasContentTypeParser("application/x-www-form-urlencoded")) {
+      scope.addContentTypeParser(
+        "application/x-www-form-urlencoded",
+        { parseAs: "string" },
+        (_r, body, done) => done(null, body),
+      );
+    }
     scope.route({
       method: ["GET", "POST"],
       url: "/api/auth/*",

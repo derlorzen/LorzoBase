@@ -12,7 +12,7 @@ LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Au
 | Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
 | Lizenz          | AGPL-3.0                                           |
 
-> Status: **0.6.0**. Billing und Entitlements folgen als optionales Paket laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
+> Status: **0.7.0**. Billing und Entitlements folgen als optionales Paket laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
 
 ## Schnellstart
 
@@ -40,7 +40,7 @@ Weiter mit den [ersten Schritten](docs/getting-started.md). Der Einrichtungsassi
 - **Jobs** (pg-boss), **Mail** (SMTP, DE/EN, Zustellprotokoll, Einrichtungsassistent mit DNS-Prüfung – [Doku](docs/modules/mail.md)), **Audit-Log** (partitioniert), **DSGVO** (Export, Löschung mit Pseudonymisierung)
 - **Datenbank im Admin**: Schema, Daten und lesendes SQL über eine eigene Nur-Lese-Rolle; **Tabelleneditor** mit RLS-Vorlagen, SQL-Vorschau und Verlauf ([Doku](docs/modules/database-browser.md))
 - **Push und App-Mails** (optional): Web Push an alle Geräte und eigene Mails, aus SQL, Functions oder Triggern, mit Warteschlange, Wiederholungen, Zeitplanung und Deduplizierung ([Doku](docs/modules/notify.md))
-- **MCP-Server** (optional) für KI-Assistenten, Schreibaktionen nur mit Bestätigung ([Doku](docs/modules/mcp.md))
+- **MCP-Server** (optional) für KI-Assistenten, granulare Rechte, versionierte API-Registry und bestätigungspflichtige Schreibaktionen (Entwicklungsstand) ([Doku](docs/modules/mcp.md))
 - **Admin-Dashboard** (DE/EN, Dark Mode, mobil), **SDK** (`@lorzobase/sdk`) und **React-Hooks** (`@lorzobase/react`, [Doku](docs/modules/react.md))
 
 ```ts
@@ -94,3 +94,7 @@ docs/            Analyse, ADRs, Threat Model, Roadmap, Betrieb
 ## Lizenz
 
 [AGPL-3.0](LICENSE). Wer LorzoBase verändert und als Netzwerkdienst anbietet, muss den Quellcode der Änderungen bereitstellen.
+
+### MCP administration (0.7)
+
+Scoped tokens, OAuth 2.1, reviewed SQL migrations, persistent API registry, release journals, staged config and versioned restricted functions are available via the optional MCP module. See [MCP configuration, security boundaries and deployment](docs/modules/mcp.md) and [upgrade instructions](docs/operations/upgrade.md#06--07).

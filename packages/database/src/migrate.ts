@@ -183,16 +183,31 @@ export async function migrate(opts: MigrateOptions): Promise<MigrationPlan> {
  * lock (never concurrent with migrations), owner role, one transaction, recorded in
  * lorz_meta.schema_migrations (module "studio") and stored with its SQL for export.
  */
+export interface StudioMigrationProvenance {
+  tokenId: string;
+  backupId: string;
+  repository?: string | undefined;
+  commit?: string | undefined;
+}
+
 export async function applyStudioMigration(opts: {
   url: string;
   ownerRole: string;
   sql: string;
   summary: string;
   createdBy: string;
+  name?: string;
+  provenance?: StudioMigrationProvenance;
+  lockTimeoutMs?: number;
+  statementTimeoutMs?: number;
 }): Promise<{ name: string }> {
   const client = new pg.Client({ connectionString: opts.url, application_name: "lorzobase-studio" });
   await client.connect();
   try {
+    await client.query("select set_config('lock_timeout', $1, false)", [String(opts.lockTimeoutMs ?? 10000)]);
+    await client.query("select set_config('statement_timeout', $1, false)", [
+      String(opts.statementTimeoutMs ?? 60000),
+    ]);
     await client.query("select pg_advisory_lock($1)", [LOCK_KEY]);
     await client.query(`set role ${quoteIdent(opts.ownerRole)}`);
     await ensureMetaTable(client);
@@ -203,7 +218,18 @@ export async function applyStudioMigration(opts: {
         .replace(/[^a-z0-9]+/g, "_")
         .replace(/^_|_$/g, "")
         .slice(0, 50) || "change";
-    const name = `${stamp}_${slug}_${Math.random().toString(36).slice(2, 6)}.sql`;
+    const name = opts.name ?? `${stamp}_${slug}_${Math.random().toString(36).slice(2, 6)}.sql`;
+    if (!FILE_RE.test(name)) throw new Error("invalid migration filename");
+    const previous = (
+      await client.query<{ checksum: string }>(
+        "select checksum from lorz_meta.schema_migrations where module=$1 and name=$2",
+        [STUDIO_MODULE, name],
+      )
+    ).rows[0];
+    if (previous) {
+      if (previous.checksum !== sha256Hex(opts.sql)) throw new Error("applied migration checksum mismatch");
+      return { name };
+    }
     const started = Date.now();
     await client.query("BEGIN");
     try {
@@ -212,6 +238,12 @@ export async function applyStudioMigration(opts: {
         "insert into lorz_meta.studio_migrations (name, summary, sql, created_by) values ($1, $2, $3, $4)",
         [name, opts.summary, opts.sql, opts.createdBy],
       );
+      if (opts.provenance) {
+        await client.query(
+          "update lorz_meta.studio_migrations set mcp_provenance = $2::jsonb where name = $1",
+          [name, JSON.stringify(opts.provenance)],
+        );
+      }
       await client.query(
         "insert into lorz_meta.schema_migrations (module, name, checksum, duration_ms) values ($1, $2, $3, $4)",
         [STUDIO_MODULE, name, sha256Hex(opts.sql), Date.now() - started],

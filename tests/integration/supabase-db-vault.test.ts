@@ -82,6 +82,21 @@ describe("supabase-db: Vault compatibility", () => {
     ).toBe("household-key");
   });
 
+  it("never grants the database inspection role access to Vault secrets", async () => {
+    const { syncInspectGrants } = await import("@lorzobase/database");
+    // Simulate a previous version that granted inspection access, then upgrade.
+    await t.admin.query(`grant usage on schema vault to "${t.prefix}_inspect"`);
+    await t.admin.query(`grant select on all tables in schema vault to "${t.prefix}_inspect"`);
+    await syncInspectGrants(t.dbUrl, t.prefix);
+    const c = await t.lorz.pools.get("inspect").connect();
+    try {
+      await expect(c.query("select * from vault._lorz_key")).rejects.toThrow(/permission denied/);
+      await expect(c.query("select * from vault.decrypted_secrets")).rejects.toThrow(/permission denied/);
+    } finally {
+      c.release();
+    }
+  });
+
   it("imports Supabase Vault secrets with the same ids (migrator)", async () => {
     const fake = await createFakeSupabase();
     const admin = new pg.Client({ connectionString: fake.url });

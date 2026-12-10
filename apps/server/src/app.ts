@@ -59,6 +59,7 @@ import {
 import pg from "pg";
 import { registerAccountRoutes, registerSetupRoutes } from "./account-routes";
 import { registerAdminRoutes } from "./admin-routes";
+import { ApiRegistry } from "./api-registry";
 import { registerBackupRoutes } from "./backup-routes";
 import { registerDatabaseRoutes } from "./database-routes";
 import { dbDiff } from "./db-diff";
@@ -66,6 +67,7 @@ import { TableEditor } from "./db-editor";
 import { DatabaseInspector } from "./db-inspector";
 import { registerMailRoutes } from "./mail-routes";
 import { registerMcp } from "./mcp";
+import { ManagedFunctions } from "./mcp-functions";
 import { registerMetrics } from "./metrics";
 import { registerMigrationRoutes } from "./migration-routes";
 import { type AuthMethod, principalFromBearer, resolvePrincipal } from "./principal";
@@ -76,7 +78,7 @@ import { setupChecks } from "./setup-checks";
 
 export { type AppModule, defineModule, type ModuleContext } from "./project";
 
-export const VERSION = "0.6.0";
+export const VERSION = "0.7.0";
 
 export interface BuildOptions {
   logger?: Logger;
@@ -399,6 +401,32 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   }
 
   // --- Functions ---------------------------------------------------------------------
+  const edge =
+    cfg.modules.has("supabase-db") && cfg.LORZ_EDGE_FUNCTIONS_DIR && cfg.LORZ_MODE !== "worker"
+      ? new EdgeFunctions({
+          dir: cfg.LORZ_EDGE_FUNCTIONS_DIR,
+          denoPath: cfg.DENO_PATH,
+          cacheDir: cfg.EDGE_FUNCTIONS_CACHE_DIR,
+          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
+          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+          serviceRoleKey: cfg.COMPAT_SERVICE_ROLE_KEYS[0],
+          idleSeconds: cfg.EDGE_FUNCTIONS_IDLE_SECONDS,
+          maxProcesses: cfg.EDGE_FUNCTIONS_MAX,
+          logger,
+        })
+      : null;
+
+  const managedFunctions =
+    cfg.modules.has("mcp") && cfg.MCP_FUNCTION_DEPLOYMENT_ENABLED
+      ? new ManagedFunctions(
+          pools,
+          cfg.DENO_PATH,
+          Boolean(jobs),
+          cfg.modules.has("functions"),
+          cfg.modules.has("supabase-db"),
+        )
+      : null;
+  if (edge) managedFunctions?.reserve(edge.names);
   let functions: FunctionRuntime | null = null;
   if (cfg.modules.has("functions")) {
     functions = new FunctionRuntime({
@@ -417,6 +445,10 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     if (cfg.LORZ_FUNCTIONS_DIR) {
       const n = await functions.loadDirectory(cfg.LORZ_FUNCTIONS_DIR);
       logger.info({ count: n, dir: cfg.LORZ_FUNCTIONS_DIR }, "functions loaded");
+    }
+    if (managedFunctions) {
+      managedFunctions.reserve(functions.list().map((d) => d.name));
+      functions.register(...(await managedFunctions.nativeDefinitions()));
     }
     functions.wire();
     if (jobs) {
@@ -458,6 +490,11 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       done(Object.assign(new Error("invalid JSON body"), { statusCode: 400 }), undefined);
     }
   });
+  if (cfg.modules.has("mcp") && cfg.MCP_OAUTH_ENABLED) {
+    app.addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" }, (_req, body, done) =>
+      done(null, body),
+    );
+  }
   app.decorate("lorzPolicy", { adminRequire2fa: cfg.AUTH_ADMIN_REQUIRE_2FA ?? cfg.isProduction });
   app.decorateRequest("principal", null as never);
   app.decorateRequest("authMethod", "none");
@@ -600,21 +637,6 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
 
   // Module supabase-db: unmodified Supabase Edge Functions in Deno (only with a functions dir).
-  const edge =
-    cfg.modules.has("supabase-db") && cfg.LORZ_EDGE_FUNCTIONS_DIR && cfg.LORZ_MODE !== "worker"
-      ? new EdgeFunctions({
-          dir: cfg.LORZ_EDGE_FUNCTIONS_DIR,
-          denoPath: cfg.DENO_PATH,
-          cacheDir: cfg.EDGE_FUNCTIONS_CACHE_DIR,
-          selfUrl: cfg.LORZ_MODE === "all" ? `http://127.0.0.1:${cfg.PORT}` : cfg.PUBLIC_URL,
-          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
-          serviceRoleKey: cfg.COMPAT_SERVICE_ROLE_KEYS[0],
-          idleSeconds: cfg.EDGE_FUNCTIONS_IDLE_SECONDS,
-          maxProcesses: cfg.EDGE_FUNCTIONS_MAX,
-          logger,
-        })
-      : null;
-
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);
   const compatEnabled = cfg.modules.has("supabase-compat");
   const compat = compatEnabled
@@ -638,6 +660,57 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     });
   }
 
+  if (managedFunctions && cfg.modules.has("supabase-db")) {
+    app.addHook("onRequest", async (req, reply) => {
+      const match = /^\/functions\/v1\/([a-z][a-z0-9-]{1,50})(?:[/?].*)?$/.exec(req.url);
+      const name = match?.[1];
+      if (!name || edge?.names.has(name)) return;
+      const row = await managedFunctions.active(name);
+      if (!row || row.spec.kind !== "edge") return;
+      if (!row.enabled) return reply.status(404).send({ error: "function disabled" });
+      if (row.spec.verifyJwt && req.method !== "OPTIONS") {
+        const resolved = await resolvePrincipal(req, {
+          auth,
+          apiPool: pools.get("api"),
+          compat,
+          publishableKey: cfg.COMPAT_PUBLISHABLE_KEY,
+          tenantsEnabled: cfg.modules.has("tenants"),
+          serviceRoleKeys,
+        });
+        if (!resolved || resolved.principal.type === "anonymous")
+          return reply.status(401).send({ error: "authentication required" });
+        if (resolved.method === "cookie") return reply.status(403).send({ error: "use a bearer credential" });
+      }
+      const chunks: Buffer[] = [];
+      let bytes = 0;
+      if (!["GET", "HEAD"].includes(req.method)) {
+        for await (const chunk of req.raw) {
+          const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          bytes += b.length;
+          if (bytes > Math.min(cfg.BODY_LIMIT_BYTES, 131072))
+            return reply.status(413).send({ error: "managed function input too large" });
+          chunks.push(b);
+        }
+      }
+      const headers = Object.fromEntries(
+        ["content-type", "accept", "x-request-id"].flatMap((k) =>
+          typeof req.headers[k] === "string" ? [[k, req.headers[k]]] : [],
+        ),
+      );
+      const response = await managedFunctions.edgeResponse(row, {
+        url: new URL(req.url, cfg.PUBLIC_URL).toString(),
+        method: req.method,
+        headers,
+        body: Buffer.concat(chunks).toString("utf8"),
+      });
+      reply
+        .header("x-content-type-options", "nosniff")
+        .header("cache-control", "no-store")
+        .type(response.contentType)
+        .status(response.status);
+      return reply.send([204, 205, 304].includes(response.status) ? undefined : response.body);
+    });
+  }
   // Supabase Edge Functions (module supabase-db): /functions/v1/<name> is proxied to Deno.
   // Runs before identity resolution so verify_jwt = false functions (webhooks) receive any
   // Authorization header unchanged; for the others a valid credential is required, as in Supabase.
@@ -708,6 +781,9 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       req.url.startsWith("/health") ||
       req.url.startsWith("/admin") ||
       req.url === "/metrics" ||
+      (cfg.modules.has("mcp") &&
+        cfg.MCP_OAUTH_ENABLED &&
+        ["/oauth/mcp/token", "/oauth/mcp/revoke"].includes(req.url.split("?")[0] ?? "")) ||
       // The MCP endpoint authenticates its own tokens (lorz_mcp_…); no cookies, so no CSRF.
       (cfg.modules.has("mcp") && (req.url === "/mcp" || req.url.startsWith("/mcp?")))
     ) {
@@ -839,28 +915,12 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   });
   if (backups) registerBackupRoutes(app, backups);
   const inspector = new DatabaseInspector(pools);
-  registerDatabaseRoutes(
-    app,
-    inspector,
-    cfg.ADMIN_DATABASE_EDIT
-      ? new TableEditor({ pools, migrateUrl: cfg.DATABASE_URL, ownerRole: roleNames(cfg.dbRolePrefix).owner })
-      : null,
-    () => dbDiff(cfg, logger, { appModules }),
-  );
+  const editor = cfg.ADMIN_DATABASE_EDIT
+    ? new TableEditor({ pools, migrateUrl: cfg.DATABASE_URL, ownerRole: roleNames(cfg.dbRolePrefix).owner })
+    : null;
+  const diff = () => dbDiff(cfg, logger, { appModules });
+  registerDatabaseRoutes(app, inspector, editor, diff);
   if (cfg.modules.has("migration")) registerMigrationRoutes(app, { cfg, storage, secrets, logger });
-  if (cfg.modules.has("mcp")) {
-    registerMcp(app, {
-      pools,
-      inspector,
-      storage,
-      functions,
-      backups,
-      requestLog,
-      version: VERSION,
-      modules: [...cfg.modules],
-      authSecret: cfg.AUTH_SECRET,
-    });
-  }
   registerMailRoutes(app, { pools, mailer, cfg });
   registerAdminRoutes(app, {
     pools,
@@ -886,10 +946,48 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
     moduleDataApi(appModules),
     cfg.LORZ_DATA_API_CONFIG ? loadDataApiConfig(cfg.LORZ_DATA_API_CONFIG) : {},
   );
+  const persistedRegistry =
+    cfg.modules.has("data-api") &&
+    (
+      await pools
+        .get("service")
+        .query<{ exists: boolean }>("select to_regclass('lorz.mcp_api_registry') is not null as exists")
+    ).rows[0]?.exists;
+  const registry = persistedRegistry ? new ApiRegistry(pools, dataConfig) : null;
   if (cfg.modules.has("data-api")) {
-    const cat = await loadCatalog(pools.get("service"), dataConfig);
-    engine = new DataEngine(pools.get("api"), cat, (err) => logger.error({ err }, "data api query failed"));
+    const cat = registry ? await registry.catalog() : await loadCatalog(pools.get("service"), dataConfig);
+    engine = new DataEngine(
+      pools.get("api"),
+      cat,
+      (err) => logger.error({ err }, "data api query failed"),
+      registry ? () => registry.catalog() : undefined,
+    );
     registerDataRoutes(app, engine, { prefix: "/api/v1", tablePath: "/data", style: "lorz" });
+  }
+  if (cfg.modules.has("mcp")) {
+    registerMcp(app, {
+      pools,
+      inspector,
+      storage,
+      functions,
+      backups,
+      requestLog,
+      version: VERSION,
+      modules: [...cfg.modules],
+      registry,
+      editor,
+      diff,
+      secrets,
+      authSecret: cfg.AUTH_SECRET,
+      ownerRole: roleNames(cfg.dbRolePrefix).owner,
+      sqlMigrationUrl: cfg.MCP_SQL_MIGRATION_URL,
+      oauthEnabled: cfg.MCP_OAUTH_ENABLED,
+      publicUrl: cfg.PUBLIC_URL,
+      allowInsecureOAuth: cfg.NODE_ENV === "test",
+      config: cfg,
+      managedFunctions,
+      edge,
+    });
   }
   if (compat) {
     registerCompatRoutes(app, {
