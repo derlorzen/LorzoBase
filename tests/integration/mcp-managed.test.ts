@@ -1,8 +1,8 @@
 import { loadConfig } from "@lorzobase/config";
-import { McpTokens } from "@lorzobase/mcp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyManagedSettings, McpConfigService } from "../../apps/server/src/mcp-config";
 import { ManagedFunctions } from "../../apps/server/src/mcp-functions";
+import { McpTokens } from "../../packages/mcp/src/index";
 import { createAdmin, createTestApp, ORIGIN, type TestContext } from "../helpers/harness";
 
 const modules = "auth,tenants,data-api,mail,supabase-compat,secrets,storage,functions,realtime,mcp";
