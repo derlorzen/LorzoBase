@@ -32,7 +32,7 @@ afterAll(async () => {
 });
 
 describe("managed MCP administration", () => {
-  it("binds tokens to one tenant and refuses foreign projects and inactive membership", async () => {
+  it("binds tokens to one tenant and refuses foreign projects and suspended tenants", async () => {
     const createTenant = async (slug: string) => {
       const r = await t.lorz.app.inject({
         method: "POST",
@@ -86,10 +86,7 @@ describe("managed MCP administration", () => {
     });
     expect(data.statusCode, data.body).toBe(200);
     expect(JSON.parse(data.json().result.content[0].text)).toEqual([{ id: 1, body: "own" }]);
-    await t.admin.query("update lorz.memberships set status='suspended' where user_id=$1 and tenant_id=$2", [
-      actor,
-      a,
-    ]);
+    await t.admin.query("update lorz.tenants set status='suspended' where id=$1", [a]);
     expect((await call("tools/list", {})).statusCode).toBe(401);
   });
 

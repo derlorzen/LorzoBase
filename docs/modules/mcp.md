@@ -36,7 +36,7 @@ Andere Clients: Endpunkt `https://<host>/mcp`, Header `Authorization: Bearer lor
 - **Audit**: Abfragen (`database.query`, `via: mcp:<token-id>`), Aktionen (`mcp.action_executed`) sowie Anlegen und Widerrufen von Tokens stehen im Audit-Log.
 - 120 Anfragen pro Minute; der Endpunkt nutzt keine Cookies (kein CSRF).
 
-## Administrative extension (development branch)
+## Administrative extension (0.7)
 
 The legacy read/write tokens retain their original tool set. The token creation API accepts an optional `permissions` array; scoped write tokens require an MFA-enabled admin account and a finite expiry. Only explicitly selected permissions grant access. The admin UI supports optional granular permission selection; selecting none preserves legacy token behavior.
 
@@ -44,7 +44,7 @@ New permissions include `api:read` and `api:manage`. Registry snapshots are pers
 
 Confirmation codes are random, hashed in the database, expire after five minutes and are consumed atomically before execution. For scoped writes, an independent MFA-enabled admin browser approval is additionally required; legacy tokens retain their previous confirmation flow. If execution fails after consumption, request a fresh confirmation. No production migration is authorized by this extension.
 
-This branch does not yet implement arbitrary migration SQL, function deployment, secret writes, OAuth 2.1, tenant-scoped tokens or an administrative UI for the new scopes. Bearer authentication remains available for clients that support it. ChatGPT's OAuth flow is not yet supported; do not disable authentication to connect it. See https://developers.openai.com/plugins/build/auth and https://modelcontextprotocol.io/specification/latest/basic/authorization.
+Scoped SQL-file migrations, restricted function deployment, secret writes, OAuth 2.1, tenant-scoped tokens and the administrative UI are described below. Bearer authentication remains supported. External client interoperability still needs testing against the actual deployed HTTPS endpoint; never disable authentication. See https://developers.openai.com/plugins/build/auth and https://modelcontextprotocol.io/specification/latest/basic/authorization.
 
 ### Browser approval and structured migrations
 
@@ -52,7 +52,7 @@ New scoped write actions require an independent approval from the token owner's 
 
 `preview_migration` generates SQL from a typed studio operation. `apply_migration` requires the exact preview checksum, a successful backup less than one hour old (reverified), and browser approval. It reuses the studio migration engine, with a named immutable migration, advisory locking and transaction timeouts. `export_migrations` exports studio history, and `get_schema_diff` uses the existing shadow-database comparison. Arbitrary SQL migration files are intentionally not executed by MCP yet: the existing owner connection is not a suitable sandbox for untrusted SQL. Preview does not validate the proposed operation against a shadow database.
 
-Backup status and verification, limited security/performance advisors, module/config summaries and request/pool monitoring are available with explicit scopes. Live restore, function deployment, secret writes and OAuth remain outstanding.
+Backup status and verification, limited security/performance advisors, module/config summaries and request/pool monitoring are available with explicit scopes. Recovery restore, restricted function deployment, secret writes and OAuth are described below. Live database overwrite and automated production cutover are deliberately excluded.
 
 ### Additional administrative tools
 
