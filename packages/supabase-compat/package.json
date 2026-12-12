@@ -17,7 +17,7 @@
     "@lorzobase/http": "workspace:*",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1",
-    "jose": "6.2.18",
+    "jose": "6.3.1",
     "@fastify/rate-limit": "11.3.0"
   }
 }
