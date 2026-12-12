@@ -10,7 +10,7 @@
   "dependencies": {
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
-    "nodemailer": "10.6.1",
+    "nodemailer": "10.6.6",
     "zod": "4.6.7"
   }
 }
