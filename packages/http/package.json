@@ -10,7 +10,7 @@
   "dependencies": {
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
-    "fastify": "5.12.8",
+    "fastify": "5.12.10",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1",
     "zod": "4.6.7"
