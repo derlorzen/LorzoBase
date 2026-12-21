@@ -89,6 +89,7 @@ backups (pg_dump/pg_restore, stored via BACKUP_DRIVER)
   backup:verify <id>             download, check checksum, decrypt and list the archive
   backup:test-restore <id|latest>
                                  restore into a throw-away database and compare row counts and files
+  backup:import <uuid|latest>    register a backup from its recovery file (after losing the database)
   backup:restore-files <id>      copy backed-up files back into storage where they are missing
   backup:restore <id> --target URL [--clean] [--overwrite-current]
                                  restore into a database (the live one only with --overwrite-current)
@@ -267,6 +268,7 @@ async function main() {
     case "backup:list":
     case "backup:verify":
     case "backup:test-restore":
+    case "backup:import":
     case "backup:restore-files":
     case "backup:restore": {
       const lorz = await buildApp(cfg, { logger: createLogger({ level: "warn" }) });
@@ -298,7 +300,10 @@ async function main() {
           });
           const id = positionals[0];
           if (!id) throw new Error(`usage: lorz ${command} <id>`);
-          if (command === "backup:verify") {
+          if (command === "backup:import") {
+            const b = await lorz.backups.importBackup(id);
+            console.log(`imported ${b.id} from ${b.started_at.toISOString()}, ${b.size} bytes`);
+          } else if (command === "backup:verify") {
             const r = await lorz.backups.verify(id);
             console.log(`verified: ${r.entries} entries, checksum ok`);
           } else if (command === "backup:test-restore") {

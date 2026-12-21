@@ -288,6 +288,22 @@ export class DatabaseInspector {
     return { columns: g.columns, rows: g.rows, hasMore: g.more };
   }
 
+  async explain(adminId: string, rawSql: string, via?: string) {
+    const sql = rawSql.trim().replace(/;\s*$/, "");
+    if (!/^(select|with|values|table)\b/i.test(sql)) {
+      throw new LorzError("VALIDATION_FAILED", "EXPLAIN accepts a read query only");
+    }
+    try {
+      return await this.inspect(async (c) => {
+        const q = { text: `explain (format json, costs true, analyze false) ${sql}`, queryMode: "extended" };
+        const r = await c.query(q as pg.QueryConfig);
+        return r.rows;
+      });
+    } finally {
+      await this.audit(adminId, "database.explain", { via, length: sql.length });
+    }
+  }
+
   /** A single read-only query (SELECT / WITH / VALUES / TABLE), at most MAX_ROWS rows. Audited. */
   async query(
     adminId: string,
@@ -316,7 +332,7 @@ export class DatabaseInspector {
       };
     } finally {
       await this.audit(adminId, "database.query", {
-        sql: sql.slice(0, 2000),
+        ...(via?.startsWith("mcp:") ? { sqlLength: sql.length } : { sql: sql.slice(0, 2000) }),
         ok,
         ...(via ? { via } : {}),
       }).catch(() => undefined);

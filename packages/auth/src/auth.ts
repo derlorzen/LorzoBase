@@ -7,10 +7,11 @@ import bcrypt from "bcryptjs";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { admin, anonymous, bearer, emailOTP, genericOAuth, magicLink, twoFactor } from "better-auth/plugins";
+import { admin, anonymous, bearer, emailOTP, genericOAuth, magicLink } from "better-auth/plugins";
 import type pg from "pg";
 import { LoginLockout } from "./lockout";
 import { checkPassword, type PasswordPolicy } from "./password-policy";
+import { strictTwoFactor } from "./two-factor";
 
 export interface AuthSettings {
   appName: string;
@@ -165,7 +166,7 @@ export function buildAuthOptions(deps: AuthDeps) {
       defaultCookieAttributes: { sameSite: "lax", httpOnly: true, secure },
     },
     plugins: [
-      twoFactor({ issuer: settings.appName, schema: { twoFactor: { modelName: "two_factors" } } }),
+      strictTwoFactor({ issuer: settings.appName }),
       passkey({ rpID, rpName: settings.appName, schema: { passkey: { modelName: "passkeys" } } }),
       admin({ defaultRole: "user", adminRoles: ["admin"], impersonationSessionDuration: 60 * 30 }),
       bearer(),

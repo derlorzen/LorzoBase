@@ -97,6 +97,9 @@ interface TokenRow {
   id: string;
   name: string;
   scope: "read" | "write";
+  permissions?: string[] | null;
+  tenantId?: string | null;
+  projectScope?: string | null;
   createdAt: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
@@ -130,12 +133,99 @@ export function Mcp() {
   const { lang, fmtDate } = useI18n();
   const c = COPY[lang];
   const { data, error, loading, reload } = useQuery<{ items: TokenRow[] }>("/api/v1/admin/mcp/tokens");
+  const scopes = useQuery<{ items: string[] }>("/api/v1/admin/mcp/permissions");
+  const approvals = useQuery<{
+    items: {
+      id: string;
+      tool: string;
+      preview: string;
+      expiresAt: string;
+      approvedAt: string | null;
+      tokenName: string;
+    }[];
+  }>("/api/v1/admin/mcp/approvals");
+  const oauth = useQuery<{
+    items: {
+      id: string;
+      name: string;
+      redirectUri: string;
+      permissions: string[];
+      revokedAt: string | null;
+    }[];
+  }>("/api/v1/admin/mcp/oauth/clients");
+  const [oauthCreating, setOauthCreating] = useState(false);
+  const [oauthCreated, setOauthCreated] = useState<{ clientId: string; clientSecret: string | null } | null>(
+    null,
+  );
+  const [oauthScopes, setOauthScopes] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<string | null>(null);
   const [pending, setPending] = useState<TokenRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<unknown>(null);
-  const endpoint = `${location.origin}/mcp`;
+  const administration = useQuery<{
+    endpoint: string;
+    version: string;
+    modules: string[];
+    tools: { name: string; description: string; readOnly: boolean }[];
+    registry: { revision: number; config: unknown } | null;
+    migrations: unknown[];
+    audit: unknown[];
+  }>("/api/v1/admin/mcp/administration");
+  const [registryChanges, setRegistryChanges] = useState("[]");
+  const [registryPreview, setRegistryPreview] = useState<{
+    checksum: string;
+    revision: number;
+    changes: unknown;
+  } | null>(null);
+  const [registryToken, setRegistryToken] = useState("");
+  const [adminError, setAdminError] = useState<unknown>(null);
+  const [diff, setDiff] = useState<string | null>(null);
+  const endpoint = administration.data?.endpoint ?? `${location.origin}/mcp`;
+  async function previewRegistry() {
+    try {
+      setAdminError(null);
+      setRegistryPreview(null);
+      const changes: unknown = JSON.parse(registryChanges);
+      const expectedRevision = administration.data?.registry?.revision ?? 0;
+      const result = await api<{ checksum: string; revision: number }>("/api/v1/admin/mcp/registry/preview", {
+        method: "POST",
+        json: { changes, expectedRevision },
+      });
+      setRegistryPreview({ ...result, changes });
+    } catch (error) {
+      setAdminError(error);
+    }
+  }
+  async function applyRegistry() {
+    if (
+      !registryPreview ||
+      !registryToken ||
+      !window.confirm(
+        lang === "de"
+          ? "Geprüfte Registry-Änderungen jetzt aktivieren?"
+          : "Activate reviewed registry changes now?",
+      )
+    )
+      return;
+    try {
+      setAdminError(null);
+      await api("/api/v1/admin/mcp/registry/apply", {
+        method: "POST",
+        json: {
+          changes: registryPreview.changes,
+          expectedRevision: registryPreview.revision,
+          checksum: registryPreview.checksum,
+          tokenId: registryToken,
+        },
+      });
+      setRegistryPreview(null);
+      void administration.reload();
+    } catch (error) {
+      setAdminError(error);
+    }
+  }
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -150,13 +240,45 @@ export function Mcp() {
           name: String(f.get("name") ?? ""),
           scope: f.get("scope") === "write" ? "write" : "read",
           expiresInDays: days ? Number(days) : null,
+          ...(String(f.get("tenantId") ?? "").trim() ? { tenantId: String(f.get("tenantId")).trim() } : {}),
+          ...(selected.length ? { permissions: selected } : {}),
         },
       });
       setCreating(false);
+      setSelected([]);
       setCreated(r.token);
       void reload();
     } catch (err) {
       setFormError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createOAuth(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = new FormData(e.currentTarget);
+    setBusy(true);
+    setFormError(null);
+    try {
+      const result = await api<{ clientId: string; clientSecret: string | null }>(
+        "/api/v1/admin/mcp/oauth/clients",
+        {
+          method: "POST",
+          json: {
+            name: String(form.get("name")),
+            redirectUri: String(form.get("redirectUri")),
+            confidential: form.get("confidential") === "on",
+            permissions: oauthScopes,
+          },
+        },
+      );
+      setOauthCreating(false);
+      setOauthCreated(result);
+      setOauthScopes([]);
+      void oauth.reload();
+    } catch (error) {
+      setFormError(error);
     } finally {
       setBusy(false);
     }
@@ -197,6 +319,216 @@ export function Mcp() {
           <CopyLine value={endpoint} label={c} />
         </Card>
         <ErrorBanner error={error} onRetry={reload} />
+        {administration.data && (
+          <>
+            <Card
+              title={
+                lang === "de" ? "Verwaltung und Verbindungsstatus" : "Administration and connection status"
+              }
+            >
+              <p className="text-sm">
+                LorzoBase {administration.data.version} · {administration.data.tools.length} tools ·{" "}
+                {lang === "de" ? "Endpunkt erreichbar" : "Endpoint available"}
+              </p>
+              <p className="text-xs text-fg-muted">{administration.data.modules.join(", ")}</p>
+              <Button size="sm" onClick={() => void administration.reload()}>
+                {lang === "de" ? "Aktualisieren" : "Refresh"}
+              </Button>
+              <details className="mt-3">
+                <summary>
+                  {lang === "de"
+                    ? "Werkzeugkatalog (maximale Berechtigungen)"
+                    : "Tool catalog (maximum permissions)"}
+                </summary>
+                {administration.data.tools.map((tool) => (
+                  <div key={tool.name} className="border-b border-border py-2 text-sm">
+                    <strong>{tool.name}</strong> · {tool.readOnly ? "read" : "write"}
+                    <p className="text-fg-muted">{tool.description}</p>
+                  </div>
+                ))}
+              </details>
+              <p className="mt-3 text-xs text-fg-muted">
+                {lang === "de"
+                  ? "ChatGPT: OAuth-Client registrieren und MCP-Endpunkt in der App hinterlegen. Codex und Claude: Streamable HTTP mit OAuth oder Bearer-Token gemäß Client-Konfiguration."
+                  : "ChatGPT: register an OAuth client and configure the MCP endpoint in the app. Codex and Claude: Streamable HTTP with OAuth or bearer authentication as supported by the client."}
+              </p>
+            </Card>
+            <Card title="Data API Registry">
+              <ErrorBanner error={adminError} />
+              {administration.data.registry && (
+                <>
+                  <p className="text-sm">Revision {administration.data.registry.revision}</p>
+                  <details>
+                    <summary>{lang === "de" ? "Aktive Registry" : "Active registry"}</summary>
+                    <pre className="max-h-80 overflow-auto text-xs">
+                      {JSON.stringify(administration.data.registry.config, null, 2)}
+                    </pre>
+                  </details>
+                  <label className="mt-3 block text-sm" htmlFor="registryChanges">
+                    {lang === "de"
+                      ? "Änderungen als JSON-Array (register/update/remove_table/remove_rpc)"
+                      : "Changes as JSON array (register/update/remove_table/remove_rpc)"}
+                  </label>
+                  <textarea
+                    id="registryChanges"
+                    className="w-full rounded-md border border-border bg-muted p-2 font-mono text-xs"
+                    rows={6}
+                    value={registryChanges}
+                    onChange={(e) => {
+                      setRegistryChanges(e.target.value);
+                      setRegistryPreview(null);
+                    }}
+                  />
+                  <Button size="sm" onClick={() => void previewRegistry()}>
+                    {lang === "de" ? "Vorschau prüfen" : "Validate preview"}
+                  </Button>
+                  {registryPreview && (
+                    <div className="mt-3 grid gap-2">
+                      <p className="break-all text-xs">SHA-256: {registryPreview.checksum}</p>
+                      <pre className="max-h-60 overflow-auto text-xs">
+                        {JSON.stringify(registryPreview.changes, null, 2)}
+                      </pre>
+                      <label htmlFor="registryToken" className="text-sm">
+                        API management token
+                      </label>
+                      <select
+                        id="registryToken"
+                        className="rounded border border-border bg-muted p-2 text-sm"
+                        value={registryToken}
+                        onChange={(e) => setRegistryToken(e.target.value)}
+                      >
+                        <option value="">–</option>
+                        {data?.items
+                          .filter(
+                            (t) =>
+                              !t.revokedAt &&
+                              !t.tenantId &&
+                              t.scope === "write" &&
+                              t.permissions?.includes("api:manage"),
+                          )
+                          .map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                      </select>
+                      <Button
+                        variant="primary"
+                        disabled={!registryToken}
+                        onClick={() => void applyRegistry()}
+                      >
+                        {lang === "de" ? "Aktivieren (MFA)" : "Activate (MFA)"}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </Card>
+            <Card title={lang === "de" ? "Migrationen und Schema-Diff" : "Migrations and schema diff"}>
+              <Button
+                size="sm"
+                onClick={() =>
+                  void api<{ sql: string }>("/api/v1/admin/mcp/schema-diff")
+                    .then((r) => setDiff(r.sql))
+                    .catch(setAdminError)
+                }
+              >
+                Schema-Diff
+              </Button>
+              {diff !== null && <pre className="max-h-80 overflow-auto text-xs">{diff || "–"}</pre>}
+              <details className="mt-3">
+                <summary>
+                  {lang === "de" ? "Installierte Migrationen" : "Installed migrations"} (
+                  {administration.data.migrations.length})
+                </summary>
+                <pre className="max-h-80 overflow-auto text-xs">
+                  {JSON.stringify(administration.data.migrations, null, 2)}
+                </pre>
+              </details>
+            </Card>
+            <Card title="MCP Audit-Log">
+              <pre className="max-h-80 overflow-auto text-xs">
+                {JSON.stringify(administration.data.audit, null, 2)}
+              </pre>
+            </Card>
+          </>
+        )}
+        {oauth.data && (
+          <Card title="OAuth 2.1 · ChatGPT / Codex / Claude">
+            <p className="mb-3 text-sm text-fg-muted">
+              {lang === "de"
+                ? "Registriere einen Client mit exakter Callback-URL und minimalen Berechtigungen. Verwende die Client-ID und das einmal angezeigte Secret in der OAuth-Konfiguration."
+                : "Register a client with its exact callback URL and least-privilege scopes. Use the client ID and one-time secret in the OAuth configuration."}
+            </p>
+            <Button onClick={() => setOauthCreating(true)}>
+              {lang === "de" ? "Client registrieren" : "Register client"}
+            </Button>
+            {oauth.data.items.map((client) => (
+              <div key={client.id} className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm">
+                <strong>{client.name}</strong>
+                <CopyLine value={client.id} label={c} />
+                <span className="break-all">{client.redirectUri}</span>
+                <span>{client.permissions.join(", ")}</span>
+                {!client.revokedAt && (
+                  <Button
+                    variant="dangerSubtle"
+                    size="sm"
+                    onClick={() => {
+                      if (window.confirm(c.revokeConfirm))
+                        void api(`/api/v1/admin/mcp/oauth/clients/${client.id}`, { method: "DELETE" })
+                          .then(() => oauth.reload())
+                          .catch(setFormError);
+                    }}
+                  >
+                    {c.revoke}
+                  </Button>
+                )}
+              </div>
+            ))}
+          </Card>
+        )}
+        <Card title={lang === "de" ? "Ausstehende Freigaben" : "Pending approvals"}>
+          <Button size="sm" onClick={() => void approvals.reload()}>
+            {lang === "de" ? "Aktualisieren" : "Refresh"}
+          </Button>
+          <ErrorBanner error={formError} />
+          {approvals.data?.items.map((a) => (
+            <div key={a.id} className="mt-3 grid gap-2 rounded-lg border border-border p-3 text-sm">
+              <strong>
+                {a.tool} · {a.tokenName}
+              </strong>
+              <code className="break-all text-xs">{a.id}</code>
+              <pre className="whitespace-pre-wrap break-all text-xs">{a.preview}</pre>
+              <span>{fmtDate(a.expiresAt)}</span>
+              <Button
+                size="sm"
+                disabled={Boolean(a.approvedAt) || busy}
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      lang === "de" ? "Diese konkrete Aktion freigeben?" : "Approve this exact action?",
+                    )
+                  )
+                    return;
+                  setBusy(true);
+                  setFormError(null);
+                  void api(`/api/v1/admin/mcp/approvals/${a.id}`, { method: "POST" })
+                    .then(() => approvals.reload())
+                    .catch(setFormError)
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {a.approvedAt
+                  ? lang === "de"
+                    ? "Freigegeben"
+                    : "Approved"
+                  : lang === "de"
+                    ? "Freigeben"
+                    : "Approve"}
+              </Button>
+            </div>
+          ))}
+        </Card>
         <Card flush title={c.tokens}>
           {loading && !data ? (
             <Spinner />
@@ -215,6 +547,12 @@ export function Mcp() {
                         {t.scope === "write" ? c.write : c.read}
                       </Badge>
                       {status(t)}
+                      {t.tenantId && <Badge tone="neutral">Tenant: {t.tenantId}</Badge>}
+                      {t.permissions?.map((permission) => (
+                        <Badge key={permission} tone="neutral">
+                          {permission}
+                        </Badge>
+                      ))}
                     </div>
                     <div className="mt-0.5 text-xs text-fg-muted">
                       {c.created} {fmtDate(t.createdAt)} · {c.lastUsed}{" "}
@@ -234,6 +572,52 @@ export function Mcp() {
         </Card>
       </div>
 
+      <Modal open={oauthCreating} title="OAuth client" onClose={() => setOauthCreating(false)}>
+        <form className="grid gap-3" onSubmit={createOAuth}>
+          <ErrorBanner error={formError} />
+          <Input label={c.name} name="name" required maxLength={100} />
+          <Input label="Redirect URI" name="redirectUri" type="url" required />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confidential" defaultChecked />
+            Client secret
+          </label>
+          {scopes.data?.items.map((scope) => (
+            <label className="flex items-center gap-2 text-sm" key={scope}>
+              <input
+                type="checkbox"
+                checked={oauthScopes.includes(scope)}
+                onChange={(e) =>
+                  setOauthScopes((current) =>
+                    e.target.checked ? [...current, scope] : current.filter((p) => p !== scope),
+                  )
+                }
+              />
+              {scope}
+            </label>
+          ))}
+          <Button type="submit" variant="primary" disabled={!oauthScopes.length} loading={busy}>
+            {lang === "de" ? "Registrieren" : "Register"}
+          </Button>
+        </form>
+      </Modal>
+      <Modal
+        open={oauthCreated !== null}
+        title="OAuth client credentials"
+        onClose={() => setOauthCreated(null)}
+      >
+        {oauthCreated && (
+          <div className="grid gap-3 text-sm">
+            <span>Client ID</span>
+            <CopyLine value={oauthCreated.clientId} label={c} />
+            {oauthCreated.clientSecret && (
+              <>
+                <span>Client secret · {c.shownOnce}</span>
+                <CopyLine value={oauthCreated.clientSecret} label={c} />
+              </>
+            )}
+          </div>
+        )}
+      </Modal>
       <Modal open={creating} title={c.create} onClose={() => setCreating(false)}>
         <form className="grid gap-4" onSubmit={create}>
           <ErrorBanner error={formError} />
@@ -258,6 +642,36 @@ export function Mcp() {
               </label>
             ))}
           </fieldset>
+          <fieldset className="grid gap-2">
+            <legend className="text-sm font-medium">
+              {lang === "de" ? "Granulare Rechte (optional)" : "Granular permissions (optional)"}
+            </legend>
+            <p className="text-xs text-fg-muted">
+              {lang === "de"
+                ? "Ohne Auswahl gelten die bisherigen Rechte. Neue Schreibrechte erfordern MFA, Schreibmodus und Ablaufdatum."
+                : "No selection preserves legacy access. New write permissions require MFA, write mode and expiry."}
+            </p>
+            {scopes.data?.items.map((permission) => (
+              <label key={permission} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(permission)}
+                  onChange={(e) =>
+                    setSelected((current) =>
+                      e.target.checked ? [...current, permission] : current.filter((p) => p !== permission),
+                    )
+                  }
+                />
+                {permission}
+              </label>
+            ))}
+          </fieldset>
+          <Input
+            label={
+              lang === "de" ? "Mandanten-ID (optional, nur Leserechte)" : "Tenant ID (optional, read-only)"
+            }
+            name="tenantId"
+          />
           <Input label={c.expires} name="days" type="number" min={1} max={365} defaultValue={90} />
           <div className="flex justify-end gap-2">
             <Button onClick={() => setCreating(false)}>{c.cancel}</Button>

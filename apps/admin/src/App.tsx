@@ -135,6 +135,15 @@ export function App() {
       setRequire2fa(Boolean(status.adminRequire2fa));
       const s = await api<SessionInfo | null>("/api/auth/get-session");
       setSession(s);
+      const oauthReturn = new URLSearchParams(location.search).get("oauth_return");
+      if (
+        s?.user.role === "admin" &&
+        s.user.twoFactorEnabled &&
+        oauthReturn?.startsWith("/oauth/mcp/authorize?")
+      ) {
+        location.assign(oauthReturn);
+        return;
+      }
       if (s?.user.role === "admin") {
         api<{ modules: string[] }>("/api/v1/admin/overview")
           .then((o) => setModules(o.modules))

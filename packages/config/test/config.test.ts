@@ -37,6 +37,22 @@ describe("config", () => {
     expect(c.modules.has("tenants")).toBe(true);
   });
 
+  it("puts DB_SSL into every connection string", () => {
+    const url = (env: Record<string, string>, key: "DATABASE_URL" | "DATABASE_API_URL" = "DATABASE_URL") =>
+      loadConfig({ env: { ...base, NODE_ENV: "development", ...env } })[key];
+    expect(url({})).toBe(base.DATABASE_URL);
+    expect(url({ DB_SSL: "require" })).toBe(`${base.DATABASE_URL}?sslmode=no-verify`);
+    expect(url({ DB_SSL: "verify-full" })).toBe(`${base.DATABASE_URL}?sslmode=verify-full`);
+    expect(
+      url({ DB_SSL: "require", DATABASE_API_URL: "postgres://a:b%40c@db/x?foo=1" }, "DATABASE_API_URL"),
+    ).toBe("postgres://a:b%40c@db/x?foo=1&sslmode=no-verify");
+    // An explicit mode wins; Unix sockets have no TLS.
+    const explicit = "postgres://u:p@db/x?sslmode=verify-full";
+    expect(url({ DB_SSL: "require", DATABASE_URL: explicit })).toBe(explicit);
+    const socket = "postgres://u:p@localhost/x?host=/var/run/postgresql";
+    expect(url({ DB_SSL: "require", DATABASE_URL: socket })).toBe(socket);
+  });
+
   it("reads *_FILE secrets (Docker secrets)", () => {
     const c = loadConfig({
       env: {

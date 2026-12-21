@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.7.1] – 2026-12-21
+
+Sicherheitsupdate, allen Installationen empfohlen. 0.7.0 hatte kein eigenes Release: Wer von 0.6 kommt, erhält auch dessen Änderungen. Direkt nach dem Update `lorz backup:create` ausführen. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.1/docs/operations/upgrade.md#07--071).
+
+### Sicherheit
+
+- **2FA ließ sich mit Zugriff auf das Postfach umgehen.** Der Link aus `/auth/v1/recover`, E-Mail-Codes, Magic Links und Bestätigungslinks lieferten auch bei Konten mit TOTP eine volle Sitzung, für Plattform-Admins einschließlich Admin-API. Jetzt folgt immer die 2FA-Abfrage; unter `/auth/v1` der Fehler `mfa_verification_required`.
+- **Das allgemeine Rate-Limit griff zu spät.** Edge Functions, abgelehnte Zugangsdaten und unbekannte Pfade wurden nie begrenzt. Es läuft jetzt vor der Identitätsprüfung; Anfragen mit gültigem Service-Key sind ausgenommen.
+
+### Hinzugefügt
+
+- **`lorz backup:import <uuid|latest>`** und eine Wiederherstellungsdatei neben jedem Backup. Bisher lagen Datenschlüssel, IV und Tag nur in der gesicherten Datenbank selbst: Nach deren Verlust waren verschlüsselte Backups trotz Master-Key nicht lesbar. Vorhandene Backups erhalten die Datei mit dem nächsten Backup ([Doku](https://github.com/derlorzen/LorzoBase/blob/v0.7.1/docs/operations/backups.md#wenn-die-datenbank-verloren-ist)).
+
+### Behoben
+
+- `DB_SSL` galt nur für die Verbindungspools. Start, Bootstrap, Migrationen, Backups, Tabelleneditor, `db diff` und CLI verbanden sich ohne TLS und scheiterten an Servern, die es verlangen.
+- CORS: Schreibzugriffe mit `PUT`, `PATCH` und `DELETE` sowie Header von supabase-js (`x-supabase-api-version`, `accept-profile`, `x-retry-count`, `x-upsert` …) scheiterten im Browser an der Preflight-Prüfung. Für Origins aus `CORS_ORIGINS` werden jetzt alle Methoden der API und die angefragten Header bestätigt.
+
+## [0.7.0] – 2026-12-10
+
+- MCP-Administration: granulare Berechtigungen und instanz-/mandantengebundene Tokens, Browser-Freigaben, OAuth 2.1 mit PKCE und rotierenden Tokens, persistente Registry-Revisionen, strukturierte und freigegebene SQL-Dateimigrationen mit Prüfsummen, Backup-Prüfung und isolierter Validierung, wiederaufnehmbare Releases, Secret-Verwaltung, versionierte eingeschränkte Function-Deployments, Konfigurationsrevisionen und getrennte Recovery-Datenbanken. Die Admin-Oberfläche bietet Werkzeugkatalog, Registry-Editor, Schema-Diff und Audit-Ansicht. Neue Schreibfunktionen bleiben explizit freizuschalten; kein Restore über die laufende Produktionsdatenbank.
+- Sicherheitskorrektur: Die Inspektionsrolle erhält keinen Zugriff auf die internen Supabase-Kompatibilitätsschemas Vault, net und cron mehr.
+
 ### Hinzugefügt
 
 - **Modul `notify` (opt-in): Web Push und App-Mails** – `lorz.send_push`, `lorz.send_mail` und `lorz.send_mail_to_user` aus SQL, Functions oder Triggern. Eine gemeinsame Warteschlange, transaktional (Rollback sendet nichts), per `NOTIFY` geweckt statt gepollt, über alle Instanzen genau einmal, Wiederholungen mit Backoff, Zeitplanung (`p_send_at`) und Deduplizierung (`p_dedupe_key`). Push an alle Geräte eines Benutzers nach RFC 8291/8292, ohne zusätzliche Abhängigkeit und gegen die RFC-Testvektoren geprüft; VAPID-Schlüssel werden erzeugt und mit dem Master-Key versiegelt; abgelaufene Geräte werden entfernt; nur bekannte Push-Dienste (kein SSRF). Browser-Seite im SDK: `client.push.subscribe`, `unsubscribe`, `devices`; `lorz push:keys`. App-Mails nutzen Versand, Zustellprotokoll und Sperrliste der Plattform. Ersetzt den Eigenbau (Abo-Tabellen, Schlüssel, Versand-Functions, Retry, Cron) der geprüften Apps ([Doku](docs/modules/notify.md)).

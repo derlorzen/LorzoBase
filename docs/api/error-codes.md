@@ -41,3 +41,7 @@ Unter `/rest/v1` ist das Format `{ code, message, details, hint }` (wie PostgRES
 ## Supabase-Auth-Kompatibilität (`/auth/v1`)
 
 `{ code, error_code, msg }` mit `invalid_credentials`, `email_not_confirmed`, `user_already_exists`, `weak_password`, `over_request_rate_limit`, `user_banned`, `signup_disabled`, `refresh_token_not_found`, `mfa_verification_required`, `bad_jwt`, `no_api_key`.
+
+### Administrative MCP API
+
+`POST /mcp` uses the scoped bearer or OAuth credential. Browser-only admin routes under `/api/v1/admin/mcp/administration`, `/schema-diff`, `/registry/preview`, `/registry/apply`, `/tokens`, `/approvals` and `/oauth/clients` are described in [MCP](../modules/mcp.md). Registry activation requires an MFA browser session, an active scoped token, exact revision and preview checksum. Stale revisions and changed checksums return `CONFLICT`; absent permissions return `FORBIDDEN`. MCP tool errors are returned as tool results with `isError` and a structured error code, not as successful changes.

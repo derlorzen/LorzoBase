@@ -29,6 +29,10 @@ export interface TableExposure {
 
 export interface RpcExposure {
   name: string;
+  /** Explicit input argument types (PostgreSQL format_type); overloaded RPCs remain unsupported. */
+  argumentTypes?: string[];
+  /** Only a verified service-role principal may invoke this RPC. Requires POST and restrictive SQL grants. */
+  serviceRoleOnly?: boolean;
   schema?: string;
   anonymous?: boolean;
   /** Allow GET for STABLE/IMMUTABLE functions (default true). */

@@ -10,7 +10,7 @@ Für Wiederherstellung auf eine bestimmte Minute (Point-in-Time-Recovery) siehe 
 2. `pg_dump --snapshot=…` sichert exakt denselben Stand – Zeilenzahlen, Dateiliste und Dump passen zusammen. Die Verbindung nutzt `DATABASE_URL`; das Passwort wird über `PGPASSWORD` übergeben, nie auf der Kommandozeile (nicht in `ps` sichtbar) und nie geloggt.
 3. **Prüfung**: `pg_restore --list` muss das Archiv lesen können; Anzahl der Einträge und PostgreSQL-Version werden gespeichert.
 4. **Verschlüsselung** (Standard, sobald `LORZ_MASTER_KEYS` gesetzt ist): AES-256-GCM mit eigenem Datenschlüssel, der mit dem Master-Key verpackt wird – wie bei Storage und Secrets.
-5. SHA-256 und Größe werden in `lorz.backups` vermerkt, dann wird die Datei abgelegt (Schlüssel `_backups/db/<uuid>`).
+5. Die Datei wird abgelegt (Schlüssel `_backups/db/<uuid>`); SHA-256 und Größe stehen in `lorz.backups` und in einer **Wiederherstellungsdatei** daneben (`_backups/recovery/<uuid>`, die neueste zusätzlich unter `_backups/recovery/00000000-0000-0000-0000-000000000000`). Sie enthält alles, was ohne die ursprüngliche Datenbank zum Entschlüsseln und Zurückspielen nötig ist, aber keine Geheimnisse: Der Datenschlüssel ist mit dem Master-Key verpackt.
 6. **Dateien** (`BACKUP_FILES`, Standard an): Jede Datei aus dem Manifest wird in den Backup-Speicher kopiert (`_bfiles/<treiber>/<uuid>`) – **inkrementell**: Storage-Schlüssel ändern sich nie (jeder Upload schreibt einen neuen), deshalb wird jede Datei nur einmal kopiert und von allen Backups geteilt, die sie enthalten. Verschlüsselte Dateien bleiben verschlüsselt; die Schlüssel stecken im Datenbank-Dump.
 7. **Aufbewahrung**: nur die neuesten `BACKUP_KEEP` erfolgreichen Backups bleiben erhalten. Kopien von Dateien, die kein verbleibendes Backup mehr enthält, werden gelöscht.
 
@@ -54,6 +54,24 @@ lorz backup:restore-files <id>           # kopiert nur fehlende Dateien zurück
 Ein Restore in die **laufende** Datenbank wird verweigert. Nur mit gestopptem Server und `--overwrite-current --clean` möglich. Der Restore läuft in einer einzigen Transaktion: Bei einem Fehler bleibt die Zieldatenbank unverändert.
 
 Wiederherstellungen gibt es bewusst nicht über die Web-Oberfläche.
+
+### Wenn die Datenbank verloren ist
+
+Nötig sind nur der Backup-Speicher und die `.env`, vor allem `LORZ_MASTER_KEYS`, `LORZ_DB_ROLE_SECRET`, `AUTH_SECRET`, `BACKUP_*` und die Zugangsdaten des Speichers. **Die `.env` deshalb getrennt vom Server aufbewahren.** Der Datenbankname (bzw. `LORZ_DB_ROLE_PREFIX`) muss gleich bleiben, weil die Rollen danach heißen.
+
+```bash
+# 1. LorzoBase mit leerer Datenbank und alter .env einmal starten (legt Rollen und Tabellen an), dann:
+lorz backup:import latest                # oder die UUID aus _backups/db/<uuid>
+lorz backup:verify <id>
+# 2. In eine zweite, leere Datenbank zurückspielen:
+createdb lorzobase_restore
+lorz backup:restore <id> --target postgres://user:pass@host:5432/lorzobase_restore
+# 3. DATABASE_URL auf lorzobase_restore umstellen und LORZ_DB_ROLE_PREFIX auf den alten Präfix setzen, dann:
+lorz backup:import latest                # der zurückgespielte Katalog kennt dieses Backup noch nicht als fertig
+lorz backup:restore-files <id>
+```
+
+Backups aus Versionen vor dieser Änderung erhalten ihre Wiederherstellungsdatei automatisch mit dem nächsten erfolgreichen Backup. Am besten direkt nach dem Update eines anstoßen.
 
 ## Restore-Test
 

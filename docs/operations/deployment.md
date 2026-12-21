@@ -83,3 +83,7 @@ API-Instanzen sind zustandslos (Sessions, Rate-Limits von Better Auth, Jobs und 
 ## Ressourcen-Richtwerte (gemessen, siehe benchmarks/)
 
 App-Container im Leerlauf 40 MiB (cgroup) bzw. ~105 MB RSS; unter Last mit 1.000 parallelen Verbindungen max. ~166 MB RSS. PostgreSQL mit `shared_buffers=128MB`. Damit passt die Minimalinstallation in **512 MB – 1 GB RAM**.
+
+### Optional administrative MCP
+
+Expose `/mcp` only over HTTPS, enable the `mcp` module explicitly, and configure least-privilege tokens from the MFA-enabled admin browser. Enable additional SQL-file migration, OAuth, managed-function and config features separately as documented in [MCP](../modules/mcp.md). Provision a dedicated non-privileged SQL migration login; do not reuse the owner or superuser connection. Managed native functions and staged config require coordinated restarts. Recovery restores a disconnected database and does not switch production traffic.
