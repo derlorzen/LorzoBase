@@ -1,4 +1,4 @@
-import { CLIENT_IP_HEADER, headersFrom, type LorzAuth } from "@lorzobase/auth";
+import { CLIENT_IP_HEADER, headersFrom, type LorzAuth, TWO_FACTOR_REDIRECT_PARAM } from "@lorzobase/auth";
 import { type Logger, safeEqual } from "@lorzobase/core";
 import { type DataEngine, registerDataRoutes } from "@lorzobase/data-api";
 import type {} from "@lorzobase/http";
@@ -93,6 +93,9 @@ export function userJson(s: UserRow, pending?: { email: string; sentAt: Date } |
     ...(banned ? { banned_until: s.ban_expires ? new Date(s.ban_expires).toISOString() : "infinity" } : {}),
   };
 }
+
+/** GoTrue has no equivalent for TOTP challenges here: the second factor is handled by /api/auth. */
+const MFA_REQUIRED = "two-factor verification required; use /api/auth";
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
 
@@ -259,12 +262,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
             headers: forwardHeaders(req),
           })) as { token?: string | null; twoFactorRedirect?: boolean };
           if (res.twoFactorRedirect) {
-            return gotrueError(
-              reply,
-              403,
-              "mfa_verification_required",
-              "two-factor verification required; use /api/auth",
-            );
+            return gotrueError(reply, 403, "mfa_verification_required", MFA_REQUIRED);
           }
           const s = res.token ? await sessions.byToken(res.token) : null;
           if (!s) return gotrueError(reply, 400, "invalid_credentials", "invalid login credentials");
@@ -473,7 +471,8 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
         const res = (await auth.api.signInEmailOTP({
           body: { email: body.email.trim().toLowerCase(), otp: body.token },
           headers: forwardHeaders(req),
-        })) as { token?: string };
+        })) as { token?: string; twoFactorRedirect?: boolean };
+        if (res?.twoFactorRedirect) return gotrueError(reply, 403, "mfa_verification_required", MFA_REQUIRED);
         const s = res?.token ? await sessions.byToken(res.token) : null;
         if (!s) return gotrueError(reply, 403, "otp_expired", "token has expired or is invalid");
         return reply.send(await sessionPayload(s));
@@ -526,6 +525,8 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
         return fail("validation_failed", "Verify requires a verification type");
       if (q.error || (q.flow_id && flow?.type !== type))
         return fail("otp_expired", "Email link is invalid or has expired");
+      // The mailbox alone must never replace the second factor.
+      if (q[TWO_FACTOR_REDIRECT_PARAM]) return fail("mfa_verification_required", MFA_REQUIRED);
       const ctx = await auth.$context;
       let sessionToken: string | null = null;
       try {
@@ -535,6 +536,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
             ? await ctx.internalAdapter.consumeVerificationValue(`reset-password:${q.token}`)
             : null;
           if (row) {
+            if ((await sessions.user(row.value))?.mfa) return fail("mfa_verification_required", MFA_REQUIRED);
             await ctx.internalAdapter.updateUser(row.value, { emailVerified: true });
             sessionToken = (await ctx.internalAdapter.createSession(row.value))?.token ?? null;
           }
@@ -564,6 +566,9 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
               emailVerified: true,
               ...(deps.features?.anonymous ? { isAnonymous: false } : {}),
             });
+            // The new address is confirmed, but signing in still needs the second factor.
+            if ((await sessions.user(change.userId))?.mfa)
+              return fail("mfa_verification_required", `email address changed; ${MFA_REQUIRED}`);
             sessionToken = (await ctx.internalAdapter.createSession(change.userId))?.token ?? null;
           }
         }
