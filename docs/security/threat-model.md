@@ -65,7 +65,7 @@ TB1 Internet → API · TB2 API → Datenbank (Rollenwechsel pro Transaktion) ·
 | T27 | S      | Gefälschte Webhooks                        | HMAC über den Roh-Body, konstante Vergleichszeit                                                                               | `functions.test.ts`                          |
 | T28 | I      | Datenleck über Realtime                    | Kanalrechte bei Abo und minütlich; Row-Change-Events enthalten nur IDs                                                         | `realtime.test.ts`                           |
 
-### Ergänzungen nach 0.7
+### Ergänzungen 0.7.1
 
 | #   | STRIDE | Bedrohung                                             | Gegenmaßnahme (implementiert)                                                                | Test                       |
 | --- | ------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- |

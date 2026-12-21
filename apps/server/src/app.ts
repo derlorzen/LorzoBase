@@ -78,7 +78,7 @@ import { setupChecks } from "./setup-checks";
 
 export { type AppModule, defineModule, type ModuleContext } from "./project";
 
-export const VERSION = "0.7.0";
+export const VERSION = "0.7.1";
 
 export interface BuildOptions {
   logger?: Logger;

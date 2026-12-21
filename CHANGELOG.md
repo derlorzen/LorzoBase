@@ -4,7 +4,9 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
-Hinweise zum Update: [Updates](docs/operations/upgrade.md#07--nächste-version).
+## [0.7.1] – 2026-12-21
+
+Sicherheitsupdate, allen Installationen empfohlen. 0.7.0 hatte kein eigenes Release: Wer von 0.6 kommt, erhält auch dessen Änderungen. Direkt nach dem Update `lorz backup:create` ausführen. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.1/docs/operations/upgrade.md#07--071).
 
 ### Sicherheit
 
@@ -13,7 +15,7 @@ Hinweise zum Update: [Updates](docs/operations/upgrade.md#07--nächste-version).
 
 ### Hinzugefügt
 
-- **`lorz backup:import <uuid|latest>`** und eine Wiederherstellungsdatei neben jedem Backup. Bisher lagen Datenschlüssel, IV und Tag nur in der gesicherten Datenbank selbst: Nach deren Verlust waren verschlüsselte Backups trotz Master-Key nicht lesbar. Vorhandene Backups erhalten die Datei mit dem nächsten Backup ([Doku](docs/operations/backups.md#wenn-die-datenbank-verloren-ist)).
+- **`lorz backup:import <uuid|latest>`** und eine Wiederherstellungsdatei neben jedem Backup. Bisher lagen Datenschlüssel, IV und Tag nur in der gesicherten Datenbank selbst: Nach deren Verlust waren verschlüsselte Backups trotz Master-Key nicht lesbar. Vorhandene Backups erhalten die Datei mit dem nächsten Backup ([Doku](https://github.com/derlorzen/LorzoBase/blob/v0.7.1/docs/operations/backups.md#wenn-die-datenbank-verloren-ist)).
 
 ### Behoben
 
