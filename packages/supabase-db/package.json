@@ -12,6 +12,6 @@
     "@lorzobase/database": "workspace:*",
     "pg": "8.23.1",
     "@lorzobase/functions": "workspace:*",
-    "cron-parser": "5.10.6"
+    "cron-parser": "5.10.7"
   }
 }
