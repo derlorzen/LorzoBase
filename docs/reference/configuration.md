@@ -49,7 +49,7 @@ Module (`LORZ_MODULES`): `auth`, `tenants`, `data-api`, `jobs`, `mail`, `supabas
 | `DB_SERVICE_POOL_MAX` | Zahl | `3` | Verbindungen der Service-Rolle pro Prozess. |
 | `DB_STATEMENT_TIMEOUT_MS` | Zahl | `15000` | Abbruch einzelner SQL-Anweisungen nach dieser Zeit. |
 | `DB_IDLE_TIMEOUT_MS` | Zahl | `30000` | Ungenutzte Verbindungen werden danach geschlossen. |
-| `DB_SSL` | `disable`, `require`, `verify-full` | `disable` | TLS zur Datenbank; `verify-full` prüft auch das Zertifikat. |
+| `DB_SSL` | `disable`, `require`, `verify-full` | `disable` | TLS für alle Datenbankverbindungen, auch Migrationen und Backups; `verify-full` prüft auch das Zertifikat (private CA über `NODE_EXTRA_CA_CERTS`). Ein `sslmode` in der URL hat Vorrang. |
 
 ## Anmeldung
 

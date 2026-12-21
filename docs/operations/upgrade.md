@@ -9,6 +9,15 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## 0.7 → nächste Version
+
+| Punkt          | Was tun                                                                                                                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Backups**    | Direkt nach dem Update `lorz backup:create` ausführen. Damit bekommen auch vorhandene Backups ihre Wiederherstellungsdatei. Ohne sie lassen sich verschlüsselte Backups nach Verlust der Datenbank nicht öffnen.                                 |
+| **2FA**        | Konten mit TOTP bekommen per Mail-Link oder Mail-Code keine Sitzung mehr, sondern die 2FA-Abfrage bzw. `mfa_verification_required` ([Auth](../modules/auth.md)). Apps mit supabase-js sollten diesen Fehlercode anzeigen.                        |
+| **Rate-Limit** | `RATE_LIMIT_PER_MINUTE` gilt jetzt auch für Edge Functions, abgelehnte Zugangsdaten und unbekannte Pfade. Bei viel Webhook-Verkehr von einer Adresse den Wert prüfen und `TRUST_PROXY` richtig setzen. Aufrufe mit Service-Key sind ausgenommen. |
+| **`DB_SSL`**   | Gilt jetzt für alle Verbindungen. Bei `verify-full` mit privater CA `NODE_EXTRA_CA_CERTS` setzen.                                                                                                                                                |
+
 ## Kommende MCP-Erweiterung (noch nicht veröffentlicht)
 
 Vor einem Update ein verifiziertes Backup erstellen. Bei aktiviertem MCP werden neue additive Migrationen für Registry, Bestätigungen und Migrationsherkunft installiert. Legacy-Tokens erhalten keine neuen privilegierten Rechte; neue granulare Schreibrechte benötigen MFA, Ablaufdatum und Browser-Freigabe. Die persistente Registry bleibt nach Dateiänderungen maßgeblich; `baselineChanged` meldet Abweichungen. Die Inspektionsrolle verliert versehentlich gewährte Rechte auf Vault, net und cron. Bestehende Anwendungsrollen bleiben unverändert. Kein Downgrade auf ein Image ohne diese Migrationen ohne vorherige Wiederherstellung des Update-Backups.

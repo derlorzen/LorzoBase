@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+Hinweise zum Update: [Updates](docs/operations/upgrade.md#07--nächste-version).
+
+### Sicherheit
+
+- **2FA ließ sich mit Zugriff auf das Postfach umgehen.** Der Link aus `/auth/v1/recover`, E-Mail-Codes, Magic Links und Bestätigungslinks lieferten auch bei Konten mit TOTP eine volle Sitzung, für Plattform-Admins einschließlich Admin-API. Jetzt folgt immer die 2FA-Abfrage; unter `/auth/v1` der Fehler `mfa_verification_required`.
+- **Das allgemeine Rate-Limit griff zu spät.** Edge Functions, abgelehnte Zugangsdaten und unbekannte Pfade wurden nie begrenzt. Es läuft jetzt vor der Identitätsprüfung; Anfragen mit gültigem Service-Key sind ausgenommen.
+
+### Hinzugefügt
+
+- **`lorz backup:import <uuid|latest>`** und eine Wiederherstellungsdatei neben jedem Backup. Bisher lagen Datenschlüssel, IV und Tag nur in der gesicherten Datenbank selbst: Nach deren Verlust waren verschlüsselte Backups trotz Master-Key nicht lesbar. Vorhandene Backups erhalten die Datei mit dem nächsten Backup ([Doku](docs/operations/backups.md#wenn-die-datenbank-verloren-ist)).
+
+### Behoben
+
+- `DB_SSL` galt nur für die Verbindungspools. Start, Bootstrap, Migrationen, Backups, Tabelleneditor, `db diff` und CLI verbanden sich ohne TLS und scheiterten an Servern, die es verlangen.
+- CORS: Schreibzugriffe mit `PUT`, `PATCH` und `DELETE` sowie Header von supabase-js (`x-supabase-api-version`, `accept-profile`, `x-retry-count`, `x-upsert` …) scheiterten im Browser an der Preflight-Prüfung. Für Origins aus `CORS_ORIGINS` werden jetzt alle Methoden der API und die angefragten Header bestätigt.
+
 ## [0.7.0] – 2026-12-10
 
 - MCP-Administration: granulare Berechtigungen und instanz-/mandantengebundene Tokens, Browser-Freigaben, OAuth 2.1 mit PKCE und rotierenden Tokens, persistente Registry-Revisionen, strukturierte und freigegebene SQL-Dateimigrationen mit Prüfsummen, Backup-Prüfung und isolierter Validierung, wiederaufnehmbare Releases, Secret-Verwaltung, versionierte eingeschränkte Function-Deployments, Konfigurationsrevisionen und getrennte Recovery-Datenbanken. Die Admin-Oberfläche bietet Werkzeugkatalog, Registry-Editor, Schema-Diff und Audit-Ansicht. Neue Schreibfunktionen bleiben explizit freizuschalten; kein Restore über die laufende Produktionsdatenbank.

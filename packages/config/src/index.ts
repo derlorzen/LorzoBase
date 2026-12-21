@@ -488,6 +488,34 @@ function defaultRolePrefix(databaseUrl: string): string {
   }
 }
 
+const CONNECTION_KEYS = [
+  "DATABASE_URL",
+  "DATABASE_API_URL",
+  "DATABASE_AUTH_URL",
+  "DATABASE_SERVICE_URL",
+  "DATABASE_INSPECT_URL",
+  "MCP_SQL_MIGRATION_URL",
+] as const;
+
+/**
+ * Puts DB_SSL into the connection string itself, so that every connection made with it uses TLS:
+ * pools, but also migrations, backups, schema diff and CLI commands. An explicit `sslmode` in
+ * the URL wins; Unix sockets have no TLS.
+ */
+export function withSslMode(url: string, mode: "disable" | "require" | "verify-full"): string {
+  if (mode === "disable") return url;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return url; // Reported by the connection attempt, which masks the value.
+  }
+  if (u.searchParams.has("sslmode") || u.searchParams.get("host")?.startsWith("/")) return url;
+  // node-postgres: "no-verify" encrypts without checking the certificate (libpq calls it "require").
+  u.searchParams.set("sslmode", mode === "require" ? "no-verify" : mode);
+  return u.toString();
+}
+
 export function loadConfig(options: LoadConfigOptions = {}): LorzConfig {
   const env = options.env ?? process.env;
   const readFile = options.readFile ?? ((p: string) => readFileSync(p, "utf8"));
@@ -511,6 +539,10 @@ export function loadConfig(options: LoadConfigOptions = {}): LorzConfig {
     );
   }
   const raw = parsed.data;
+  for (const key of CONNECTION_KEYS) {
+    const url = raw[key];
+    if (url) raw[key] = withSslMode(url, raw.DB_SSL);
+  }
   const { LORZ_MODULES, TRUST_PROXY, LORZ_DB_ROLE_PREFIX, ...rest } = raw;
   return {
     ...rest,

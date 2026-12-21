@@ -49,7 +49,7 @@ import {
 import { AccessTokens, RedirectPolicy, registerCompatRoutes, SessionStore } from "@lorzobase/supabase-compat";
 import { CronRunner, EdgeFunctions, NetWorker, PostgresChanges } from "@lorzobase/supabase-db";
 import { registerTenantRoutes } from "@lorzobase/tenants";
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import {
   hasZodFastifySchemaValidationErrors,
   jsonSchemaTransform,
@@ -495,6 +495,18 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
       done(null, body),
     );
   }
+  // Supabase service keys only count with the module supabase-db (role service_role).
+  const serviceRoleKeys = cfg.modules.has("supabase-db") ? cfg.COMPAT_SERVICE_ROLE_KEYS : [];
+  if (serviceRoleKeys.some((k) => k.length < 32))
+    throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
+  const hasServiceKey = (req: FastifyRequest) => {
+    const { authorization, apikey } = req.headers;
+    const sent = [authorization?.startsWith("Bearer ") ? authorization.slice(7).trim() : "", apikey];
+    return sent.some(
+      (v) => typeof v === "string" && v !== "" && serviceRoleKeys.some((k) => safeEqual(k, v)),
+    );
+  };
+
   app.decorate("lorzPolicy", { adminRequire2fa: cfg.AUTH_ADMIN_REQUIRE_2FA ?? cfg.isProduction });
   app.decorateRequest("principal", null as never);
   app.decorateRequest("authMethod", "none");
@@ -522,25 +534,44 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
   await app.register(import("@fastify/cors"), {
     origin: cfg.CORS_ORIGINS.length ? cfg.CORS_ORIGINS : false,
     credentials: true,
-    allowedHeaders: [
-      "authorization",
-      "content-type",
-      "apikey",
-      "prefer",
-      "x-lorz-tenant",
-      "x-client-info",
-      "range",
-    ],
-    exposedHeaders: ["content-range", "x-next-cursor", "x-request-id"],
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+    // No allowedHeaders: the requested ones are confirmed. Only origins from CORS_ORIGINS get an
+    // answer at all, and a fixed list breaks browsers whenever supabase-js adds a header
+    // (x-supabase-api-version, accept-profile, x-retry-count, x-upsert, …).
+    exposedHeaders: ["content-range", "x-next-cursor", "x-request-id", "retry-after"],
     maxAge: 600,
   });
   if (cfg.RATE_LIMIT_PER_MINUTE > 0) {
+    // Routes may set stricter limits (config.rateLimit). The general limit is an application
+    // hook that runs before everything below: route-level hooks would only run after identity
+    // resolution and would never see edge functions, rejected credentials or unknown paths.
     await app.register(import("@fastify/rate-limit"), {
-      global: true,
+      global: false,
+      timeWindow: "1 minute",
+      keyGenerator: (req) => req.ip,
+    });
+    const check = app.createRateLimit({
       max: cfg.RATE_LIMIT_PER_MINUTE,
       timeWindow: "1 minute",
       keyGenerator: (req) => req.ip,
-      allowList: (req) => req.url.startsWith("/health"),
+      // Server code with the service key (e.g. pg_net calling edge functions) is not limited.
+      allowList: (req) => req.url.startsWith("/health") || hasServiceKey(req),
+    });
+    app.addHook("onRequest", async (req, reply) => {
+      const r = await check(req);
+      if (r.isAllowed) return;
+      reply
+        .header("x-ratelimit-limit", r.max)
+        .header("x-ratelimit-remaining", r.remaining)
+        .header("x-ratelimit-reset", r.ttlInSeconds);
+      if (!r.isExceeded) return;
+      req.principal = { type: "anonymous" };
+      return reply
+        .header("retry-after", r.ttlInSeconds)
+        .status(429)
+        .send(
+          new LorzError("RATE_LIMITED", `Rate limit exceeded, retry in ${r.ttlInSeconds} seconds`).toJSON(),
+        );
     });
   }
 
@@ -630,11 +661,6 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
           ssl: sslOption(cfg.DB_SSL),
         })
       : null;
-
-  // Supabase service keys only count with the module supabase-db (role service_role).
-  const serviceRoleKeys = cfg.modules.has("supabase-db") ? cfg.COMPAT_SERVICE_ROLE_KEYS : [];
-  if (serviceRoleKeys.some((k) => k.length < 32))
-    throw new Error("COMPAT_SERVICE_ROLE_KEYS: each key needs at least 32 characters");
 
   // Module supabase-db: unmodified Supabase Edge Functions in Deno (only with a functions dir).
   const trustedOrigins = new Set([new URL(cfg.PUBLIC_URL).origin, ...cfg.CORS_ORIGINS]);

@@ -75,7 +75,8 @@ export const DESCRIPTIONS: Record<string, string> = {
   DB_SERVICE_POOL_MAX: "Verbindungen der Service-Rolle pro Prozess.",
   DB_STATEMENT_TIMEOUT_MS: "Abbruch einzelner SQL-Anweisungen nach dieser Zeit.",
   DB_IDLE_TIMEOUT_MS: "Ungenutzte Verbindungen werden danach geschlossen.",
-  DB_SSL: "TLS zur Datenbank; `verify-full` prüft auch das Zertifikat.",
+  DB_SSL:
+    "TLS für alle Datenbankverbindungen, auch Migrationen und Backups; `verify-full` prüft auch das Zertifikat (private CA über `NODE_EXTRA_CA_CERTS`). Ein `sslmode` in der URL hat Vorrang.",
   AUTH_SECRET: "Schlüssel für Sitzungen und Tokens (mind. 32 Zeichen). Ändern meldet alle ab.",
   AUTH_REQUIRE_EMAIL_VERIFICATION: "Anmeldung erst nach bestätigter E-Mail-Adresse.",
   AUTH_ALLOW_SIGNUP: "Selbstregistrierung erlauben (sonst nur per Einladung oder Admin).",

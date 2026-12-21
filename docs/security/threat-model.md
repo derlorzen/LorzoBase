@@ -65,11 +65,19 @@ TB1 Internet → API · TB2 API → Datenbank (Rollenwechsel pro Transaktion) ·
 | T27 | S      | Gefälschte Webhooks                        | HMAC über den Roh-Body, konstante Vergleichszeit                                                                               | `functions.test.ts`                          |
 | T28 | I      | Datenleck über Realtime                    | Kanalrechte bei Abo und minütlich; Row-Change-Events enthalten nur IDs                                                         | `realtime.test.ts`                           |
 
+### Ergänzungen nach 0.7
+
+| #   | STRIDE | Bedrohung                                             | Gegenmaßnahme (implementiert)                                                                | Test                       |
+| --- | ------ | ----------------------------------------------------- | -------------------------------------------------------------------------------------------- | -------------------------- |
+| T29 | S/E    | Übernommenes Postfach umgeht TOTP                     | Mail-Link und Mail-Code führen bei Konten mit TOTP nur zur 2FA-Abfrage, nie zu einer Sitzung | `two-factor-mail.test.ts`  |
+| T30 | D/S    | Raten von Zugangsdaten und Überlast an Edge Functions | allgemeines Limit pro IP vor Identitätsprüfung und Edge Functions                            | `request-limits.test.ts`   |
+| T31 | D      | Verschlüsselte Backups nach Datenbankverlust wertlos  | Wiederherstellungsdatei neben jedem Backup, Datenschlüssel mit Master-Key verpackt           | `backups-recovery.test.ts` |
+
 ## 5. Bekannte Restrisiken / offene Punkte
 
 | Risiko                                                               | Bewertung                         | Geplante Maßnahme                                                                     |
 | -------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
-| Plattform-Admins ohne erzwungene 2FA                                 | mittel                            | Konfigurationsoption `ADMIN_REQUIRE_2FA` (Phase 1.x)                                  |
+| Anmeldung über Google/OIDC fragt TOTP nicht ab                       | niedrig–mittel                    | zweiter Faktor beim Anbieter erzwingen; ggf. Bestätigung pro Sitzung speichern        |
 | `list-sessions` (Better Auth) liefert Session-Tokens an Browser-JS   | niedrig (CSP mindert XSS)         | Upstream-Option prüfen / Proxy-Endpunkt ohne Token                                    |
 | Sign-up kann existierende E-Mails offenlegen (`USER_ALREADY_EXISTS`) | niedrig–mittel                    | Verhalten von Better Auth mit Verifizierungspflicht prüfen; ggf. einheitliche Antwort |
 | Rate-Limit der Kompat-Auth-Endpunkte nur pro Instanz                 | niedrig (DB-Sperre greift global) | gemeinsamer Store über PostgreSQL                                                     |
