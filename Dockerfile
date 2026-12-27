@@ -2,13 +2,17 @@
 # LorzoBase – single application container (API, workers, admin UI).
 # Multi-arch: linux/amd64, linux/arm64 (e.g. Oracle Ampere A1).
 
-ARG NODE_IMAGE=node:22-alpine
+# Runtime: Debian (glibc). The same bundle handles clearly more requests per second than on
+# Alpine (musl), see benchmarks/README.md; Deno and sharp ship their main builds for glibc.
+ARG NODE_IMAGE=node:22-trixie-slim
+# Build stage only: nothing linked against its libc ends up in the runtime image.
+ARG BUILD_IMAGE=node:22-alpine
 # pg_dump/pg_restore for backups; must be >= the PostgreSQL server major version.
-ARG PG_CLIENT=postgresql17-client
+ARG PG_MAJOR=17
 
 # The build output is plain JavaScript (no native modules in the bundle), so it is built
 # once on the build host's own architecture – no QEMU emulation for the heavy steps.
-FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM ${BUILD_IMAGE} AS build
 WORKDIR /src
 RUN corepack enable && corepack prepare pnpm@10.28.0 --activate
 COPY . .
@@ -20,7 +24,7 @@ RUN pnpm install --frozen-lockfile \
 ARG TARGETARCH
 ARG SHARP_VERSION=0.35.5
 RUN mkdir -p /sharp && cd /sharp && echo '{"private":true}' > package.json \
- && npm install --omit=dev --no-audit --no-fund --os=linux --libc=musl \
+ && npm install --omit=dev --no-audit --no-fund --os=linux --libc=glibc \
       --cpu="$(if [ "$TARGETARCH" = "arm64" ]; then echo arm64; else echo x64; fi)" "sharp@${SHARP_VERSION}"
 # Deno for Supabase Edge Functions (module supabase-db). Only runs when LORZ_EDGE_FUNCTIONS_DIR
 # is set. Official build for the *target* platform, verified against the published checksum.
@@ -33,14 +37,14 @@ RUN mkdir -p /deno && cd /deno \
  && echo "${sum}  deno.zip" | sha256sum -c - \
  && unzip -q deno.zip && rm deno.zip && chmod 0755 deno
 
-# glibc for Deno (its official build is linked against glibc). Only files are copied from this
-# stage – no commands run in it, so cross-builds need no emulation here.
-FROM debian:bookworm-slim AS glibc
-
 FROM ${NODE_IMAGE} AS runtime
-ARG PG_CLIENT
-RUN apk add --no-cache ${PG_CLIENT}
-ENV NODE_ENV=production \
+ARG PG_MAJOR
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates "postgresql-client-${PG_MAJOR}" \
+ && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log
+# The client tools directly instead of Debian's Perl wrapper in /usr/bin.
+ENV PATH=/usr/lib/postgresql/${PG_MAJOR}/bin:$PATH \
+    NODE_ENV=production \
     LORZ_MIGRATIONS_ROOT=/app/migrations \
     LORZ_ADMIN_DIR=/app/admin \
     EDGE_FUNCTIONS_CACHE_DIR=/data/deno \
@@ -52,15 +56,9 @@ COPY --from=build --chown=node:node /src/apps/server/dist/ /app/
 COPY --from=build --chown=node:node /src/apps/admin/dist/ /app/admin/
 COPY --from=build /sharp/node_modules/ /app/node_modules/
 COPY --from=build /src/LICENSE /app/LICENSE
-# Deno with the glibc runtime at glibc's own paths (unused by Alpine's musl, so no conflicts).
 COPY --from=build /deno/deno /usr/local/bin/deno
-COPY --from=glibc /usr/lib/*-linux-gnu/libc.so.6 /usr/lib/*-linux-gnu/libm.so.6 /usr/lib/*-linux-gnu/libgcc_s.so.1 \
-     /usr/lib/*-linux-gnu/libdl.so.2 /usr/lib/*-linux-gnu/libpthread.so.0 /usr/lib/*-linux-gnu/librt.so.1 \
-     /usr/lib/*-linux-gnu/ld-linux-*.so.* /opt/glibc/
-RUN triplet="$(uname -m)-linux-gnu" && mkdir -p "/lib/$triplet" && mv /opt/glibc/* "/lib/$triplet/" && rmdir /opt/glibc \
- && if [ "$(uname -m)" = "x86_64" ]; then mkdir -p /lib64 && ln -sf "/lib/$triplet/ld-linux-x86-64.so.2" /lib64/; \
-    else ln -sf "/lib/$triplet/ld-linux-aarch64.so.1" /lib/; fi \
- && deno --version
+# Fails the build if a native part does not fit the target platform.
+RUN deno --version && pg_dump --version && node -e "require('sharp')"
 # Writable data directory (mounted as volume): local storage and upload temp files.
 RUN mkdir -p /data/storage /data/tmp /data/backups /data/deno /app/functions && chown -R node:node /data
 USER node
