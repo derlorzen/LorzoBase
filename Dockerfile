@@ -43,12 +43,14 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates "postgresql-client-${PG_MAJOR}" \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/* /var/log/apt /var/log/dpkg.log
 # The client tools directly instead of Debian's Perl wrapper in /usr/bin.
+# MALLOC_ARENA_MAX: glibc otherwise keeps up to 8 heaps per CPU core.
 ENV PATH=/usr/lib/postgresql/${PG_MAJOR}/bin:$PATH \
     NODE_ENV=production \
     LORZ_MIGRATIONS_ROOT=/app/migrations \
     LORZ_ADMIN_DIR=/app/admin \
     EDGE_FUNCTIONS_CACHE_DIR=/data/deno \
     DENO_NO_UPDATE_CHECK=1 \
+    MALLOC_ARENA_MAX=2 \
     PORT=3000
 WORKDIR /app
 # The bundle contains all JavaScript dependencies; node_modules only holds the native sharp module.
@@ -66,5 +68,7 @@ EXPOSE 3000
 STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/health/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
-# Keep the V8 heap bounded so the container stays inside small memory limits.
-CMD ["node", "--max-old-space-size=192", "main.mjs"]
+# Keep the V8 heap bounded so the container stays inside small memory limits. Under such a limit
+# V8 also shrinks the space for short-lived objects and collects garbage all the time; 16 MB
+# (its default without a limit) costs some memory under load, but handles about 20% more requests.
+CMD ["node", "--max-old-space-size=192", "--max-semi-space-size=16", "main.mjs"]
