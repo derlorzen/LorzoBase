@@ -59,6 +59,12 @@ export const CLIENT_IP_HEADER = "x-lorz-client-ip";
 const SIGN_IN_PATHS = new Set(["/sign-in/email"]);
 /** Link/code lifetime for passwordless sign-in. */
 const PASSWORDLESS_TTL_SECONDS = 600;
+/**
+ * Internal header: id for the user a server-side sign-up creates (set by /auth/v1/signup so that
+ * sign-up metadata can be stored under it). Removed from every external request.
+ */
+export const SIGNUP_USER_ID_HEADER = "x-lorz-signup-user-id";
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const PASSWORD_SET_PATHS = new Set(["/sign-up/email", "/reset-password", "/change-password"]);
 
 function toApiError(err: LorzError): APIError {
@@ -87,6 +93,12 @@ export function buildAuthOptions(deps: AuthDeps) {
         metadata,
       }),
     ).catch((err) => logger.error({ err, action }, "audit write failed"));
+
+  /** Tells the owner of an account about a changed password; never blocks or fails the change. */
+  const passwordChanged = (email: string) =>
+    void mailer
+      .sendTemplate("password-changed", email, {})
+      .catch((err) => logger.error({ err }, "password change notice failed"));
 
   const options = {
     appName: settings.appName,
@@ -124,6 +136,7 @@ export function buildAuthOptions(deps: AuthDeps) {
       sendResetPassword: async ({ user, url }) => {
         await mailer.sendTemplate("reset-password", user.email, { url, minutes: 60 });
       },
+      onPasswordReset: async ({ user }: { user: { email: string } }) => passwordChanged(user.email),
     },
     emailVerification: {
       sendOnSignUp: true,
@@ -228,6 +241,10 @@ export function buildAuthOptions(deps: AuthDeps) {
     databaseHooks: {
       user: {
         create: {
+          before: async (user, ctx) => {
+            const id = ctx?.headers?.get(SIGNUP_USER_ID_HEADER);
+            return id && UUID.test(id) ? { data: { ...user, id } } : undefined;
+          },
           after: async (user) => {
             await events.emit("user.created", { userId: user.id, email: user.email });
             await systemAudit("auth.user.created", user.id);
@@ -263,6 +280,10 @@ export function buildAuthOptions(deps: AuthDeps) {
         }
       }),
       after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path === "/change-password" && !isAPIError(ctx.context.returned)) {
+          const changed = ctx.context.session?.user.email;
+          if (changed) passwordChanged(changed);
+        }
         if (!SIGN_IN_PATHS.has(ctx.path)) return;
         const email = (ctx.body as { email?: unknown } | undefined)?.email;
         if (typeof email !== "string") return;

@@ -1,6 +1,6 @@
 # Threat Model (initial)
 
-Version 0.1.0 · Methode: STRIDE je Vertrauensgrenze · Status: lebendes Dokument (bei jeder Moduländerung prüfen)
+Stand 0.7.2 · Methode: STRIDE je Vertrauensgrenze · Status: lebendes Dokument (bei jeder Moduländerung prüfen)
 
 ## 1. Schützenswerte Güter
 
@@ -73,20 +73,39 @@ TB1 Internet → API · TB2 API → Datenbank (Rollenwechsel pro Transaktion) ·
 | T30 | D/S    | Raten von Zugangsdaten und Überlast an Edge Functions | allgemeines Limit pro IP vor Identitätsprüfung und Edge Functions                            | `request-limits.test.ts`   |
 | T31 | D      | Verschlüsselte Backups nach Datenbankverlust wertlos  | Wiederherstellungsdatei neben jedem Backup, Datenschlüssel mit Master-Key verpackt           | `backups-recovery.test.ts` |
 
+### Ergänzungen 0.7.2 (Supabase-Kompatibilität, MCP, notify)
+
+| #   | STRIDE | Bedrohung                                                                      | Gegenmaßnahme (implementiert)                                                                                                                                     | Test                                              |
+| --- | ------ | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| T32 | S      | Link auf `/auth/v1/verify` leitet eine fremde Sitzung an die Weiterleitung     | Einmal-Ticket aus der Mail, an die Adresse gebunden; ohne Ticket keine Sitzung und kein Abmelden                                                                  | `account-takeover.test.ts`                        |
+| T33 | S/I    | Weiterleitung mit Tokens auf eine fremde Adresse trotz Freigabeliste           | Vergleich der geparsten Adresse nach Schema, Host und Pfad; keine Zugangsdaten in der Adresse, kein Wechsel auf `http`                                            | `redirects.test.ts`                               |
+| T34 | E      | Inhaber des Service-Keys macht sich zum Plattform-Admin                        | Zugangsdaten, Sperre und Löschen von Plattform-Admins verweigert; `auth.admin.*` im Audit-Log                                                                     | `account-takeover.test.ts`                        |
+| T35 | T      | Vorbelegte Registrierungsdaten für fremde Adressen                             | Daten hängen an der serverseitig vergebenen Benutzer-ID                                                                                                           | `account-takeover.test.ts`                        |
+| T36 | S      | Unbemerkte Kontoübernahme mit gestohlener Sitzung                              | Hinweis-Mails nach Passwort- und Adressänderung, bei Adressen an die bisherige                                                                                    | `account-takeover.test.ts`                        |
+| T37 | T      | SSRF über IPv4 in IPv6-Schreibweise                                            | Eingebettete IPv4-Adressen werden ausgewertet, reservierte Netze gesperrt                                                                                         | `safe-fetch.test.ts`                              |
+| T38 | E      | KI-Assistent (auch durch eingeschleuste Anweisungen) führt Aktionen selbst aus | Jede Aktion einzeln durch einen Admin mit 2FA im Browser freigegeben, an Token, Werkzeug und Argumente gebunden, einmalig, 5 Minuten; Vorschau zeigt Werte        | `mcp.test.ts`                                     |
+| T39 | E      | MCP-SQL greift auf Plattformdaten zu                                           | eigener Datenbank-Login ohne Sonderrechte, vor jedem Lauf geprüft; frisches Backup nötig                                                                          | `mcp-sql-migration.test.ts`                       |
+| T40 | S      | Missbrauch der OAuth-Anmeldung für MCP                                         | feste Rücksprungadresse, PKCE S256, 15-Minuten-Tokens, rotierende Refresh-Tokens mit Widerruf bei Wiederverwendung, Zustimmung nur mit 2FA von derselben Herkunft | `mcp-oauth.test.ts`, `mcp-oauth-browser.test.ts`  |
+| T41 | T      | Edge Functions und verwaltete Functions greifen auf den Host zu                | ohne Unterprozesse und FFI; verwaltete Functions zusätzlich ohne Netz, Dateien und Umgebung                                                                       | `supabase-db-edge.test.ts`, `mcp-managed.test.ts` |
+| T42 | D      | Benutzer verschicken Mails oder Push-Nachrichten an Dritte                     | nur Service-Rolle und Eigentümer dürfen senden; nur bekannte Push-Dienste                                                                                         | `notify.test.ts`                                  |
+
 ## 5. Bekannte Restrisiken / offene Punkte
 
-| Risiko                                                               | Bewertung                         | Geplante Maßnahme                                                                     |
-| -------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
-| Anmeldung über Google/OIDC fragt TOTP nicht ab                       | niedrig–mittel                    | zweiter Faktor beim Anbieter erzwingen; ggf. Bestätigung pro Sitzung speichern        |
-| `list-sessions` (Better Auth) liefert Session-Tokens an Browser-JS   | niedrig (CSP mindert XSS)         | Upstream-Option prüfen / Proxy-Endpunkt ohne Token                                    |
-| Sign-up kann existierende E-Mails offenlegen (`USER_ALREADY_EXISTS`) | niedrig–mittel                    | Verhalten von Better Auth mit Verifizierungspflicht prüfen; ggf. einheitliche Antwort |
-| Rate-Limit der Kompat-Auth-Endpunkte nur pro Instanz                 | niedrig (DB-Sperre greift global) | gemeinsamer Store über PostgreSQL                                                     |
-| `SECURITY DEFINER`-Funktionen der Anwendung (z. B. FridgeOS)         | anwendungsabhängig                | Migrator prüft `search_path` und Berechtigungsprüfungen (Phase 5)                     |
-| OpenAPI-Spezifikation öffentlich                                     | niedrig                           | optional abschaltbar machen                                                           |
-| Setup-Endpunkt: theoretische Race bei paralleler Einrichtung         | sehr niedrig (Token nötig)        | Advisory-Lock                                                                         |
+| Risiko                                                               | Bewertung                              | Geplante Maßnahme                                                                     |
+| -------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| Anmeldung über Google/OIDC fragt TOTP nicht ab                       | niedrig–mittel                         | zweiter Faktor beim Anbieter erzwingen; ggf. Bestätigung pro Sitzung speichern        |
+| `list-sessions` (Better Auth) liefert Session-Tokens an Browser-JS   | niedrig (CSP mindert XSS)              | Upstream-Option prüfen / Proxy-Endpunkt ohne Token                                    |
+| Sign-up kann existierende E-Mails offenlegen (`USER_ALREADY_EXISTS`) | niedrig–mittel                         | Verhalten von Better Auth mit Verifizierungspflicht prüfen; ggf. einheitliche Antwort |
+| Rate-Limit der Kompat-Auth-Endpunkte nur pro Instanz                 | niedrig (DB-Sperre greift global)      | gemeinsamer Store über PostgreSQL                                                     |
+| `SECURITY DEFINER`-Funktionen der Anwendung (z. B. FridgeOS)         | anwendungsabhängig                     | Migrator prüft `search_path` und Berechtigungsprüfungen (Phase 5)                     |
+| Refresh-Tokens von `/auth/v1` werden nicht rotiert (Token = Sitzung) | niedrig–mittel (jederzeit widerrufbar) | Rotation mit Erkennung von Wiederverwendung                                           |
+| DNS-Rebinding zwischen Prüfung und Verbindung bei `ctx.fetch`        | niedrig                                | Verbindung an die geprüfte Adresse binden                                             |
+| Dateibasierte Edge Functions haben Dateizugriff und den Service-Key  | nur eigener Code                       | keine fremden Functions einspielen                                                    |
+| OpenAPI-Spezifikation öffentlich                                     | niedrig                                | optional abschaltbar machen                                                           |
+| Setup-Endpunkt: theoretische Race bei paralleler Einrichtung         | sehr niedrig (Token nötig)             | Advisory-Lock                                                                         |
 
 ## 6. Sicherheitsprüfungen
 
-- Automatisiert in CI: Typen, Lint (`noExplicitAny`, `noDangerouslySetInnerHtml`), Modulgrenzen, Unit- und Integrationstests (62 Tests, davon Sicherheitsfälle s. o.), `pnpm audit`, gitleaks, zizmor.
+- Automatisiert in CI: Typen, Lint (`noExplicitAny`, `noDangerouslySetInnerHtml`), Modulgrenzen, Unit- und Integrationstests (Sicherheitsfälle s. o.), `pnpm audit`, gitleaks, zizmor.
 - Manuell: Review anhand der Trail-of-Bits-Skills `sharp-edges` und `insecure-defaults` (Konfiguration schlägt bei unsicheren Werten fehl: kurze Secrets, `MAIL_TRANSPORT=log` in Produktion mit Verifizierungspflicht, halb gesetzte OAuth-Daten).
 - Penetrationstests (z. B. Strix) ausschließlich gegen eigene, isolierte Testumgebungen. Noch nicht durchgeführt.

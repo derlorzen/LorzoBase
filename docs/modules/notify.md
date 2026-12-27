@@ -8,7 +8,7 @@ Das Modul ist opt-in: `LORZ_MODULES=…,notify`. Ohne das Modul gibt es weder Ta
 
 - `lorz.send_push(…)` und `lorz.send_mail(…)` schreiben eine Zeile in `lorz.notify_outbox`. Das geschieht **in der Transaktion des Aufrufers**: Wird sie zurückgerollt, geht nichts raus.
 - Nach dem Commit weckt ein `NOTIFY` den Worker. Es gibt kein Polling: Zwischen zwei Nachrichten schläft der Worker bis zur nächsten fälligen Nachricht, höchstens 5 Minuten.
-- Jede Nachricht wird über alle Instanzen genau einmal beansprucht (`SKIP LOCKED`, Lease von 5 Minuten bei Abstürzen).
+- Jede Nachricht stellt immer nur eine Instanz zu (`SKIP LOCKED`). Die Reservierung gilt 5 Minuten und wird während der Zustellung verlängert. Stürzt der Prozess ab, nachdem der Mailserver die Nachricht angenommen hat, aber bevor das vermerkt ist, geht sie ein zweites Mal raus (_at least once_).
 - **Fehler** werden wiederholt: nach 1 min, 4 min, 16 min, ~1 h, ~4 h, dann alle 6 h. `NOTIFY_MAX_ATTEMPTS` (Standard 6) begrenzt die Versuche, danach ist der Status `failed`.
 - Erledigte Nachrichten bleiben `NOTIFY_RETENTION_DAYS` (Standard 14) in der Tabelle, mit `status`, `attempts`, `last_error` und `result`.
 

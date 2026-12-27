@@ -33,7 +33,7 @@ const COPY = {
     readHint: "Übersicht, Schema, lesendes SQL, Benutzer, Mandanten, Dateien, Functions, Logs, Backups",
     write: "Lesen und Aktionen",
     writeHint:
-      "zusätzlich Functions ausführen und Backups starten – jeweils erst nach einer Bestätigung im Chat",
+      "zusätzlich Functions ausführen und Backups starten – jeweils erst nach deiner Freigabe hier im Admin (2FA und Ablaufdatum nötig)",
     expires: "Gültig (Tage, leer = unbegrenzt)",
     created: "Angelegt",
     lastUsed: "Zuletzt benutzt",
@@ -70,7 +70,8 @@ const COPY = {
     read: "Read",
     readHint: "Overview, schema, read-only SQL, users, tenants, files, functions, logs, backups",
     write: "Read and actions",
-    writeHint: "additionally run functions and start backups – each only after a confirmation in the chat",
+    writeHint:
+      "additionally run functions and start backups – each only after your approval here in the admin (2FA and an expiry required)",
     expires: "Valid for (days, empty = unlimited)",
     created: "Created",
     lastUsed: "Last used",
@@ -648,8 +649,8 @@ export function Mcp() {
             </legend>
             <p className="text-xs text-fg-muted">
               {lang === "de"
-                ? "Ohne Auswahl gelten die bisherigen Rechte. Neue Schreibrechte erfordern MFA, Schreibmodus und Ablaufdatum."
-                : "No selection preserves legacy access. New write permissions require MFA, write mode and expiry."}
+                ? "Ohne Auswahl gilt der Grundumfang des gewählten Modus. Schreibrechte erfordern 2FA, Schreibmodus und Ablaufdatum."
+                : "No selection grants the basic set of the chosen mode. Write permissions require 2FA, write mode and an expiry."}
             </p>
             {scopes.data?.items.map((permission) => (
               <label key={permission} className="flex items-center gap-2 text-sm">

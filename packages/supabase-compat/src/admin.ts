@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { LorzAuth } from "@lorzobase/auth";
 import type {} from "@lorzobase/http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -8,6 +9,9 @@ import type { SessionStore, UserRow } from "./sessions";
  * service key: list, get, create, update (password, email, metadata, bans) and delete users.
  * Users are written through Better Auth's adapter, so its hooks, hashing and cascades apply.
  */
+/** Records a change made with the service key (names of changed fields only, never values). */
+export type AdminAudit = (action: string, userId: string, metadata: Record<string, unknown>) => Promise<void>;
+
 export interface AdminDeps {
   auth: LorzAuth;
   sessions: SessionStore;
@@ -16,6 +20,7 @@ export interface AdminDeps {
   /** Password policy; throws an error with code weak_password. */
   passwordCheck?: ((password: string, email: string) => void) | undefined;
   anonymousEnabled: boolean;
+  audit?: AdminAudit | undefined;
 }
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}$/;
@@ -131,6 +136,23 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
     return null;
   };
 
+  /**
+   * The service key belongs to the application (cron jobs, edge functions); a platform admin
+   * controls the whole instance. The key must not be able to become, lock out or delete one.
+   */
+  const isPlatformAdmin = (u: UserRow) => (u.role ?? "").split(",").some((r) => r.trim() === "admin");
+  const refuseAdmin = (reply: FastifyReply) =>
+    gotrueError(
+      reply,
+      403,
+      "user_is_platform_admin",
+      "Platform administrators are managed in the LorzoBase admin area, not with the service key",
+    );
+  const CREDENTIAL_FIELDS = ["email", "password", "email_confirm", "ban_duration"] as const;
+
+  const record = async (action: string, userId: string, metadata: Record<string, unknown> = {}) =>
+    deps.audit?.(`auth.admin.${action}`, userId, metadata);
+
   const respond = async (reply: FastifyReply, id: string) => {
     const u = await sessions.user(id);
     return u ? reply.send(deps.userJson(u)) : gotrueError(reply, 404, "user_not_found", "User not found");
@@ -177,9 +199,11 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
       const ctx = await auth.$context;
       const meta = (b.user_metadata ?? {}) as Record<string, unknown>;
       // Before the insert, like sign-up: application triggers on auth.users see the metadata.
-      if (Object.keys(meta).length) await sessions.stashSignupMetadata(email, meta);
+      const id = randomUUID();
+      if (Object.keys(meta).length) await sessions.stashSignupMetadata(id, meta);
       const user = await ctx.internalAdapter.createUser(
         {
+          id,
           email,
           name: String(meta.name ?? meta.full_name ?? meta.display_name ?? "").slice(0, 200),
           emailVerified: b.email_confirm === true,
@@ -191,6 +215,7 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
         await ctx.internalAdapter.deleteUser(user.id);
         return failed;
       }
+      await record("user_created", user.id);
       return respond(reply, user.id);
     });
 
@@ -204,6 +229,8 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
         const b = (req.body ?? {}) as UserAttributes;
         const problem = invalid(b, false);
         if (problem) return gotrueError(reply, 400, "validation_failed", problem);
+        if (isPlatformAdmin(current) && CREDENTIAL_FIELDS.some((k) => b[k] !== undefined))
+          return refuseAdmin(reply);
         const ctx = await auth.$context;
         const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : current.email;
         const changes: Record<string, unknown> = {};
@@ -226,7 +253,10 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
         if (typeof name === "string") changes.name = name.slice(0, 200);
         if (Object.keys(changes).length) await ctx.internalAdapter.updateUser(current.user_id, changes);
         const failed = await apply(current.user_id, email, b, reply);
-        return failed ?? respond(reply, current.user_id);
+        if (failed) return failed;
+        const fields = Object.keys(b).filter((k) => b[k as keyof UserAttributes] !== undefined);
+        await record("user_updated", current.user_id, { fields });
+        return respond(reply, current.user_id);
       },
     );
 
@@ -242,8 +272,9 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
             "validation_failed",
             "soft delete is not supported; delete the user",
           );
-        if (!(await sessions.user(req.params.id)))
-          return gotrueError(reply, 404, "user_not_found", "User not found");
+        const target = await sessions.user(req.params.id);
+        if (!target) return gotrueError(reply, 404, "user_not_found", "User not found");
+        if (isPlatformAdmin(target)) return refuseAdmin(reply);
         try {
           await (await auth.$context).internalAdapter.deleteUser(req.params.id);
         } catch (err) {
@@ -256,6 +287,7 @@ export function registerAdminRoutes(scope: FastifyInstance, deps: AdminDeps): vo
             );
           throw err;
         }
+        await record("user_deleted", req.params.id);
         return reply.send({});
       },
     );

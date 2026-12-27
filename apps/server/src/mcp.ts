@@ -41,7 +41,8 @@ import { SqlMigrationService } from "./sql-migration";
  * Access: `Authorization: Bearer lorz_mcp_…` tokens created by a platform admin. The token
  * acts with the rights of that admin (checked again on every request: still admin, not
  * banned). Read tokens get inspection tools only; write tokens additionally get actions,
- * which run only after a second call with the confirmation code returned by the first.
+ * which run only after the admin approved the exact call in the browser (second factor required)
+ * and a second call with the confirmation code returned by the first.
  * Every SQL query, row view and action is in the audit log (via "mcp"). Secrets, password
  * hashes, sessions and API key material are never returned.
  */
@@ -87,6 +88,30 @@ const fail = (err: unknown) => ({
     },
   ],
 });
+const SENSITIVE = /pass(word|wort)?|secret|token|api_?key|credential|private_?key|otp|pin$/i;
+const PREVIEW_CHARS = 4000;
+
+/**
+ * Values for the approval screen: the admin decides on what will be written, not on field names.
+ * Fields that look like credentials and very long content are described instead of shown.
+ */
+export function previewValues(values: Record<string, unknown>): string {
+  const show = (v: unknown, key = ""): unknown => {
+    if (SENSITIVE.test(key) && v !== null && v !== undefined)
+      return `(hidden, ${String(typeof v === "string" ? v : JSON.stringify(v)).length} characters)`;
+    if (typeof v === "string" && v.length > 500)
+      return `${v.slice(0, 500)}… (${v.length} characters, SHA-256 ${sha256Hex(v)})`;
+    if (Array.isArray(v)) return v.map((x) => show(x));
+    if (v !== null && typeof v === "object")
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, show(x, k)]));
+    return v;
+  };
+  const text = JSON.stringify(show(values), null, 2);
+  return text.length > PREVIEW_CHARS
+    ? `${text.slice(0, PREVIEW_CHARS)}… (cut, ${text.length} characters, SHA-256 ${sha256Hex(JSON.stringify(values))})`
+    : text;
+}
+
 const IDENT = z
   .string()
   .regex(/^[A-Za-z_][A-Za-z0-9_$]*$/)
@@ -145,11 +170,11 @@ export function registerMcp(appRaw: FastifyInstance, deps: McpDeps): McpTokens {
     async (req, reply) => {
       const admin = requirePlatformAdmin(req);
       const permissions = req.body.permissions;
-      if (permissions?.some(isWritePermission)) {
+      if (req.body.scope === "write" || permissions?.some(isWritePermission)) {
         if (req.body.scope !== "write" || !admin.mfa || req.body.expiresInDays === null) {
           throw new LorzError(
             "FORBIDDEN",
-            "privileged scoped tokens require write scope, MFA-enabled admin and expiry",
+            "tokens with actions require write scope, an MFA-enabled admin and an expiry",
           );
         }
       }
@@ -1287,14 +1312,9 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
           if (confirmation)
             return text("Not executed. Confirmation is invalid, expired, used, or awaiting admin approval.");
           const preview = describe(rest);
-          const issued = await ctx.confirmations.issue(
-            ctx.id,
-            tool,
-            rest,
-            ctx.permissions === null ? undefined : { preview },
-          );
+          const issued = await ctx.confirmations.issue(ctx.id, tool, rest, { preview });
           return text(
-            `Not executed. ${preview}\n${ctx.permissions === null ? "Ask the user to confirm." : `Approve in Admin → AI access (MCP), request ${issued.approvalId}.`} Then call ${tool} again with the same arguments and confirmation: "${issued.code}" (valid for 5 minutes).`,
+            `Not executed. ${preview}\nApprove in Admin → AI access (MCP), request ${issued.approvalId}. Then call ${tool} again with the same arguments and confirmation: "${issued.code}" (valid for 5 minutes).`,
           );
         }
         const result = await run(rest);
@@ -1567,7 +1587,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         action<z.infer<typeof rowSchema>>(
           tool,
           (a) =>
-            `${tool} on ${a.schema}.${a.table}, key fields ${Object.keys(a.key).join(", ")}, columns ${Object.keys(a.values).join(", ")}, arguments SHA-256 ${sha256Hex(JSON.stringify(a))}. Verify exact values in the requesting client.`,
+            `${tool} on ${a.schema}.${a.table}\nkey: ${previewValues(a.key)}\nvalues: ${previewValues(a.values)}\nbackup ${a.backupId}`,
           async (a) => {
             if (
               isInternalSchema(a.schema) ||
@@ -2008,7 +2028,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         {
           title: "Run a function",
           description:
-            "Runs a function as the token's admin (trigger 'manual'). Two steps: the first call returns a confirmation code, the second call with that code executes.",
+            "Runs a function as the token's admin (trigger 'manual'). Two steps: the first call returns a confirmation code, the second call with that code executes once an admin approved the request in the browser.",
           inputSchema: {
             name: z.string().max(63),
             input: z.record(z.string(), z.unknown()).default({}),
@@ -2020,7 +2040,7 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         action<{ name: string; input: Record<string, unknown>; tenantId?: string; confirmation?: string }>(
           "invoke_function",
           (a) =>
-            `This runs function "${a.name}"${a.tenantId ? ` for tenant ${a.tenantId}` : ""} with input keys ${JSON.stringify(Object.keys(a.input))}.`,
+            `This runs function "${a.name}"${a.tenantId ? ` for tenant ${a.tenantId}` : ""} with input:\n${previewValues(a.input)}`,
           async (a) => {
             const d = fns.get(a.name);
             if (!d) throw new LorzError("NOT_FOUND", `function "${a.name}" not found`);
@@ -2054,7 +2074,8 @@ function registerTools(server: McpServer, ctx: ToolCtx): void {
         "create_backup",
         {
           title: "Create a backup",
-          description: "Starts a database backup now. Two steps: confirm with the returned code.",
+          description:
+            "Starts a database backup now. Two steps: browser approval, then confirm with the returned code.",
           inputSchema: { confirmation: z.string().max(40).optional() },
           annotations: destructive,
         },

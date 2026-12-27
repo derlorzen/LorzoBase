@@ -24,6 +24,8 @@ export interface NotifyWorkerOptions {
   concurrency?: number;
   maxAttempts?: number;
   retentionDays?: number;
+  /** Lease of claimed messages in seconds (default 300); renewed while a delivery is running. */
+  leaseSeconds?: number;
   ssl?: pg.ClientConfig["ssl"];
   /** HTTP client for push services (tests); default: safeFetch, which refuses private addresses. */
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
@@ -45,8 +47,7 @@ interface Outcome {
   result?: Record<string, unknown>;
 }
 
-const BATCH = 50;
-const LEASE = "5 minutes";
+const LEASE_SECONDS = 300;
 const MAX_SLEEP_MS = 5 * 60_000;
 
 /** 1 min, 4 min, 16 min, ~1 h, ~4 h, then 6 h. */
@@ -55,7 +56,12 @@ export const backoffSeconds = (attempt: number) => Math.min(6 * 3600, 60 * 4 ** 
 /**
  * Sends the messages of lorz.notify_outbox. Woken by NOTIFY after a commit; otherwise sleeps
  * until the next scheduled or retried message (at most 5 minutes, which also covers
- * notifications lost during a reconnect). Rows are leased with SKIP LOCKED.
+ * notifications lost during a reconnect).
+ *
+ * Rows are leased with SKIP LOCKED: only as many as are delivered right away, and the lease is
+ * renewed while a delivery is running, so a slow mail server never causes a second delivery.
+ * If a process dies after the mail server accepted a message but before that was recorded, the
+ * message is sent again (at-least-once).
  */
 export class NotifyWorker {
   private listener: pg.Client | null = null;
@@ -133,22 +139,29 @@ export class NotifyWorker {
   /** Sends everything that is due; resolves when nothing due is left. */
   async drain(): Promise<number> {
     let total = 0;
+    const limit = Math.max(1, this.opts.concurrency ?? 8);
+    const lease = this.opts.leaseSeconds ?? LEASE_SECONDS;
     for (;;) {
       const { rows } = await this.opts.pool.query<OutboxRow>(
         `update lorz.notify_outbox o set status = 'sending', attempts = o.attempts + 1,
-                locked_until = now() + interval '${LEASE}'
+                locked_until = now() + make_interval(secs => $1)
          where o.id in (
            select id from lorz.notify_outbox
            where (status = 'pending' and next_attempt_at <= now()) or (status = 'sending' and locked_until < now())
            order by next_attempt_at, id
-           for update skip locked limit ${BATCH})
+           for update skip locked limit $2)
          returning o.id::text, o.channel, o.user_id, o.recipient, o.payload, o.options, o.attempts`,
+        [lease, limit],
       );
       if (!rows.length) break;
       total += rows.length;
-      const limit = Math.max(1, this.opts.concurrency ?? 8);
-      for (let i = 0; i < rows.length; i += limit)
-        await Promise.all(rows.slice(i, i + limit).map((r) => this.process(r)));
+      const open = new Map(rows.map((r) => [r.id, r.attempts]));
+      const renew = setInterval(() => void this.renew(open, lease), (lease * 1000) / 3);
+      try {
+        await Promise.all(rows.map((r) => this.process(r).finally(() => open.delete(r.id))));
+      } finally {
+        clearInterval(renew);
+      }
     }
     if (Date.now() - this.lastCleanup > 600_000) {
       this.lastCleanup = Date.now();
@@ -158,6 +171,20 @@ export class NotifyWorker {
       );
     }
     return total;
+  }
+
+  private async renew(open: Map<string, number>, lease: number): Promise<void> {
+    if (!open.size) return;
+    try {
+      await this.opts.pool.query(
+        `update lorz.notify_outbox o set locked_until = now() + make_interval(secs => $3)
+         from unnest($1::bigint[], $2::int[]) as mine(id, attempts)
+         where o.id = mine.id and o.attempts = mine.attempts and o.status = 'sending'`,
+        [[...open.keys()], [...open.values()], lease],
+      );
+    } catch (err) {
+      this.opts.logger.warn({ err: (err as Error).message }, "notify: could not renew the lease");
+    }
   }
 
   private async process(r: OutboxRow): Promise<void> {
@@ -173,15 +200,21 @@ export class NotifyWorker {
       await this.opts.pool.query(
         `update lorz.notify_outbox set status = 'pending', locked_until = null, last_error = $2, result = $3,
                 next_attempt_at = now() + make_interval(secs => $4)
-         where id = $1`,
-        [r.id, out.error ?? null, out.result ? JSON.stringify(out.result) : null, backoffSeconds(r.attempts)],
+         where id = $1 and status = 'sending' and attempts = $5`,
+        [
+          r.id,
+          out.error ?? null,
+          out.result ? JSON.stringify(out.result) : null,
+          backoffSeconds(r.attempts),
+          r.attempts,
+        ],
       );
     } else {
       await this.opts.pool.query(
         `update lorz.notify_outbox set status = $2, locked_until = null, last_error = $3, result = $4, finished_at = now(),
                 payload = payload - 'text' - 'html' - 'body' - 'data' - 'reply_to'
-         where id = $1`,
-        [r.id, out.status, out.error ?? null, out.result ? JSON.stringify(out.result) : null],
+         where id = $1 and status = 'sending' and attempts = $5`,
+        [r.id, out.status, out.error ?? null, out.result ? JSON.stringify(out.result) : null, r.attempts],
       );
     }
     if (out.status === "failed")

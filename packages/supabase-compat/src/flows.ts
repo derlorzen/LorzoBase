@@ -92,6 +92,26 @@ export class LinkFlows {
     return expected === v.challenge ? { sessionToken: v.sessionToken, type: v.type } : null;
   }
 
+  /**
+   * Ticket inside the sign-up confirmation link: proves that the browser arriving at /verify
+   * came from the mail sent to exactly this address.
+   */
+  async startSignup(email: string): Promise<string> {
+    const t = token();
+    await (await this.ctx()).internalAdapter.createVerificationValue({
+      identifier: `compat-signup:${t}`,
+      value: email,
+      expiresAt: expires(FLOW_TTL.signup),
+    });
+    return t;
+  }
+
+  async takeSignup(t: string): Promise<string | null> {
+    if (!/^[A-Za-z0-9_-]{20,64}$/.test(t)) return null;
+    const row = await (await this.ctx()).internalAdapter.consumeVerificationValue(`compat-signup:${t}`);
+    return row?.value ?? null;
+  }
+
   /** Token for the confirmation link sent to a new email address; replaces a pending change. */
   async startEmailChange(userId: string, email: string): Promise<string> {
     const ctx = await this.ctx();

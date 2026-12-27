@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.7.2] – 2026-12-27
+
+Sicherheitsupdate, allen Installationen empfohlen. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.2/docs/operations/upgrade.md#071--072).
+
+### Sicherheit
+
+- **Sitzung konnte über einen Link an die Weiterleitung gelangen.** `GET /auth/v1/verify?type=signup` übergab die Sitzung von jedem, der sich in den letzten zwei Minuten angemeldet hatte, ohne dass eine Bestätigungsmail im Spiel war. Der Link braucht jetzt ein einmaliges Ticket aus der Mail an genau diese Adresse.
+- **`COMPAT_REDIRECT_URLS` mit Platzhalter im Host war umgehbar** (z. B. `https://*.example.com/**` durch `https://evil%2ecom?.example.com/`). Verglichen wird jetzt die geparste Adresse, getrennt nach Schema, Host und Pfad. Adressen mit Zugangsdaten und der Wechsel von `https` auf `http` beim Host der Site URL sind nicht mehr erlaubt.
+- **Der Service-Key konnte Plattform-Admins übernehmen, sperren oder löschen.** `auth.admin.updateUserById` und `deleteUser` verweigern das jetzt mit `user_is_platform_admin`; Metadaten bleiben änderbar. Alle Änderungen über `auth.admin.*` stehen im Audit-Log (nur Feldnamen, keine Werte).
+- **SSRF-Schutz erkannte IPv4-Adressen in IPv6-Schreibweise nicht** (`[::ffff:127.0.0.1]`, NAT64, 6to4). Betroffen waren `ctx.fetch`, `net.http_*` und Web Push.
+- **Registrierungsdaten ließen sich für fremde Adressen hinterlegen** (Modul `supabase-db`): Eine gescheiterte Registrierung bestimmte zehn Minuten lang die `raw_user_meta_data` der nächsten Person mit dieser Adresse. Sie hängen jetzt an der Benutzer-ID, die der Server vorab vergibt.
+- **Hinweis-Mails** bei geändertem Passwort und, an die bisherige Adresse, bei geänderter E-Mail.
+- **MCP: Jede Aktion braucht die Freigabe im Admin.** Bei Tokens ohne Einzelrechte genügte der Code, den der Assistent selbst erhielt. Tokens mit Aktionen lassen sich nur noch mit 2FA und Ablaufdatum anlegen.
+
+### Geändert
+
+- MCP: Die Freigabe zeigt bei Zeilenänderungen und Function-Aufrufen die Werte statt nur der Feldnamen. Felder, die nach Zugangsdaten aussehen, bleiben verdeckt.
+- `ctx.fetch` und `net.http_*` erlauben jetzt öffentliche Adressen in `192.0.0.0/16` außerhalb der reservierten Netze (z. B. `192.0.78.0/24`), die vorher fälschlich gesperrt waren.
+
+### Behoben
+
+- **MCP-OAuth funktionierte in keinem Browser:** Die Zustimmungsseite scheiterte an der eigenen Herkunftsprüfung und an ihrer Content-Security-Policy. Ein Test mit echtem Chromium läuft jetzt in der CI.
+- `notify`: Bei langsamem Mailserver konnten Nachrichten doppelt rausgehen. Beansprucht wird nur, was sofort zugestellt wird, und die Lease wird während der Zustellung verlängert.
+
 ## [0.7.1] – 2026-12-21
 
 Sicherheitsupdate, allen Installationen empfohlen. 0.7.0 hatte kein eigenes Release: Wer von 0.6 kommt, erhält auch dessen Änderungen. Direkt nach dem Update `lorz backup:create` ausführen. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.1/docs/operations/upgrade.md#07--071).

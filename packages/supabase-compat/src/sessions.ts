@@ -72,13 +72,14 @@ export class SessionStore {
   /**
    * Hands supabase-js sign-up data (signUp({ options: { data } })) to the database: the
    * auth.users insert trigger moves it into raw_user_meta_data before application triggers run.
+   * Stored under the id the new user will get, never under the (attacker-chosen) email.
    */
-  async stashSignupMetadata(email: string, data: Record<string, unknown>): Promise<void> {
+  async stashSignupMetadata(userId: string, data: Record<string, unknown>): Promise<void> {
     if (!this.supabaseColumns) return;
     await this.authPool.query(
-      `insert into auth.signup_metadata (email, data) values ($1, $2)
-       on conflict (email) do update set data = excluded.data, created_at = now()`,
-      [email, JSON.stringify(data)],
+      `insert into auth.signup_metadata (user_id, data) values ($1, $2)
+       on conflict (user_id) do nothing`,
+      [userId, JSON.stringify(data)],
     );
   }
 

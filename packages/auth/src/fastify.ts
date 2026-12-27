@@ -1,12 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { CLIENT_IP_HEADER, type LorzAuth } from "./auth";
+import { CLIENT_IP_HEADER, type LorzAuth, SIGNUP_USER_ID_HEADER } from "./auth";
 
 /** Converts a Fastify request into a WHATWG Request for Better Auth. */
 export function toWebRequest(req: FastifyRequest, publicUrl: string): Request {
   const url = new URL(req.url, publicUrl);
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) {
-    if (v === undefined || k === CLIENT_IP_HEADER) continue;
+    if (v === undefined || k === CLIENT_IP_HEADER || k === SIGNUP_USER_ID_HEADER) continue;
     if (Array.isArray(v)) for (const item of v) headers.append(k, item);
     else headers.set(k, String(v));
   }

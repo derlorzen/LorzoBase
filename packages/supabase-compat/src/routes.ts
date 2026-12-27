@@ -1,9 +1,16 @@
-import { CLIENT_IP_HEADER, headersFrom, type LorzAuth, TWO_FACTOR_REDIRECT_PARAM } from "@lorzobase/auth";
+import { randomUUID } from "node:crypto";
+import {
+  CLIENT_IP_HEADER,
+  headersFrom,
+  type LorzAuth,
+  SIGNUP_USER_ID_HEADER,
+  TWO_FACTOR_REDIRECT_PARAM,
+} from "@lorzobase/auth";
 import { type Logger, safeEqual } from "@lorzobase/core";
 import { type DataEngine, registerDataRoutes } from "@lorzobase/data-api";
 import type {} from "@lorzobase/http";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { registerAdminRoutes } from "./admin";
+import { type AdminAudit, registerAdminRoutes } from "./admin";
 import { codeRedirect, errorRedirect, implicitRedirect, LinkFlows, type LinkType, readPkce } from "./flows";
 import type { AccessTokens } from "./jwt";
 import type { RedirectPolicy } from "./redirects";
@@ -23,10 +30,16 @@ export interface CompatDeps {
   features?: { emailOtp?: boolean; anonymous?: boolean };
   /** Where mail links may send the browser (redirectTo / emailRedirectTo). */
   redirects: RedirectPolicy;
-  /** Sends the email-change confirmation (updateUser({ email })). */
+  /** Sends the email-change confirmation and notices about changed credentials. */
   mailer?: {
-    sendTemplate(template: "email-change", to: string, vars: { url: string }): Promise<unknown>;
+    sendTemplate(
+      template: "email-change" | "email-changed" | "password-changed",
+      to: string,
+      vars: { url?: string },
+    ): Promise<unknown>;
   };
+  /** Records auth.admin.* changes made with the service key. */
+  audit?: AdminAudit;
   /** Password policy; throws an error with details.problems. */
   passwordCheck?: (password: string, email: string) => void;
   /** Per-instance request limit of the auth endpoints (default on; tests turn it off). */
@@ -113,6 +126,7 @@ function forwardHeaders(req: FastifyRequest): Headers {
   const h = headersFrom(req.headers);
   h.delete("authorization");
   h.delete("cookie");
+  h.delete(SIGNUP_USER_ID_HEADER);
   h.set(CLIENT_IP_HEADER, req.ip);
   return h;
 }
@@ -130,7 +144,18 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
     const pkce = readPkce(req.body);
     if (pkce === "invalid") return null;
     const extra: Record<string, string> = pkce ? { flow_id: await flows.startFlow(type, pkce) } : {};
+    const email = (req.body as { email?: unknown } | undefined)?.email;
+    if (type === "signup" && typeof email === "string")
+      extra.ticket = await flows.startSignup(email.trim().toLowerCase());
     return flows.verifyUrl(type, redirectTo, extra);
+  };
+
+  /** Security notice to the account owner; never blocks or fails the change itself. */
+  const notify = (template: "email-changed" | "password-changed", user: UserRow) => {
+    if (!deps.mailer || user.is_anonymous) return;
+    void deps.mailer
+      .sendTemplate(template, user.email, {})
+      .catch((err) => logger.error({ err, template }, "security notice failed"));
   };
 
   const sessionPayload = async (s: SessionRow) => {
@@ -220,8 +245,12 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       try {
         // Before the insert: the auth.users trigger moves it into raw_user_meta_data, so
         // application triggers (e.g. "on_auth_user_created") see it like in Supabase.
-        if (data && Object.keys(data).length)
-          await sessions.stashSignupMetadata(body.email.trim().toLowerCase(), data);
+        const headers = forwardHeaders(req);
+        if (data && Object.keys(data).length) {
+          const id = randomUUID();
+          await sessions.stashSignupMetadata(id, data);
+          headers.set(SIGNUP_USER_ID_HEADER, id);
+        }
         const res = await auth.api.signUpEmail({
           body: {
             email: body.email.trim().toLowerCase(),
@@ -230,7 +259,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
             // The confirmation link ends at /auth/v1/verify, which forwards to emailRedirectTo.
             callbackURL,
           },
-          headers: forwardHeaders(req),
+          headers,
         });
         if (res.token) {
           const s = await sessions.byToken(res.token);
@@ -369,6 +398,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
           });
         // Other devices sign in again with the new password; this session stays.
         await sessions.revokeOthers(s.user_id, s.session_id);
+        notify("password-changed", s);
       }
 
       if (data) {
@@ -416,7 +446,10 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       try {
         if (body.type === "signup") {
           await auth.api.sendVerificationEmail({
-            body: { email, callbackURL: flows.verifyUrl("signup", redirectTo) },
+            body: {
+              email,
+              callbackURL: flows.verifyUrl("signup", redirectTo, { ticket: await flows.startSignup(email) }),
+            },
             headers: forwardHeaders(req),
           });
         } else if (body.type === "email_change") {
@@ -508,6 +541,7 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
       gotrueError,
       passwordCheck: deps.passwordCheck,
       anonymousEnabled: Boolean(deps.features?.anonymous),
+      audit: deps.audit,
     });
   });
 
@@ -542,10 +576,16 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
           }
         } else if (type === "signup") {
           // Better Auth verified the address and signed the browser in (cookie): take over
-          // that fresh session and drop the cookie.
+          // that fresh session and drop the cookie. The ticket proves that the browser comes
+          // from the mail to this very address – without it, any link to this page would hand
+          // the session of whoever signed in moments ago to the redirect target.
+          const email = q.ticket ? await flows.takeSignup(q.ticket) : null;
+          if (!email) return fail("otp_expired", "Email link is invalid or has expired");
           const res = await auth.api.getSession({ headers: headersFrom(req.headers) });
           const fresh = res && Date.now() - new Date(res.session.createdAt).getTime() < 120_000;
-          if (res && fresh && res.user.emailVerified) sessionToken = res.session.token;
+          if (!res || !fresh || !res.user.emailVerified || res.user.email.toLowerCase() !== email)
+            return fail("otp_expired", "Email link is invalid or has expired");
+          sessionToken = res.session.token;
           for (const c of [
             ctx.authCookies.sessionToken,
             ctx.authCookies.sessionData,
@@ -561,11 +601,13 @@ export function registerCompatRoutes(app: FastifyInstance, deps: CompatDeps): vo
             const other = await sessions.userByEmail(change.email);
             if (other && other.user_id !== change.userId)
               return fail("email_exists", "A user with this email address has already been registered");
+            const before = await sessions.user(change.userId);
             await ctx.internalAdapter.updateUser(change.userId, {
               email: change.email,
               emailVerified: true,
               ...(deps.features?.anonymous ? { isAnonymous: false } : {}),
             });
+            if (before) notify("email-changed", before);
             // The new address is confirmed, but signing in still needs the second factor.
             if ((await sessions.user(change.userId))?.mfa)
               return fail("mfa_verification_required", `email address changed; ${MFA_REQUIRED}`);

@@ -66,6 +66,8 @@ jobs:
           PG_DUMP_PATH: /usr/lib/postgresql/17/bin/pg_dump
           PG_RESTORE_PATH: /usr/lib/postgresql/17/bin/pg_restore
           DENO_PATH: ${{ runner.temp }}/deno/deno
+          # Preinstalled on the runner; the OAuth consent test needs a real browser.
+          CHROMIUM_PATH: /usr/bin/google-chrome
       - name: Build admin UI and server bundle
         run: pnpm --filter @lorzobase/admin build && node apps/server/build.mjs
 

@@ -123,6 +123,47 @@ describe("app mails", () => {
     expect(row.status).toBe("sent");
   });
 
+  it("a delivery slower than the lease is not repeated by another instance", async () => {
+    await t.lorz.notify?.stop();
+    const sent: string[] = [];
+    const make = (delayMs: number) =>
+      new NotifyWorker({
+        pool: t.lorz.pools.get("service"),
+        listenUrl: t.databaseUrl,
+        logger,
+        vapid: null,
+        pushHosts: [],
+        concurrency: 2,
+        leaseSeconds: 1,
+        mailer: {
+          sendMessage: async (m) => {
+            await new Promise((r) => setTimeout(r, delayMs));
+            sent.push(m.to);
+            return { status: "sent" as const };
+          },
+        },
+      });
+    for (let i = 0; i < 4; i++)
+      await t.admin.query("select lorz.send_mail($1, 'Langsam', 'Text')", [`slow${i}@example.com`]);
+    const slow = make(2500).drain();
+    // Claimed are only the messages being delivered; the other instance takes the rest once.
+    await new Promise((r) => setTimeout(r, 200));
+    const claimed = await t.admin.query(
+      "select count(*)::int as n from lorz.notify_outbox where recipient like 'slow%' and status = 'sending'",
+    );
+    expect(claimed.rows[0].n).toBe(2);
+    await make(1).drain();
+    await new Promise((r) => setTimeout(r, 1600)); // longer than the lease
+    await make(1).drain();
+    await slow;
+    expect(sent.sort()).toEqual([0, 1, 2, 3].map((i) => `slow${i}@example.com`));
+    const { rows } = await t.admin.query(
+      "select distinct status, attempts from lorz.notify_outbox where recipient like 'slow%'",
+    );
+    expect(rows).toEqual([{ status: "sent", attempts: 1 }]);
+    await t.lorz.notify?.start();
+  });
+
   it("only trusted roles may send; bad input is rejected", async () => {
     const api = `${t.prefix}_api`;
     await expect(

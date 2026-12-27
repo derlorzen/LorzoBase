@@ -161,8 +161,10 @@ export class McpTokens {
 
 /** Persist only hashes; consume a valid confirmation atomically before an action.
  * A confirmation is local to this database, bound to token, tool and arguments, and
- * cannot be replayed across processes or after a restart. No action arguments are stored.
- * This is a replay guard, not independent evidence that a human approved the action.
+ * cannot be replayed across processes or after a restart. Every action also needs the approval
+ * of the token's admin in a browser session with a second factor: the caller receives the code
+ * itself, so the code alone proves nothing. The preview (what the admin approves) is stored
+ * until the request is used or expires.
  */
 export class Confirmations {
   constructor(
@@ -179,7 +181,7 @@ export class Confirmations {
     tokenId: string,
     tool: string,
     args: unknown,
-    approval?: { preview: string },
+    approval: { preview: string },
   ): Promise<{ code: string; approvalId: string }> {
     const code = randomBytes(24).toString("base64url");
     const db = this.pools.get("service");
@@ -189,12 +191,13 @@ export class Confirmations {
         (code_hash, token_id, arguments_hash, expires_at, tool, preview, approval_required)
        values ($1, $2, $3, now() + interval '5 minutes', $4, $5, $6)
        returning approval_id`,
-      [hash(code), tokenId, this.digest(tool, args), tool, approval?.preview ?? null, Boolean(approval)],
+      [hash(code), tokenId, this.digest(tool, args), tool, approval.preview, true],
     );
     return { code, approvalId: (rows[0] as { approval_id: string }).approval_id };
   }
 
   async pending(adminId: string) {
+    await this.pools.get("service").query("delete from lorz.mcp_confirmations where expires_at <= now()");
     return (
       await this.pools.get("service").query(
         `select c.approval_id as id, c.tool, c.preview, c.expires_at as "expiresAt",
@@ -225,7 +228,7 @@ export class Confirmations {
     const r = await this.pools.get("service").query(
       `delete from lorz.mcp_confirmations
        where code_hash = $1 and token_id = $2 and arguments_hash = $3 and expires_at > now()
-         and (not approval_required or approved_at is not null)
+         and approved_at is not null
        returning token_id`,
       [hash(code), tokenId, this.digest(tool, args)],
     );

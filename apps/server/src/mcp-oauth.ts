@@ -38,6 +38,12 @@ const noCache = (reply: FastifyReply) =>
     .header("cache-control", "no-store")
     .header("pragma", "no-cache")
     .header("referrer-policy", "no-referrer");
+/**
+ * Browsers apply the form-action of the page that holds the form to the redirect that follows as
+ * well, so the consent page must name the client's origin. Both values are registered by an admin.
+ */
+const consentPolicy = (callback: string) =>
+  `default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self' ${new URL(callback).origin}`;
 const invalid = (reply: FastifyReply, error = "invalid_request") =>
   noCache(reply)
     .status(error === "invalid_client" ? 401 : 400)
@@ -295,21 +301,27 @@ export class McpOAuth {
             this.resource,
           ],
         );
-        return noCache(reply)
-          .type("text/html; charset=utf-8")
-          .send(
-            "<!doctype html><html lang='en'><meta charset='utf-8'><title>LorzoBase OAuth consent</title><main><h1>Authorize " +
-              html(client.name) +
-              "</h1><p>Instance: " +
-              html(this.resource) +
-              "</p><p>Callback: " +
-              html(client.redirect_uri) +
-              "</p><p>This client requests the following platform admin permissions:</p><ul>" +
-              scopes.map((p) => "<li>" + html(p) + "</li>").join("") +
-              "</ul><p>Critical write operations require additional browser approval.</p><form method='post' action='/oauth/mcp/consent'><input type='hidden' name='consent' value='" +
-              consent +
-              "'><button name='decision' value='allow'>Authorize</button> <button name='decision' value='deny'>Deny</button></form></main></html>",
-          );
+        return (
+          noCache(reply)
+            .header("content-security-policy", consentPolicy(client.redirect_uri))
+            // With "no-referrer" browsers send "Origin: null" with the form, which the same-origin
+            // check of /oauth/mcp/consent has to refuse.
+            .header("referrer-policy", "same-origin")
+            .type("text/html; charset=utf-8")
+            .send(
+              "<!doctype html><html lang='en'><meta charset='utf-8'><title>LorzoBase OAuth consent</title><main><h1>Authorize " +
+                html(client.name) +
+                "</h1><p>Instance: " +
+                html(this.resource) +
+                "</p><p>Callback: " +
+                html(client.redirect_uri) +
+                "</p><p>This client requests the following platform admin permissions:</p><ul>" +
+                scopes.map((p) => "<li>" + html(p) + "</li>").join("") +
+                "</ul><p>Critical write operations require additional browser approval.</p><form method='post' action='/oauth/mcp/consent'><input type='hidden' name='consent' value='" +
+                consent +
+                "'><button name='decision' value='allow'>Authorize</button> <button name='decision' value='deny'>Deny</button></form></main></html>",
+            )
+        );
       },
     );
     app.post(
@@ -373,10 +385,7 @@ export class McpOAuth {
         if (form.decision === "allow") callback.searchParams.set("code", code);
         else callback.searchParams.set("error", "access_denied");
         return noCache(reply)
-          .header(
-            "content-security-policy",
-            "default-src 'none'; frame-ancestors 'none'; form-action 'self' " + callback.origin,
-          )
+          .header("content-security-policy", consentPolicy(consent.redirect_uri))
           .redirect(callback.toString(), 303);
       },
     );

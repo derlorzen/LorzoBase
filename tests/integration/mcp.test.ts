@@ -23,6 +23,20 @@ async function connect(token: string) {
   );
   return client;
 }
+const setTotp = (on: boolean) =>
+  t.admin.query(`update auth.users set "twoFactorEnabled" = $1 where email = 'root@example.com'`, [on]);
+const pendingApproval = async (tool: string) =>
+  (await t.lorz.app.inject({ url: "/api/v1/admin/mcp/approvals", headers: { cookie: admin } }))
+    .json()
+    .items.find((x: { tool: string; approvedAt: string | null }) => x.tool === tool && !x.approvedAt) as
+    | { id: string; preview: string }
+    | undefined;
+const approve = (id: string) =>
+  t.lorz.app.inject({
+    method: "POST",
+    url: `/api/v1/admin/mcp/approvals/${id}`,
+    headers: { cookie: admin, ...ORIGIN },
+  });
 const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0]?.text ?? "") as string;
 
 beforeAll(async () => {
@@ -47,6 +61,7 @@ beforeAll(async () => {
   await t.lorz.app.listen({ port: 0, host: "127.0.0.1" });
   base = `http://127.0.0.1:${(t.lorz.app.server.address() as { port: number }).port}`;
   admin = await createAdmin(t);
+  await setTotp(true); // tokens with actions need an admin with a second factor
   const mk = async (scope: string) => {
     const r = await t.lorz.app.inject({
       method: "POST",
@@ -59,6 +74,7 @@ beforeAll(async () => {
   };
   readToken = await mk("read");
   writeToken = await mk("write");
+  await setTotp(false);
 });
 afterAll(async () => {
   await t?.close();
@@ -130,7 +146,21 @@ describe("MCP server", () => {
     await c.close();
   });
 
-  it("runs actions only after confirmation, audited", async () => {
+  it("tokens with actions need a second factor and an expiry", async () => {
+    const create = (payload: object) =>
+      t.lorz.app.inject({
+        method: "POST",
+        url: "/api/v1/admin/mcp/tokens",
+        headers: { cookie: admin, ...ORIGIN },
+        payload: { name: "x", scope: "write", ...payload },
+      });
+    expect((await create({})).statusCode).toBe(403);
+    await setTotp(true);
+    expect((await create({ expiresInDays: null })).statusCode).toBe(403);
+    await setTotp(false);
+  });
+
+  it("runs actions only after an admin approved them in the browser, audited", async () => {
     const c = await connect(writeToken);
     const args = { name: "reindex", input: { full: true } };
     const first = textOf(await c.callTool({ name: "invoke_function", arguments: args }));
@@ -146,6 +176,18 @@ describe("MCP server", () => {
     );
     expect(other).toContain("Not executed");
     expect(ran).toBe(0);
+    // The assistant receives the code itself: without the approval it is worth nothing.
+    const alone = textOf(
+      await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } }),
+    );
+    expect(alone).toContain("awaiting admin approval");
+    expect(ran).toBe(0);
+    const request = await pendingApproval("invoke_function");
+    expect(request?.preview).toContain('"full": true'); // the values, not only the field names
+    expect((await approve(request?.id as string)).statusCode).toBe(403); // no second factor
+    await setTotp(true);
+    expect((await approve(request?.id as string)).statusCode).toBe(200);
+    await setTotp(false);
     const done = JSON.parse(
       textOf(await c.callTool({ name: "invoke_function", arguments: { ...args, confirmation: code } })),
     );

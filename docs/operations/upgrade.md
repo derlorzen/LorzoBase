@@ -9,6 +9,18 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## 0.7.1 → 0.7.2
+
+| Punkt                        | Was tun                                                                                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`COMPAT_REDIRECT_URLS`**   | Einträge prüfen. Verglichen wird die geparste Adresse: `*` im Host steht für genau einen Namensteil, `**` für beliebig viele. Ein Eintrag ohne Pfad (`https://app.example.com`) erlaubt nur die Startseite; für alles darunter `https://app.example.com/**`. |
+| **Offene Bestätigungsmails** | Links aus Registrierungsmails, die vor dem Update verschickt wurden, bestätigen die Adresse noch, melden aber nicht mehr automatisch an (`otp_expired`). Betroffene melden sich normal an.                                                                   |
+| **Service-Key**              | Skripte, die mit `auth.admin.*` Passwort, E-Mail oder Sperre eines Plattform-Admins ändern, bekommen `403 user_is_platform_admin`. Plattform-Admins im Admin-Bereich verwalten.                                                                              |
+| **MCP-Tokens**               | Auch Tokens ohne Einzelrechte brauchen für jede Aktion die Freigabe unter **Admin → KI-Zugang (MCP)**. Dafür muss beim Admin 2FA aktiv sein. Lesezugriffe sind unverändert.                                                                                  |
+| **Hinweis-Mails**            | Benutzer bekommen eine Mail, wenn ihr Passwort oder ihre E-Mail-Adresse geändert wurde.                                                                                                                                                                      |
+
+Neue Migration nur mit dem Modul `supabase-db`: `supabase-db/0008` (Registrierungsdaten nach Benutzer-ID).
+
 ## 0.7 → 0.7.1
 
 | Punkt          | Was tun                                                                                                                                                                                                                                          |

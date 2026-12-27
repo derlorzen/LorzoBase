@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
+import { auditAs } from "@lorzobase/audit";
 import { checkPassword, createAuth, type LorzAuth, registerAuthRoutes } from "@lorzobase/auth";
 import { BackupService } from "@lorzobase/backups";
 import { type LorzConfig, loadedPresence } from "@lorzobase/config";
@@ -23,7 +24,7 @@ import {
   mergeConfigs,
   registerDataRoutes,
 } from "@lorzobase/data-api";
-import { mapPgError, Pools, roleNames, sslOption } from "@lorzobase/database";
+import { mapPgError, Pools, roleNames, sslOption, withServiceTransaction } from "@lorzobase/database";
 import { type FunctionDefinition, FunctionRuntime, registerFunctionRoutes } from "@lorzobase/functions";
 import { Jobs } from "@lorzobase/jobs";
 import { LogTransport, Mailer, type MailTransport, SmtpTransport } from "@lorzobase/mail";
@@ -78,7 +79,7 @@ import { setupChecks } from "./setup-checks";
 
 export { type AppModule, defineModule, type ModuleContext } from "./project";
 
-export const VERSION = "0.7.1";
+export const VERSION = "0.7.2";
 
 export interface BuildOptions {
   logger?: Logger;
@@ -1031,6 +1032,16 @@ export async function buildApp(cfg: LorzConfig, opts: BuildOptions = {}): Promis
         [cfg.PUBLIC_URL, ...cfg.CORS_ORIGINS],
       ),
       mailer,
+      audit: (action, userId, metadata) =>
+        withServiceTransaction(pools.get("service"), (db) =>
+          auditAs(db, {
+            actorType: "system",
+            action,
+            targetType: "user",
+            targetId: userId,
+            metadata: { ...metadata, via: "service_key" },
+          }),
+        ),
       passwordCheck: (pw, email) => checkPassword(pw, passwordPolicy, { email }),
       rateLimit: !opts.disableAuthRateLimit,
       logger,

@@ -2,6 +2,8 @@ export type Locale = "de" | "en";
 export type TemplateId =
   | "verify-email"
   | "email-change"
+  | "email-changed"
+  | "password-changed"
   | "reset-password"
   | "invitation"
   | "account-locked"
@@ -63,6 +65,33 @@ const COPY: Record<TemplateId, Record<Locale, (v: TemplateVars) => Copy>> = {
         "Please confirm this address as the new email address of your account. It only takes effect afterwards.",
       cta: "Confirm new address",
       outro: "If you did not request this change, ignore this message. Your account stays unchanged.",
+    }),
+  },
+  "email-changed": {
+    de: (v) => ({
+      subject: `${v.appName}: Deine E-Mail-Adresse wurde geändert`,
+      intro:
+        "Für dein Konto gilt ab jetzt eine andere E-Mail-Adresse. Diese Adresse ist nicht mehr hinterlegt.",
+      outro:
+        "Wenn du das nicht warst, hat jemand Zugriff auf dein Konto. Bitte wende dich sofort an den Betreiber.",
+    }),
+    en: (v) => ({
+      subject: `${v.appName}: Your email address was changed`,
+      intro: "Your account now uses a different email address. This address is no longer linked to it.",
+      outro:
+        "If this wasn't you, someone has access to your account. Please contact the operator immediately.",
+    }),
+  },
+  "password-changed": {
+    de: (v) => ({
+      subject: `${v.appName}: Dein Passwort wurde geändert`,
+      intro: "Das Passwort deines Kontos wurde gerade geändert.",
+      outro: "Wenn du das nicht warst, setze dein Passwort sofort zurück und wende dich an den Betreiber.",
+    }),
+    en: (v) => ({
+      subject: `${v.appName}: Your password was changed`,
+      intro: "The password of your account was just changed.",
+      outro: "If this wasn't you, reset your password immediately and contact the operator.",
     }),
   },
   "reset-password": {
