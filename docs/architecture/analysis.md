@@ -8,12 +8,12 @@ LorzoBase ist ein selbst hostbares Backend-Framework für SaaS-Anwendungen. Es s
 
 LorzoBase reduziert das auf **einen Node.js-Prozess plus PostgreSQL**.
 
-| Kriterium                       | Supabase self-hosted    | LorzoBase (gemessen)                          |
-| ------------------------------- | ----------------------- | --------------------------------------------- |
-| Container (Minimalbetrieb)      | ~10–13                  | 2 (App + Postgres)                            |
-| RAM App-Schicht im Leerlauf     | mehrere GB gesamt       | 65 MiB Container-Speicher, 127 MB RSS (0.7.2) |
-| Startzeit                       | Minuten                 | ~0,4–0,6 s inkl. Migrationsprüfung            |
-| Laufzeitabhängigkeiten im Image | viele Sprachen/Runtimes | eine JS-Datei-Sammlung, kein `node_modules`   |
+| Kriterium                       | Supabase self-hosted    | LorzoBase (gemessen)                        |
+| ------------------------------- | ----------------------- | ------------------------------------------- |
+| Container (Minimalbetrieb)      | ~10–13                  | 2 (App + Postgres)                          |
+| RAM App-Schicht im Leerlauf     | mehrere GB gesamt       | 86 MiB Container-Speicher (0.7.3)           |
+| Startzeit                       | Minuten                 | ~0,4–0,6 s inkl. Migrationsprüfung          |
+| Laufzeitabhängigkeiten im Image | viele Sprachen/Runtimes | eine JS-Datei-Sammlung, kein `node_modules` |
 
 ## 2. Architekturentscheidung: modularer Monolith
 

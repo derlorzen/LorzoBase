@@ -4,9 +4,13 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.7.3] – 2026-12-27
+
+Schnelleres Container-Image, keine Änderungen an API oder Datenbank. Wer noch 0.7.1 oder älter nutzt, sollte wegen der Sicherheitsfixes aus 0.7.2 bald aktualisieren. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.3/docs/operations/upgrade.md#072--073).
+
 ### Geändert
 
-- **Das App-Image basiert auf Debian 13 statt Alpine** und verarbeitet im Standard-Compose 50 bis 84 % mehr Anfragen pro Sekunde ([Messwerte](benchmarks/README.md)). Dafür braucht die App mehr Speicher: 86 statt 66 MiB im Leerlauf, höchstens 150 statt 99 MiB mit 100 Verbindungen. Der Download wächst von 133 auf 164 MB. Benutzer-ID, Pfade und Volumes bleiben gleich. Das PostgreSQL-Image bleibt unverändert.
+- **Das App-Image basiert auf Debian 13 statt Alpine** und verarbeitet im Standard-Compose 50 bis 84 % mehr Anfragen pro Sekunde ([Messwerte](https://github.com/derlorzen/LorzoBase/blob/v0.7.3/benchmarks/README.md)). Dafür braucht die App mehr Speicher: 86 statt 66 MiB im Leerlauf, höchstens 150 statt 99 MiB mit 100 Verbindungen. Der Download wächst von 133 auf 164 MB. Benutzer-ID, Pfade und Volumes bleiben gleich. Das PostgreSQL-Image bleibt unverändert.
 - Node startet mit `--max-semi-space-size=16`. Unter dem Speicherlimit des Containers lief die Speicherbereinigung sonst fast ununterbrochen.
 
 ### Hinzugefügt

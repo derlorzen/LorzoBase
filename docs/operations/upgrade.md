@@ -9,7 +9,7 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
-## 0.7.2 → nächste Version (noch nicht veröffentlicht)
+## 0.7.2 → 0.7.3
 
 | Punkt                | Was tun                                                                                                                                                                                                                |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

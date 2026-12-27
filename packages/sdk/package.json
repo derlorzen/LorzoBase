@@ -1,6 +1,6 @@
 {
   "name": "@lorzobase/sdk",
-  "version": "0.7.2",
+  "version": "0.7.3",
   "description": "TypeScript client for LorzoBase (browser, Node.js, edge).",
   "license": "AGPL-3.0-only",
   "type": "module",

@@ -84,7 +84,7 @@ API-Instanzen sind zustandslos (Sessions, Rate-Limits von Better Auth, Jobs und 
 
 Standard-Compose mit 0.7.2 im Leerlauf: App 65 MiB, PostgreSQL 49 MiB. Unter Last mit 100 parallelen Verbindungen zusammen höchstens 298 MiB. Der Serverprozess belegte mit 1.000 Verbindungen max. 221 MB RSS. PostgreSQL mit `shared_buffers=128MB`.
 
-Mit dem Debian-Image (nach 0.7.2): App 86 MiB im Leerlauf, unter Last mit 100 Verbindungen zusammen höchstens 422 MiB. Empfohlen ist **1 GB RAM**; 512 MB reichen nur bei geringer Last.
+Ab 0.7.3 (Debian-Image): App 86 MiB und PostgreSQL 46 MiB im Leerlauf, unter Last mit 100 Verbindungen zusammen höchstens 422 MiB. Empfohlen ist **1 GB RAM**; 512 MB reichen nur bei geringer Last.
 
 ### Optional administrative MCP
 

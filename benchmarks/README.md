@@ -65,7 +65,7 @@ Anfragen pro Sekunde · p99. In allen Läufen 0 Fehler.
 
 Der Durchsatz ist innerhalb der Schwankung gleich. Der Speicherbedarf des Servers ist gestiegen: vor der Last rund 190 statt 140 MB RSS.
 
-## Release-Image mit Standard-Compose
+## Release-Image 0.7.2 mit Standard-Compose
 
 `ghcr.io/derlorzen/lorzobase:0.7.2` und PostgreSQL 17 aus `docker-compose.yml`, 1 Mio. Zeilen:
 
@@ -78,22 +78,22 @@ Der Durchsatz ist innerhalb der Schwankung gleich. Der Speicherbedarf des Server
 
 Durchsatz mit 100 Verbindungen: neueste 50 **1.181**, nächste Seite 1.147, eine Zeile per ID 1.349, einfügen 1.294 Anfragen pro Sekunde.
 
-Das ist deutlich weniger als direkt auf dem Host. Die zwei wichtigsten Ursachen sind im nächsten Image behoben, siehe unten.
+Das ist deutlich weniger als direkt auf dem Host. Zwei wichtige Ursachen sind in 0.7.3 behoben, siehe unten.
 
-## Image auf Debian (nach 0.7.2, noch nicht veröffentlicht)
+## Release-Image ab 0.7.3 (Debian)
 
 Gleicher Programmstand, gleiche Compose-Datei, 1 Mio. Zeilen, 100 Verbindungen, Median aus drei Läufen, direkt nacheinander gemessen. Anfragen pro Sekunde · p99:
 
-| Szenario              | 0.7.2 (Alpine) | Debian        | Durchsatz |
+| Szenario              | 0.7.2 (Alpine) | 0.7.3         | Durchsatz |
 | --------------------- | -------------- | ------------- | --------- |
 | neueste 50            | 1.046 · 144 ms | 1.923 · 75 ms | +84 %     |
 | nächste Seite, Cursor | 991 · 147 ms   | 1.678 · 90 ms | +69 %     |
 | eine Zeile per ID     | 1.226 · 129 ms | 2.137 · 76 ms | +74 %     |
 | eine Zeile einfügen   | 1.201 · 174 ms | 1.806 · 85 ms | +50 %     |
 
-Mit 1.000 Verbindungen schafft das Debian-Image 1.559 (neueste 50) und 1.500 (einfügen) Anfragen pro Sekunde, ohne Fehler.
+Mit 1.000 Verbindungen schafft 0.7.3 1.559 (neueste 50) und 1.500 (einfügen) Anfragen pro Sekunde, ohne Fehler.
 
-| Speicher (wie `docker stats`)      | 0.7.2 (Alpine) | Debian  |
+| Speicher (wie `docker stats`)      | 0.7.2 (Alpine) | 0.7.3   |
 | ---------------------------------- | -------------- | ------- |
 | App, Leerlauf                      | 66 MiB         | 86 MiB  |
 | App, Höchstwert 100 Verbindungen   | 99 MiB         | 150 MiB |

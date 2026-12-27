@@ -1,6 +1,6 @@
 # Threat Model (initial)
 
-Stand 0.7.2 · Methode: STRIDE je Vertrauensgrenze · Status: lebendes Dokument (bei jeder Moduländerung prüfen)
+Stand 0.7.3 · Methode: STRIDE je Vertrauensgrenze · Status: lebendes Dokument (bei jeder Moduländerung prüfen)
 
 ## 1. Schützenswerte Güter
 
