@@ -5,7 +5,7 @@
  *   pnpm bench:seed -- --rows 1000000 --tenants 200
  *
  * The database must already be bootstrapped and migrated (start LorzoBase once).
- * Writes benchmarks/results/keys.json (API keys, gitignored) and benchmarks/data-api.bench.json.
+ * Writes benchmarks/results/keys.json (API keys, gitignored; other path: BENCH_KEYS) and benchmarks/data-api.bench.json.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { writeFileSync } from "node:fs";
@@ -14,6 +14,8 @@ import { parseArgs } from "node:util";
 import pg from "pg";
 
 const { values } = parseArgs({
+  // `pnpm bench:seed -- --x` passes the separator on.
+  args: process.argv.slice(2).filter((a) => a !== "--"),
   options: {
     rows: { type: "string", default: "100000" },
     tenants: { type: "string", default: "100" },
@@ -77,12 +79,13 @@ const tenantIds = keys.map((k) => k.tenantId);
 
 for (let done = 0; done < rows; done += batch) {
   const n = Math.min(batch, rows - done);
+  // Status and qty come from a hash: derived from g directly they would depend on the tenant.
   await db.query(
     `insert into bench.items (tenant_id, name, status, qty, created_at)
      select ($1::uuid[])[1 + (g % cardinality($1::uuid[]))],
             'item ' || g,
-            (array['open','done','archived'])[1 + (g % 3)],
-            (g * 7919) % 1000,
+            (array['open','done','archived'])[1 + abs(hashint8(g) % 3)],
+            abs(hashint8(g + 1000000007) % 1000),
             now() - make_interval(secs => g)
      from generate_series($2::bigint, $3::bigint) g`,
     [tenantIds, done + 1, done + n],
@@ -95,14 +98,14 @@ await db.query(`set role ${prefix}_owner`);
 await db.query("create index items_tenant_created_idx on bench.items (tenant_id, created_at desc, id desc)");
 await db.query("create index items_tenant_status_idx on bench.items (tenant_id, status)");
 await db.query("reset role");
-await db.query("analyze bench.items");
+await db.query("vacuum (analyze) bench.items");
 const size = (
   await db.query<{ s: string }>("select pg_size_pretty(pg_total_relation_size('bench.items')) as s")
 ).rows[0]?.s;
 await db.end();
 
 const here = new URL(".", import.meta.url).pathname;
-writeFileSync(join(here, "results/keys.json"), JSON.stringify(keys));
+writeFileSync(process.env.BENCH_KEYS ?? join(here, "results/keys.json"), JSON.stringify(keys));
 writeFileSync(
   join(here, "data-api.bench.json"),
   `${JSON.stringify({ tables: [{ schema: "bench", table: "items", name: "bench_items", operations: ["select", "insert", "update", "delete"], tenantColumn: "tenant_id", writableColumns: ["tenant_id", "name", "status", "qty"] }] }, null, 2)}\n`,
