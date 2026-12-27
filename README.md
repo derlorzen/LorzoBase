@@ -7,7 +7,7 @@ LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Au
 |                 |                                                    |
 | --------------- | -------------------------------------------------- |
 | Minimalbetrieb  | 1 App-Container + PostgreSQL + Volume              |
-| RAM im Leerlauf | ~40 MiB Container-Speicher, ~105 MB RSS (gemessen) |
+| RAM im Leerlauf | ~115 MiB für App und PostgreSQL zusammen (App 65 MiB; 0.7.2, gemessen) |
 | Start           | < 1 s inkl. Migrationsprüfung                      |
 | Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
 | Lizenz          | AGPL-3.0                                           |

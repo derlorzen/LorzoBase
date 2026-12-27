@@ -82,7 +82,7 @@ API-Instanzen sind zustandslos (Sessions, Rate-Limits von Better Auth, Jobs und 
 
 ## Ressourcen-Richtwerte (gemessen, siehe benchmarks/)
 
-App-Container im Leerlauf 40 MiB (cgroup) bzw. ~105 MB RSS; unter Last mit 1.000 parallelen Verbindungen max. ~166 MB RSS. PostgreSQL mit `shared_buffers=128MB`. Damit passt die Minimalinstallation in **512 MB – 1 GB RAM**.
+Standard-Compose mit 0.7.2 im Leerlauf: App 65 MiB, PostgreSQL 49 MiB. Unter Last mit 100 parallelen Verbindungen zusammen höchstens 298 MiB. Der Serverprozess belegte mit 1.000 Verbindungen max. 221 MB RSS. PostgreSQL mit `shared_buffers=128MB`. Damit passt die Minimalinstallation in **512 MB – 1 GB RAM**.
 
 ### Optional administrative MCP
 
