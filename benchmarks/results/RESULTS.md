@@ -238,3 +238,40 @@ RSS before load: – MB
 | next page (cursor) | 100 | 1147 | 1084–1147 | 82 | 120 | 0 | 0 | – | – |
 | one row by id | 100 | 1349 | 1321–1349 | 69 | 140 | 0 | 0 | – | – |
 | insert one row | 100 | 1294 | 1261–1294 | 72 | 127 | 0 | 0 | – | – |
+
+## 2026-12-27T21:56:23.573Z v0.7.2 image (Alpine), default docker compose (384 MB app, 128 MB shared_buffers, DB_POOL_MAX=10), 1M rows
+
+Host: 4 vCPU (Intel(R) Xeon(R) Processor @ 2.10GHz), 16 GB RAM, linux/x64, Node v22.23.5, PostgreSQL ?. 3 × 6 s per cell, median run.
+
+RSS before load: – MB
+
+| Scenario | Conn. | Req/s | Range | p50 ms | p99 ms | Errors | Non-2xx | Peak RSS MB | CPU % |
+|---|---|---|---|---|---|---|---|---|---|
+| newest 50 | 100 | 1046 | 1043–1118 | 90 | 144 | 0 | 0 | – | – |
+| next page (cursor) | 100 | 991 | 954–1030 | 95 | 147 | 0 | 0 | – | – |
+| one row by id | 100 | 1226 | 1187–1233 | 76 | 129 | 0 | 0 | – | – |
+| insert one row | 100 | 1201 | 1166–1218 | 77 | 174 | 0 | 0 | – | – |
+
+## 2026-12-27T21:57:53.491Z Debian image after v0.7.2, default docker compose (384 MB app, 128 MB shared_buffers, DB_POOL_MAX=10), 1M rows
+
+Host: 4 vCPU (Intel(R) Xeon(R) Processor @ 2.10GHz), 16 GB RAM, linux/x64, Node v22.23.5, PostgreSQL ?. 3 × 6 s per cell, median run.
+
+RSS before load: – MB
+
+| Scenario | Conn. | Req/s | Range | p50 ms | p99 ms | Errors | Non-2xx | Peak RSS MB | CPU % |
+|---|---|---|---|---|---|---|---|---|---|
+| newest 50 | 100 | 1923 | 1710–1924 | 49 | 75 | 0 | 0 | – | – |
+| next page (cursor) | 100 | 1678 | 1651–1711 | 56 | 90 | 0 | 0 | – | – |
+| one row by id | 100 | 2137 | 2106–2219 | 44 | 76 | 0 | 0 | – | – |
+| insert one row | 100 | 1806 | 1730–1898 | 52 | 85 | 0 | 0 | – | – |
+
+## 2026-12-27T21:59:22.526Z Debian image after v0.7.2, 1000 connections, default docker compose (384 MB app, 128 MB shared_buffers, DB_POOL_MAX=10), 1M rows
+
+Host: 4 vCPU (Intel(R) Xeon(R) Processor @ 2.10GHz), 16 GB RAM, linux/x64, Node v22.23.5, PostgreSQL ?. 3 × 6 s per cell, median run.
+
+RSS before load: – MB
+
+| Scenario | Conn. | Req/s | Range | p50 ms | p99 ms | Errors | Non-2xx | Peak RSS MB | CPU % |
+|---|---|---|---|---|---|---|---|---|---|
+| newest 50 | 1000 | 1559 | 1500–1610 | 606 | 900 | 0 | 0 | – | – |
+| insert one row | 1000 | 1500 | 1373–1639 | 599 | 1086 | 0 | 0 | – | – |

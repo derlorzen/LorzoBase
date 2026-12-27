@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Geändert
+
+- **Das App-Image basiert auf Debian 13 statt Alpine** und verarbeitet im Standard-Compose 50 bis 84 % mehr Anfragen pro Sekunde ([Messwerte](benchmarks/README.md)). Dafür braucht die App mehr Speicher: 86 statt 66 MiB im Leerlauf, höchstens 150 statt 99 MiB mit 100 Verbindungen. Der Download wächst von 133 auf 164 MB. Benutzer-ID, Pfade und Volumes bleiben gleich. Das PostgreSQL-Image bleibt unverändert.
+- Node startet mit `--max-semi-space-size=16`. Unter dem Speicherlimit des Containers lief die Speicherbereinigung sonst fast ununterbrochen.
+
+### Hinzugefügt
+
+- CI startet das fertige Image auf amd64 und auf echter ARM64-Hardware und prüft Bildumwandlung, Edge Functions, Backup und Wiederherstellung (`scripts/smoke-image.sh`).
+
 ## [0.7.2] – 2026-12-27
 
 Sicherheitsupdate, allen Installationen empfohlen. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.2/docs/operations/upgrade.md#071--072).

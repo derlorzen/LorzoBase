@@ -10,7 +10,7 @@ BENCH_DATABASE_URL=postgres://postgres:…@localhost/lorz_bench BENCH_ROLE_PREFI
   pnpm bench:seed -- --rows 1000000 --tenants 200
 # 2. Server mit Benchmark-Exposure starten (RATE_LIMIT_PER_MINUTE=0, DB_POOL_MAX=20, NODE_ENV=production, Bundle):
 LORZ_DATA_API_CONFIG=benchmarks/data-api.bench.json LORZ_MIGRATIONS_ROOT=apps/server/dist/migrations \
-  node --max-old-space-size=192 apps/server/dist/main.mjs
+  node --max-old-space-size=192 --max-semi-space-size=16 apps/server/dist/main.mjs
 # 3. Last erzeugen – erst lesen, dann getrennt schreiben (Einfügungen verändern den Bestand):
 BENCH_URL=http://localhost:3000 BENCH_PID=<pid> BENCH_DATABASE_URL=… \
   pnpm bench:load -- --connections 10,100,1000 --duration 6 --repeat 3 --label "1M rows"
@@ -78,7 +78,33 @@ Der Durchsatz ist innerhalb der Schwankung gleich. Der Speicherbedarf des Server
 
 Durchsatz mit 100 Verbindungen: neueste 50 **1.181**, nächste Seite 1.147, eine Zeile per ID 1.349, einfügen 1.294 Anfragen pro Sekunde.
 
-Das ist deutlich weniger als direkt auf dem Host. Log-Level, Pool-Größe, Port-Weiterleitung und seccomp ändern daran kaum etwas. Ein großer Teil liegt am Alpine-Basisimage (musl): Dasselbe Bundle erreichte in `node:22-bookworm-slim` 2.141 statt 1.471 Anfragen pro Sekunde (+45 %), bei rund 33 MiB mehr Speicher (gleiche Datenbank, ohne Speicherlimit).
+Das ist deutlich weniger als direkt auf dem Host. Die zwei wichtigsten Ursachen sind im nächsten Image behoben, siehe unten.
+
+## Image auf Debian (nach 0.7.2, noch nicht veröffentlicht)
+
+Gleicher Programmstand, gleiche Compose-Datei, 1 Mio. Zeilen, 100 Verbindungen, Median aus drei Läufen, direkt nacheinander gemessen. Anfragen pro Sekunde · p99:
+
+| Szenario              | 0.7.2 (Alpine) | Debian        | Durchsatz |
+| --------------------- | -------------- | ------------- | --------- |
+| neueste 50            | 1.046 · 144 ms | 1.923 · 75 ms | +84 %     |
+| nächste Seite, Cursor | 991 · 147 ms   | 1.678 · 90 ms | +69 %     |
+| eine Zeile per ID     | 1.226 · 129 ms | 2.137 · 76 ms | +74 %     |
+| eine Zeile einfügen   | 1.201 · 174 ms | 1.806 · 85 ms | +50 %     |
+
+Mit 1.000 Verbindungen schafft das Debian-Image 1.559 (neueste 50) und 1.500 (einfügen) Anfragen pro Sekunde, ohne Fehler.
+
+| Speicher (wie `docker stats`)      | 0.7.2 (Alpine) | Debian  |
+| ---------------------------------- | -------------- | ------- |
+| App, Leerlauf                      | 66 MiB         | 86 MiB  |
+| App, Höchstwert 100 Verbindungen   | 99 MiB         | 150 MiB |
+| App, Höchstwert 1.000 Verbindungen | –              | 172 MiB |
+| App + PostgreSQL, 100 Verbindungen | 351 MiB        | 422 MiB |
+| Image, Download                    | 133 MB         | 164 MB  |
+
+Zwei Änderungen wirken zusammen („neueste 50“, Mittel aus zwei Durchgängen im Wechsel):
+
+- **Basisimage:** Alpine 1.290, Debian 1.898 Anfragen pro Sekunde, beide mit derselben V8-Einstellung.
+- **`--max-semi-space-size=16`:** Unter dem Speicherlimit von 384 MB hält V8 den Bereich für kurzlebige Objekte sehr klein und räumt ständig auf. Der feste Wert hob Alpine von 1.094 auf 1.290.
 
 ## Korrektur zu den Messungen vom 28.11.2026 (0.1)
 

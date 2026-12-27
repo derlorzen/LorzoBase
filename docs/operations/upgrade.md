@@ -9,6 +9,16 @@
 
 Ein älteres Image verweigert den Start, wenn die Datenbank neuere Migrationen enthält. Ein Rollback gelingt deshalb nur zusammen mit dem Backup vom Update-Zeitpunkt ([Deployment](deployment.md#updates-und-rollback)).
 
+## 0.7.2 → nächste Version (noch nicht veröffentlicht)
+
+| Punkt                | Was tun                                                                                                                                                                                                                |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Image auf Debian** | Bei Docker Compose und Coolify nichts. Eigene Images mit `FROM ghcr.io/derlorzen/lorzobase` installieren Pakete jetzt mit `apt-get` statt `apk`. Wer den Startbefehl überschreibt, ergänzt `--max-semi-space-size=16`. |
+| **Speicher**         | Die App braucht im Leerlauf etwa 20 MiB und unter Last etwa 50 MiB mehr. Das Limit von 384 MB in der Compose-Datei reicht weiterhin.                                                                                   |
+| **PostgreSQL**       | `postgres:17-alpine` beibehalten. Ein Wechsel des Datenbank-Images auf Debian ändert die Textsortierung und kann Indizes beschädigen.                                                                                  |
+
+Keine neuen Migrationen.
+
 ## 0.7.1 → 0.7.2
 
 | Punkt                        | Was tun                                                                                                                                                                                                                                                      |
