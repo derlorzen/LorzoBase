@@ -69,10 +69,10 @@ Der Durchsatz ist innerhalb der Schwankung gleich. Der Speicherbedarf des Server
 
 `ghcr.io/derlorzen/lorzobase:0.7.2` und PostgreSQL 17 aus `docker-compose.yml`, 1 Mio. Zeilen:
 
-| Speicher (wie `docker stats`)        | App    | PostgreSQL | zusammen |
-| ------------------------------------ | ------ | ---------- | -------- |
-| Leerlauf, frische Installation       | 65 MiB | 49 MiB     | ~115 MiB |
-| Höchstwert mit 100 Verbindungen      | 99 MiB | 202 MiB    | 298 MiB  |
+| Speicher (wie `docker stats`)   | App    | PostgreSQL | zusammen |
+| ------------------------------- | ------ | ---------- | -------- |
+| Leerlauf, frische Installation  | 65 MiB | 49 MiB     | ~115 MiB |
+| Höchstwert mit 100 Verbindungen | 99 MiB | 202 MiB    | 298 MiB  |
 
 `docker stats` zählt den Node-Prozess niedriger als RSS (im Leerlauf 127 MB), weil gemeinsam genutzte Programmdateien nicht dem Container zugerechnet werden.
 

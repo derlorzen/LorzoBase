@@ -4,13 +4,13 @@
 
 LorzoBase ist ein selbst hostbares Open-Source-Backend für SaaS-Anwendungen: Authentifizierung, Mandanten, Rollen, Row Level Security, eine PostgREST-kompatible Data API, Jobs, E-Mail, Audit und ein Admin-Dashboard. Alles läuft in **einem Container** neben PostgreSQL.
 
-|                 |                                                    |
-| --------------- | -------------------------------------------------- |
-| Minimalbetrieb  | 1 App-Container + PostgreSQL + Volume              |
+|                 |                                                                        |
+| --------------- | ---------------------------------------------------------------------- |
+| Minimalbetrieb  | 1 App-Container + PostgreSQL + Volume                                  |
 | RAM im Leerlauf | ~115 MiB für App und PostgreSQL zusammen (App 65 MiB; 0.7.2, gemessen) |
-| Start           | < 1 s inkl. Migrationsprüfung                      |
-| Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)        |
-| Lizenz          | AGPL-3.0                                           |
+| Start           | < 1 s inkl. Migrationsprüfung                                          |
+| Plattformen     | linux/amd64, linux/arm64 (Oracle Ampere A1)                            |
+| Lizenz          | AGPL-3.0                                                               |
 
 > Status: **0.7.2**. Billing und Entitlements folgen als optionales Paket laut [Roadmap](docs/roadmap.md). Nicht fertige Module sind nicht enthalten. Es gibt keine Platzhalter-Endpunkte.
 
