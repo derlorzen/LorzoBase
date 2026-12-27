@@ -11,7 +11,7 @@
     "@lorzobase/core": "workspace:*",
     "@lorzobase/database": "workspace:*",
     "zod": "4.6.7",
-    "fastify": "5.12.8",
+    "fastify": "5.12.10",
     "@lorzobase/http": "workspace:*",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1"
