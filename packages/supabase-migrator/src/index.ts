@@ -34,4 +34,5 @@ export {
   type StorageTarget,
   supabaseFetcher,
 } from "./storage";
+export { countsOnly, sampleAnalysis } from "./summary";
 export { importUsers, type UserImportResult } from "./users";

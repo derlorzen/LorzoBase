@@ -1,0 +1,1989 @@
+{
+  "/api/v1/me": {
+    "get": {
+      "summary": "Current principal",
+      "tags": ["account"],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "delete": {
+      "summary": "Delete own account. Requires a recent sign-in and no owned tenants.",
+      "tags": ["account"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirm": {
+                  "type": "string",
+                  "enum": ["DELETE"]
+                }
+              },
+              "required": ["confirm"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/me/export": {
+    "get": {
+      "summary": "Export all personal data (JSON)",
+      "tags": ["account"],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants": {
+    "get": {
+      "summary": "List tenants of the current user",
+      "tags": ["tenants"],
+      "responses": {
+        "200": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "slug": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "type": "string"
+                        },
+                        "ownerUserId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "settings": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "featureFlags": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "limits": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "version": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "createdAt": {
+                          "type": "string"
+                        },
+                        "updatedAt": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "slug",
+                        "name",
+                        "kind",
+                        "ownerUserId",
+                        "status",
+                        "settings",
+                        "featureFlags",
+                        "limits",
+                        "version",
+                        "createdAt",
+                        "updatedAt"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": ["items"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "post": {
+      "summary": "Create a tenant (caller becomes owner)",
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "slug": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9](?:[a-z0-9-]{1,46}[a-z0-9])$"
+                },
+                "kind": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z_]{1,31}$"
+                }
+              },
+              "required": ["name", "slug"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "201": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "ownerUserId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "featureFlags": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "limits": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "slug",
+                  "name",
+                  "kind",
+                  "ownerUserId",
+                  "status",
+                  "settings",
+                  "featureFlags",
+                  "limits",
+                  "version",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}": {
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "ownerUserId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "featureFlags": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "limits": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "id",
+                  "slug",
+                  "name",
+                  "kind",
+                  "ownerUserId",
+                  "status",
+                  "settings",
+                  "featureFlags",
+                  "limits",
+                  "version",
+                  "createdAt",
+                  "updatedAt",
+                  "permissions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "patch": {
+      "summary": "Update tenant (optimistic locking via version)",
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "version": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "exclusiveMinimum": true,
+                  "maximum": 9007199254740991
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "settings": {
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              },
+              "required": ["version"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "slug": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "ownerUserId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "settings": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "featureFlags": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "limits": {
+                    "type": "object",
+                    "additionalProperties": {}
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "createdAt": {
+                    "type": "string"
+                  },
+                  "updatedAt": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "slug",
+                  "name",
+                  "kind",
+                  "ownerUserId",
+                  "status",
+                  "settings",
+                  "featureFlags",
+                  "limits",
+                  "version",
+                  "createdAt",
+                  "updatedAt"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "delete": {
+      "summary": "Delete tenant and all its data (owner only)",
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "confirmSlug": {
+                  "type": "string"
+                }
+              },
+              "required": ["confirmSlug"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/members": {
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "in": "query",
+          "name": "q",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "in": "query",
+          "name": "limit",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "in": "query",
+          "name": "cursor",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "userId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "joinedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["userId", "email", "name", "role", "status", "joinedAt"],
+                      "additionalProperties": false
+                    }
+                  },
+                  "nextCursor": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": ["items", "nextCursor"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/members/{userId}": {
+    "patch": {
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,31}$"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["active", "suspended"]
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "userId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "delete": {
+      "summary": "Remove a member (or leave the tenant)",
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "userId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/transfer-ownership": {
+    "post": {
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": ["userId"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/invitations": {
+    "post": {
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "type": "string",
+                  "maxLength": 254,
+                  "format": "email",
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                },
+                "role": {
+                  "default": "member",
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,31}$"
+                },
+                "locale": {
+                  "type": "string",
+                  "enum": ["de", "en"]
+                },
+                "sendEmail": {
+                  "default": true,
+                  "type": "boolean"
+                }
+              },
+              "required": ["email"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "201": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "expiresAt": {
+                    "type": "string"
+                  },
+                  "inviteUrl": {
+                    "type": "string"
+                  }
+                },
+                "required": ["id", "expiresAt", "inviteUrl"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/invitations/{id}": {
+    "delete": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "id",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/invitations/accept": {
+    "post": {
+      "summary": "Accept an invitation (email must match and be verified)",
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "token": {
+                  "type": "string",
+                  "minLength": 20,
+                  "maxLength": 200
+                }
+              },
+              "required": ["token"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Default Response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "tenantId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": ["tenantId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/roles": {
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "post": {
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,31}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "permissions": {
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 82
+                  }
+                }
+              },
+              "required": ["key", "name", "permissions"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/roles/{id}": {
+    "delete": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "id",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/api-keys": {
+    "post": {
+      "summary": "Create a tenant API key. The secret is returned exactly once.",
+      "tags": ["tenants"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "kind": {
+                  "default": "server",
+                  "type": "string",
+                  "enum": ["server", "device"]
+                },
+                "permissions": {
+                  "minItems": 1,
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 82
+                  }
+                },
+                "subjectId": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "expiresInDays": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 3650
+                }
+              },
+              "required": ["name", "permissions"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/api-keys/{id}": {
+    "delete": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "id",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/audit": {
+    "get": {
+      "tags": ["tenants"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "in": "query",
+          "name": "limit",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "in": "query",
+          "name": "cursor",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "in": "query",
+          "name": "action",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/secrets": {
+    "get": {
+      "tags": ["secrets"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/secrets/{name}": {
+    "put": {
+      "tags": ["secrets"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 65536
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              },
+              "required": ["value"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "in": "path",
+          "name": "name",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "delete": {
+      "tags": ["secrets"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$"
+          },
+          "in": "path",
+          "name": "name",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/realtime/stream": {
+    "get": {
+      "summary": "Subscribe to channels via Server-Sent Events",
+      "tags": ["realtime"],
+      "parameters": [
+        {
+          "schema": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "in": "query",
+          "name": "channel",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^\\d{1,19}$"
+          },
+          "in": "query",
+          "name": "lastEventId",
+          "required": false
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/realtime/publish": {
+    "post": {
+      "summary": "Publish to a tenant channel (data.write) or your own user channel",
+      "tags": ["realtime"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "event": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_.:-]{1,80}$"
+                },
+                "payload": {}
+              },
+              "required": ["channel", "event"]
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/object/{*}": {
+    "put": {
+      "summary": "Upload (raw body or multipart)",
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["true", "false"]
+          },
+          "in": "query",
+          "name": "upsert",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "post": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["true", "false"]
+          },
+          "in": "query",
+          "name": "upsert",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "get": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2500
+          },
+          "in": "query",
+          "name": "width",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2500
+          },
+          "in": "query",
+          "name": "height",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["cover", "contain", "fill"]
+          },
+          "in": "query",
+          "name": "resize",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 100
+          },
+          "in": "query",
+          "name": "quality",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["origin", "webp", "avif", "jpeg", "png"]
+          },
+          "in": "query",
+          "name": "format",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["0", "1"]
+          },
+          "in": "query",
+          "name": "download",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    },
+    "delete": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/list": {
+    "get": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "default": "",
+            "type": "string",
+            "maxLength": 1024
+          },
+          "in": "query",
+          "name": "prefix",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "in": "query",
+          "name": "limit",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "in": "query",
+          "name": "cursor",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/sign": {
+    "post": {
+      "summary": "Create a time-limited download link (authorization is checked now)",
+      "tags": ["storage"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "expiresIn": {
+                  "default": 3600,
+                  "type": "integer",
+                  "minimum": 10,
+                  "maximum": 604800
+                },
+                "download": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "transform": {
+                  "type": "object",
+                  "properties": {
+                    "width": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2500
+                    },
+                    "height": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 2500
+                    },
+                    "resize": {
+                      "type": "string",
+                      "enum": ["cover", "contain", "fill"]
+                    },
+                    "quality": {
+                      "type": "integer",
+                      "minimum": 20,
+                      "maximum": 100
+                    },
+                    "format": {
+                      "type": "string",
+                      "enum": ["origin", "webp", "avif", "jpeg", "png"]
+                    }
+                  }
+                }
+              },
+              "required": ["path"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/move": {
+    "post": {
+      "summary": "Move or rename an object",
+      "tags": ["storage"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "toBucket": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                }
+              },
+              "required": ["from", "to"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/copy": {
+    "post": {
+      "summary": "Copy an object",
+      "tags": ["storage"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "toBucket": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+                }
+              },
+              "required": ["from", "to"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/upload-sign": {
+    "post": {
+      "summary": "Create a one-object upload link (e.g. for direct browser uploads)",
+      "tags": ["storage"],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "expiresIn": {
+                  "default": 7200,
+                  "type": "integer",
+                  "minimum": 60,
+                  "maximum": 86400
+                },
+                "upsert": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "required": ["path"]
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/{bucket}/signed-upload/{*}": {
+    "put": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "in": "query",
+          "name": "token",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/signed/{token}": {
+    "get": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 400
+          },
+          "in": "path",
+          "name": "token",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/storage/public/{bucket}/{scope}/{*}": {
+    "get": {
+      "summary": "Objects in public buckets (scope = tenant id or '_')",
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2500
+          },
+          "in": "query",
+          "name": "width",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2500
+          },
+          "in": "query",
+          "name": "height",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["cover", "contain", "fill"]
+          },
+          "in": "query",
+          "name": "resize",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "integer",
+            "minimum": 20,
+            "maximum": 100
+          },
+          "in": "query",
+          "name": "quality",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "enum": ["origin", "webp", "avif", "jpeg", "png"]
+          },
+          "in": "query",
+          "name": "format",
+          "required": false
+        },
+        {
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,62}$"
+          },
+          "in": "path",
+          "name": "bucket",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "in": "path",
+          "name": "scope",
+          "required": true
+        },
+        {
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "in": "path",
+          "name": "*",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  },
+  "/api/v1/tenants/{tenantId}/storage/usage": {
+    "get": {
+      "tags": ["storage"],
+      "parameters": [
+        {
+          "schema": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "in": "path",
+          "name": "tenantId",
+          "required": true
+        }
+      ],
+      "responses": {
+        "200": {
+          "description": "Default Response"
+        }
+      }
+    }
+  }
+}

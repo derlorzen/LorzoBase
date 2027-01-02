@@ -81,7 +81,12 @@ Nach einem Neustart (`docker compose restart app`) ist `/api/v1/data/notes` akti
 ## 5. Client
 
 ```bash
-npm install @lorzobase/sdk          # optional: @lorzobase/react
+# Node ab 22.12, pnpm 10.28.0 im LorzoBase-Checkout
+pnpm install --frozen-lockfile
+pnpm clients:pack
+CLIENTS="$PWD/dist/clients"
+cd /pfad/zur/frontend-app
+npm install "$CLIENTS"/lorzobase-sdk-*.tgz "$CLIENTS"/lorzobase-react-*.tgz
 ```
 
 ```ts
@@ -105,7 +110,7 @@ client.realtime.subscribe([client.realtime.tenantChannel(team.id, "table.notes")
 await client.storage.upload("attachments", "notiz-1/foto.jpg", file);
 ```
 
-Mit React: [`@lorzobase/react`](modules/react.md) (`useSession`, `useTenant`, `useLiveQuery`, `useUpload` …). Bestehende Supabase-Apps tauschen nur URL und Schlüssel: [Supabase-Kompatibilität](modules/projects-cli.md#supabase-js).
+Mit React: [`@lorzobase/react`](modules/react.md) (`useSession`, `useTenant`, `useLiveQuery`, `useUpload` …). Vor dem Umzug einer Supabase-App die [Testmatrix](compatibility.md) und benötigten Module prüfen. [Supabase-Kompatibilität](modules/projects-cli.md#supabase-js).
 
 Typen erzeugen: `lorz gen:types --schema public --out src/database.types.ts`.
 

@@ -37,17 +37,23 @@ export async function createTestApp(
     env?: Record<string, string>;
     functions?: FunctionDefinition[];
     start?: boolean;
+    adminUrl?: string;
+    rolePrefix?: string;
+    afterBootstrap?: (url: string, storageRoot: string) => Promise<void>;
+    configure?: (app: LorzApp["app"]) => void;
   } = {},
 ): Promise<TestContext> {
   const id = randomBytes(5).toString("hex");
   const dbName = `lorz_test_${id}`;
-  const prefix = `t${id}`;
+  const prefix = opts.rolePrefix ?? `t${id}`;
+  if (!/^t[a-f0-9]{10}$/.test(prefix)) throw Error("Invalid test prefix");
+  const adminUrl = opts.adminUrl ?? ADMIN_URL;
   const storageRoot = mkdtempSync(join(tmpdir(), "lorz-storage-"));
-  const root = new pg.Client({ connectionString: ADMIN_URL });
+  const root = new pg.Client({ connectionString: adminUrl });
   await root.connect();
   await root.query(`create database ${dbName}`);
   await root.end();
-  const u = new URL(ADMIN_URL);
+  const u = new URL(adminUrl);
   u.pathname = `/${dbName}`;
   const dbUrl = u.toString();
   const cfg = loadConfig({
@@ -74,6 +80,7 @@ export async function createTestApp(
   });
   const logger = createLogger({ level: cfg.LOG_LEVEL });
   await runBootstrap(cfg, logger);
+  await opts.afterBootstrap?.(dbUrl, storageRoot);
   await runMigrations(cfg, logger, false, await resolveModules(cfg));
   const admin = new pg.Pool({ connectionString: dbUrl, max: 2 });
   admin.on("error", () => undefined); // connections are force-closed when the test database is dropped
@@ -86,6 +93,7 @@ export async function createTestApp(
     disableAuthRateLimit: true,
     ...(opts.functions ? { functions: opts.functions } : {}),
   });
+  opts.configure?.(lorz.app);
   await lorz.app.ready();
   if (opts.start) await lorz.start();
   return {
@@ -99,7 +107,7 @@ export async function createTestApp(
     async close() {
       await lorz.close();
       await admin.end();
-      const c = new pg.Client({ connectionString: ADMIN_URL });
+      const c = new pg.Client({ connectionString: adminUrl });
       await c.connect();
       await c.query(`drop database if exists ${dbName} with (force)`);
       for (const r of ["owner", "api", "auth", "service", "inspect"]) {

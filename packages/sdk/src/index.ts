@@ -1,7 +1,7 @@
-import { Http, LorzClientError, memoryStore, type TokenStore } from "./http";
-import { QueryBuilder } from "./query";
-import { type RealtimeMessage, type Subscription, subscribe } from "./realtime";
-import { type Channel, type ChannelOptions, type PresenceState, RealtimeSocket } from "./socket";
+import { Http, LorzClientError, memoryStore, type TokenStore } from "./http.js";
+import { QueryBuilder } from "./query.js";
+import { type RealtimeMessage, type Subscription, subscribe } from "./realtime.js";
+import { type Channel, type ChannelOptions, type PresenceState, RealtimeSocket } from "./socket.js";
 
 export {
   type Channel,

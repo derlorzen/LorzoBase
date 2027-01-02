@@ -13,6 +13,7 @@ import {
   connectSource,
   copyData,
   copyStorage,
+  countsOnly,
   type DataApiExport,
   exportSchema,
   generateCronFunctions,
@@ -25,6 +26,7 @@ import {
   mergeDataApi,
   readOnlyUrl,
   renderReport,
+  sampleAnalysis,
   supabaseFetcher,
   targetHasCron,
   targetHasVault,
@@ -59,7 +61,7 @@ supabase migration (the source is only ever opened read-only)
   supabase:migrate --source URL [--api-url https://<ref>.supabase.co] [--confirm-secret-values]
                                  every step in order: analysis, schema, grants, data API, migrate, schema
                                  check, users, data, secrets, cron, files – stops at the first failed check
-  supabase:analyze --source URL [--src DIR] [--functions DIR] [--out report.md] [--json]
+  supabase:analyze [--sample | --source URL] [--counts-only] [--src DIR] [--functions DIR] [--out report.md] [--json]
                                  compatibility report: automatic / adapter / manual / unsupported
   supabase:schema --source URL [--out-dir DIR] [--force]
                                  project migrations from the migration history Supabase executed
@@ -365,6 +367,8 @@ async function supabase(cmd: string): Promise<void> {
       "out-dir": { type: "string" },
       force: { type: "boolean" },
       json: { type: "boolean" },
+      sample: { type: "boolean" },
+      "counts-only": { type: "boolean" },
       schema: { type: "string", multiple: true },
       exclude: { type: "string", multiple: true },
       truncate: { type: "boolean" },
@@ -379,6 +383,18 @@ async function supabase(cmd: string): Promise<void> {
       "confirm-secret-values": { type: "boolean" },
     },
   });
+  if ((values.sample || values["counts-only"]) && cmd !== "supabase:analyze")
+    throw new Error("--sample and --counts-only require supabase:analyze");
+  const outputAnalysis = (report: Awaited<ReturnType<typeof analyze>>) => {
+    const text = values["counts-only"]
+      ? JSON.stringify(countsOnly(report), null, 2)
+      : values.json
+        ? JSON.stringify(report, null, 2)
+        : renderReport(report, values.src);
+    if (values.out) writeFileSync(values.out, text, { mode: 0o600 });
+    else process.stdout.write(text + "\n");
+  };
+  if (values.sample) return outputAnalysis(sampleAnalysis());
   const url = values.source ?? process.env.SUPABASE_DB_URL;
   if (!url) throw new Error("--source <postgres url> (or SUPABASE_DB_URL) is required");
   const source = await connectSource(url);
@@ -509,9 +525,7 @@ async function supabase(cmd: string): Promise<void> {
       }
       case "supabase:analyze": {
         const report = await analyze(source, { srcDir: values.src, functionsDir: values.functions });
-        const text = values.json ? JSON.stringify(report, null, 2) : renderReport(report, values.src);
-        if (values.out) writeFileSync(values.out, text);
-        else process.stdout.write(`${text}\n`);
+        outputAnalysis(report);
         const s = report.summary;
         console.error(
           `auto ${s.auto} · adapter ${s.adapter} · manual ${s.manual} · unsupported ${s.unsupported}`,

@@ -2,7 +2,7 @@
 
 Paket `@lorzobase/supabase-migrator`, bedient über die CLI `lorz supabase:*`. Ziel: ein bestehendes Supabase-Projekt nachvollziehbar und überprüfbar auf LorzoBase umziehen.
 
-> **Optionales Werkzeug.** LorzoBase ist eine eigenständige Plattform; der Migrator ist nur für den einmaligen Umzug gedacht. Der Server lädt das Paket nicht, es wird ausschließlich von der CLI benutzt.
+> **Optionales Werkzeug.** LorzoBase ist eine eigenständige Plattform; der Migrator ist nur für den einmaligen Umzug gedacht. Die CLI und der optionale Admin-Assistent nutzen dieselbe Analyse. Siehe [Testmatrix](../compatibility.md).
 
 ## Oberfläche im Admin
 
@@ -18,7 +18,7 @@ Mit dem Modul `migration` (`LORZ_MODULES=…,migration`, standardmäßig aus) gi
 - **Verbindung als `postgres`** (oder mit einer Rolle mit `BYPASSRLS`). Ein Benutzer, den Row Level Security einschränkt, sähe nur einen Teil der Zeilen – Kopie und Prüfsumme wären dann scheinbar korrekt. Der Migrator erkennt das und verweigert solche Tabellen (und `storage.objects`); die Analyse meldet es vorab.
 - **Kein Erfolg ohne Prüfung.** Das Schema wird mit der Quelle verglichen (`supabase:verify-schema`), Benutzer per ID, E-Mail und Passwort-Hash, Tabellen per Zeilenzahl und MD5 über alle Zeilen (sortiert nach `"C"`, unabhängig vom Locale), Dateien per SHA-256. Bei Abweichungen wird zurückgerollt und der Befehl endet mit Exit-Code 2.
 - **Wiederaufnehmbar.** Bereits identische Benutzer und Tabellen werden übersprungen. Abweichende, nicht leere Zieltabellen werden nicht überschrieben (`--truncate` nur bewusst).
-- **Was LorzoBase nicht kann, schlägt laut fehl.** Für Vault- und pg_net-Objekte, die das Schema benutzt, entstehen Platzhalter, die beim Aufruf mit „not available in LorzoBase – port this code“ abbrechen – nie stilles Fehlverhalten.
+- **Was LorzoBase nicht kann, schlägt laut fehl.** Ohne das Modul `supabase-db` gilt für nicht abgedeckte Funktionen die Portierungspflicht. Für Vault- und pg_net-Objekte, die das Schema benutzt, entstehen Platzhalter, die beim Aufruf mit „not available in LorzoBase – port this code“ abbrechen – nie stilles Fehlverhalten.
 - Vault-Werte werden nur mit `supabase:secrets --confirm-secret-values` gelesen, nie ausgegeben; die Analyse zählt nur.
 
 ## Ein Befehl für den ganzen Umzug
@@ -122,13 +122,13 @@ Supabase-Apps hängen oft Trigger an `auth.users`, etwa `on_auth_user_created`, 
 Mit dem Service-Key hochgeladene Dateien haben in Supabase keinen Eigentümer (`owner_id` leer).
 
 - **Öffentliche Buckets:** Sie werden ohne Eigentümer übernommen und weiter über die öffentliche URL ausgeliefert, auch über `getPublicUrl()` von supabase-js.
-- **Private Buckets:** Ihr Zugriff kam in Supabase aus Storage-Policies, die LorzoBase nicht nachbildet. Ohne Entscheidung schlägt die Übernahme fehl. Mit `--allow-ownerless` (im Assistenten: Häkchen) werden sie übernommen und sind dann nur serverseitig und per signiertem Link erreichbar. Alternativ `--layout tenant`.
+- **Private Buckets:** Ihr Zugriff kam in Supabase aus Storage-Policies, die nur mit passendem Modul und Layout gelten. Ohne Entscheidung schlägt die Übernahme fehl. Mit `--allow-ownerless` (im Assistenten: Häkchen) werden sie übernommen und sind dann nur serverseitig und per signiertem Link erreichbar. Alternativ `--layout tenant`.
 
 ## Grenzen
 
-- **SQL, das Vault-Werte liest oder per pg_net HTTP aufruft, muss portiert werden.** LorzoBase hält den Master-Key bewusst außerhalb der Datenbank, SQL kann Secrets also nicht entschlüsseln. Solche Logik gehört in Functions (`ctx.secret`, `ctx.fetch`); die Platzhalter sorgen dafür, dass Vergessenes sofort auffällt.
-- Edge Functions (Deno) werden nicht automatisch übersetzt; der Bericht listet sie, die Portierung bleibt Handarbeit.
+- Das Modul `supabase-db` unterstützt ausgewählte Vault- und pg_net-Aufrufe. Prüfe jede abhängige Funktion und ersetze verbleibende Platzhalter vor dem Wechsel.
+- Edge Functions können mit `supabase-db` in Deno laufen. Stelle Quellcode, `LORZ_EDGE_FUNCTIONS_DIR` und Secrets bereit. Die Analyse ersetzt keinen Laufzeittest.
 - Policies auf `storage.objects` gelten mit dem Modul `supabase-db` unverändert weiter: `supabase:storage` (Layout `personal`) setzt übernommene Buckets in den Modus `supabase_policies`. Ohne das Modul regeln LorzoBase-Buckets den Zugriff (`tenantScoped` bzw. persönlich).
-- `raw_app_meta_data` (eigene Claims) wird nach `auth.users.raw_app_meta_data` übernommen und ist in SQL lesbar, steht aber nicht in `auth.jwt()`.
+- `raw_app_meta_data` (eigene Claims) wird nach `auth.users.raw_app_meta_data` übernommen und ist in SQL lesbar, ist mit `supabase-db` auch in `auth.jwt()` als `app_metadata` verfügbar.
 - MFA-Faktoren und aktive Sitzungen werden nicht übernommen (Benutzer melden sich neu an).
 - Supabase Realtime: Broadcast und Presence funktionieren mit supabase-js unverändert, `postgres_changes` mit dem Modul `supabase-db`. Zeilen werden beim Zustellen mit der RLS des Abonnenten nachgeladen (wie die Sichtbarkeitsprüfung von Supabase); wird eine Zeile gelöscht, bevor ihre Änderung zugestellt ist, kommt nur das `DELETE` an. `DELETE` enthält nur den Primärschlüssel und ist nicht filterbar, wie bei Supabase.

@@ -1,6 +1,6 @@
 {
   "name": "@lorzobase/server",
-  "version": "0.7.3",
+  "version": "1.0.0-rc.1",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -52,6 +52,6 @@
     "esbuild": "0.28.2"
   },
   "bin": {
-    "lorz": "dist/cli.mjs"
+    "lorz": "bin/lorz.mjs"
   }
 }

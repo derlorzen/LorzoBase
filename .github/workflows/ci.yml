@@ -42,12 +42,6 @@ jobs:
           python3 -m venv /opt/lorz-testsrv
           /opt/lorz-testsrv/bin/pip install --quiet "moto[server]==5.2.6" "pyftpdlib==2.2.0" "asyncssh==2.24.2"
       - run: pnpm lint
-        id: lint
-      - name: Print formatter repair patch (read-only diagnostics)
-        if: failure() && steps.lint.outcome == 'failure'
-        run: |
-          pnpm exec biome check --write apps/server/src/mcp.ts apps/server/src/api-registry.ts apps/server/src/app.ts apps/server/src/db-editor.ts apps/server/src/db-inspector.ts packages/database/src/migrate.ts packages/database/src/inspect.ts packages/backups/src/index.ts packages/mcp/src/index.ts apps/admin/src/pages/Mcp.tsx tests/integration/mcp.test.ts tests/integration/mcp-registry.test.ts tests/integration/backups.test.ts tests/integration/supabase-db-vault.test.ts tests/integration/table-editor.test.ts apps/server/src/sql-migration.ts packages/config/src/index.ts scripts/gen-config-docs.ts tests/integration/mcp-sql-migration.test.ts apps/server/src/mcp-oauth.ts apps/server/src/mcp-release.ts apps/server/src/mcp-config.ts apps/server/src/mcp-functions.ts apps/server/src/main.ts packages/mcp/src/index.ts apps/admin/src/App.tsx tests/integration/mcp-oauth.test.ts tests/integration/mcp-managed.test.ts || true
-          git diff --no-color -- apps/server/src/mcp.ts apps/server/src/api-registry.ts apps/server/src/app.ts apps/server/src/db-editor.ts apps/server/src/db-inspector.ts packages/database/src/migrate.ts packages/database/src/inspect.ts packages/backups/src/index.ts packages/mcp/src/index.ts apps/admin/src/pages/Mcp.tsx tests/integration/mcp.test.ts tests/integration/mcp-registry.test.ts tests/integration/backups.test.ts tests/integration/supabase-db-vault.test.ts tests/integration/table-editor.test.ts apps/server/src/sql-migration.ts packages/config/src/index.ts scripts/gen-config-docs.ts tests/integration/mcp-sql-migration.test.ts apps/server/src/mcp-oauth.ts apps/server/src/mcp-release.ts apps/server/src/mcp-config.ts apps/server/src/mcp-functions.ts apps/server/src/main.ts packages/mcp/src/index.ts apps/admin/src/App.tsx tests/integration/mcp-oauth.test.ts tests/integration/mcp-managed.test.ts
       - run: pnpm typecheck
       - run: pnpm boundaries
       - name: PostgreSQL 17 client for backup tests (pg_dump must match the server major version)
@@ -68,6 +62,30 @@ jobs:
           DENO_PATH: ${{ runner.temp }}/deno/deno
           # Preinstalled on the runner; the OAuth consent test needs a real browser.
           CHROMIUM_PATH: /usr/bin/google-chrome
+      - name: Verify packaged clients, local preview and handbook
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          pnpm exec lorz supabase:analyze --sample --counts-only --out dist-counts.json
+          node -e "require('node:assert/strict').deepEqual(require('./dist-counts.json'), {auto:1,adapter:1,manual:1,unsupported:1})"
+          pnpm demo:build
+          node --import tsx scripts/clubs.ts --check
+          pnpm site:build
+          node scripts/check-site.mjs
+      - name: Validate standalone Coolify template
+        run: |
+          export POSTGRES_PASSWORD=example LORZ_DB_ROLE_SECRET=example AUTH_SECRET=example LORZ_MASTER_KEYS=example LORZ_SETUP_TOKEN=example PUBLIC_URL=https://example.com SMTP_URL=smtp://localhost MAIL_FROM=test@example.com
+          docker compose -f deploy/coolify/compose.yaml config --quiet
+      - name: Upload isolated PR preview and packed clients
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lorzobase-preview
+          path: |
+            dist/site
+            dist/clients/*.tgz
+            dist/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Build admin UI and server bundle
         run: pnpm --filter @lorzobase/admin build && node apps/server/build.mjs
 
@@ -131,3 +149,96 @@ jobs:
         run: docker build -t lorzobase:ci .
       - name: Start, image transformations, Edge Functions, backup and restore
         run: scripts/smoke-image.sh lorzobase:ci
+      - name: Verify Coolify volume persistence after recreating services
+        run: scripts/check-coolify.sh
+
+  recovery:
+    name: Restore and read workload (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+      recoverydb:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5433:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      RECOVERY_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/postgres
+      PG_DUMP_PATH: /usr/lib/postgresql/17/bin/pg_dump
+      PG_RESTORE_PATH: /usr/lib/postgresql/17/bin/pg_restore
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: PostgreSQL 17 client for backup tests (pg_dump must match the server major version)
+        run: |
+          sudo apt-get install -y --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends postgresql-client-17
+      - name: Repeat the entire recovery in three fresh processes
+        run: |
+          for i in 1 2 3; do
+            pnpm recovery:check
+            mv dist/recovery.json "dist/run-$i.json"
+          done
+          node -e "const runs = [1,2,3].map(i => require('./dist/run-'+i+'.json')); console.log(JSON.stringify(runs, null, 2))" > dist/recovery.json
+      - run: |
+          echo '### Two-cluster recovery and read workload' >> "$GITHUB_STEP_SUMMARY"
+          echo '```json' >> "$GITHUB_STEP_SUMMARY"
+          cat dist/recovery.json >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recovery-${{ runner.arch }}
+          path: dist/recovery.json
+          if-no-files-found: error
+
+  compatibility:
+    name: Supabase JS compatibility (2.121.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test the second client in an isolated checkout
+        run: |
+          pnpm add --workspace-root --save-dev --save-exact --ignore-scripts @supabase/supabase-js@2.121.0
+          pnpm exec vitest run tests/integration/{supabase-js,supabase-auth-flows,supabase-db-storage-policies,supabase-db-changes,realtime-ws}.test.ts

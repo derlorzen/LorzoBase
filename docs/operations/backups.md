@@ -1,5 +1,7 @@
 # Backups und Restore
 
+[Zwei-Server-Test mit Anmeldung und verschlüsselter Datei](recovery.md)
+
 LorzoBase sichert die Datenbank logisch mit `pg_dump` (Custom-Format, komprimiert) **und die Storage-Dateien**, beides zum selben Zeitpunkt, und legt alles über einen Storage-Treiber ab: lokal, S3-kompatibel, FTP/FTPS oder SFTP. Ein **Restore-Test** spielt Backups automatisch in eine Wegwerf-Datenbank ein und vergleicht das Ergebnis. Das Docker-Image enthält `pg_dump`/`pg_restore` (PostgreSQL 17, kompatibel mit Servern bis Version 17).
 
 Für Wiederherstellung auf eine bestimmte Minute (Point-in-Time-Recovery) siehe [PITR](pitr.md).

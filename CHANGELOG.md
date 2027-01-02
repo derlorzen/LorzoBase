@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] – Release candidate
+
+- Make the workspace CLI available immediately after installation. Check a second Supabase JS version separately.
+- Check documented application routes against a v1 baseline and publish a deprecation policy.
+- Extend the React demo with a single account that can edit one schedule and read the other.
+- Add a manual Pages workflow, container persistence tests and a measured recovery comparison.
+- Release candidates use separate distribution tags. External review and Oracle A1 verification are pending.
+- No database migration or configuration changes required for upgrades from 0.7.3. See [release checks](docs/release.md).
+
+### 0.9 – Migration and recovery
+
+- Preview a synthetic migration report or export just four category counts in the CLI and dashboard.
+- Recover a fresh database and an encrypted file on a second PostgreSQL cluster. Measure access checks and read latency on x64 and ARM64 in CI.
+- Update ws to 8.23.4. No database migration required.
+
+### 0.8 – Developer onboarding
+
+- Build the SDK and React ESM packages with TypeScript declarations. Test them together in a fresh Vite app with PostgreSQL and two accounts.
+- Add a searchable documentation site, English quickstart, compatibility table, Coolify example and GitHub contribution guides.
+- Existing installations keep their configuration. No database migration required.
+
 ## [0.7.3] – 2026-12-27
 
 Schnelleres Container-Image, keine Änderungen an API oder Datenbank. Wer noch 0.7.1 oder älter nutzt, sollte wegen der Sicherheitsfixes aus 0.7.2 bald aktualisieren. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.3/docs/operations/upgrade.md#072--073).

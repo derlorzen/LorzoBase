@@ -1,4 +1,4 @@
-import type { Http } from "./http";
+import type { Http } from "./http.js";
 
 type Primitive = string | number | boolean | null;
 const enc = (v: Primitive) => (v === null ? "null" : String(v));

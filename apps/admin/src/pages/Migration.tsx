@@ -126,6 +126,7 @@ const COPY = {
     runAnalysis: "Analyse starten",
     notAnalyzed: "Noch nicht analysiert",
     rerun: "Erneut analysieren",
+    downloadCounts: "Nur Anzahlen (.json)",
     downloadReport: "Bericht (.md)",
     all: "Alle",
     analysisIntro:
@@ -253,6 +254,7 @@ const COPY = {
     runAnalysis: "Run analysis",
     notAnalyzed: "Not analyzed yet",
     rerun: "Analyze again",
+    downloadCounts: "Counts only (.json)",
     downloadReport: "Report (.md)",
     all: "All",
     analysisIntro:
@@ -660,6 +662,22 @@ function AnalyzeStep({ c, session }: { c: Copy; session: Session }) {
       description={c.analysisIntro}
       actions={
         <>
+          {data && (
+            <Button
+              size="sm"
+              onClick={() => {
+                const { auto, adapter, manual, unsupported } = data.report.summary;
+                download(
+                  "counts.json",
+                  JSON.stringify({ auto, adapter, manual, unsupported }, null, 2),
+                  "application/json",
+                );
+              }}
+            >
+              <Download className="size-4" aria-hidden />
+              {c.downloadCounts}
+            </Button>
+          )}
           {data && (
             <Button size="sm" onClick={() => download("supabase-report.md", data.markdown, "text/markdown")}>
               <Download className="size-4" aria-hidden />

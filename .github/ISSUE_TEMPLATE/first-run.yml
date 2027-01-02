@@ -1,0 +1,30 @@
+name: First installation
+description: Help improve the local demo or self-hosted installation
+body:
+  - type: markdown
+    attributes:
+      value: "Only share synthetic data. Omit keys, URLs, credentials and customer records."
+  - type: dropdown
+    id: route
+    attributes:
+      label: What did you try?
+      options:
+        - React demo
+        - Docker Compose
+        - Coolify
+        - Migration check
+        - Recovery drill
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Version, operating system and CPU architecture
+  - type: input
+    id: time
+    attributes:
+      label: Minutes to the first successful result, or the step where you stopped
+  - type: textarea
+    id: friction
+    attributes:
+      label: What worked and what needed explanation?
