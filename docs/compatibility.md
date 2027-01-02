@@ -14,3 +14,14 @@ The CI baseline uses **@supabase/supabase-js 2.119.2** with PostgreSQL 17. This 
 | Migration              | migration for the admin wizard          | Source read-only. Check extensions, grants, providers and file ownership. No GraphQL endpoint.      | [Import](../tests/integration/supabase-migrator.test.ts)              |
 
 With the [test prerequisites](../CONTRIBUTING.md) in place run `pnpm exec vitest run tests/integration/supabase-*.test.ts tests/integration/realtime-ws.test.ts`. Check for skipped Deno tests. Review the [migration guide](modules/supabase-migrator.md) before making any change.
+
+## Second client check
+
+A separate CI runner installs **2.121.0** in its disposable checkout. On 2 January 2027 the five selected suites passed locally (33 tests). They cover the core client, account flows, storage policies, database change events and realtime sockets. The other rows above remain scoped to the pinned baseline.
+
+To reproduce in a fresh throwaway checkout after installing dependencies and starting the local test database, run the following. The first command rewrites the manifest and lockfile in that checkout.
+
+```bash
+pnpm add --workspace-root --save-dev --save-exact --ignore-scripts @supabase/supabase-js@2.121.0
+pnpm exec vitest run tests/integration/{supabase-js,supabase-auth-flows,supabase-db-storage-policies,supabase-db-changes,realtime-ws}.test.ts
+```

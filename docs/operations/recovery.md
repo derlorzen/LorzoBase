@@ -12,11 +12,11 @@ pnpm recovery:check
 cat dist/recovery.json
 ```
 
-1. Zwei Vereine mit separaten Anmeldungen und drei Diensten einrichten. Eine verschlüsselte Datei schreiben. Verschlüsseltes Backup anlegen.
-2. **Beide** Verzeichnisse `_backups` und `_bfiles` übertragen. Den Schlüssel getrennt vom Speicher bereitstellen. Im Test bleibt er nur im Prozess. Die Quelldatenbank samt Testverzeichnis entfernen.
+1. Zwei Vereine mit separaten Anmeldungen und drei Diensten einrichten. Je Verein eine gleichnamige Datei mit anderem Inhalt verschlüsselt ablegen. Verschlüsseltes Backup anlegen.
+2. **Beide** Verzeichnisse `_backups` und `_bfiles` übertragen. Den Schlüssel getrennt vom Speicher bereitstellen. Im Test bleibt er nur im Prozess. Den Test ohne den passenden Schlüssel vorab auf die erwartete Fehlermeldung prüfen. Die Quelldatenbank samt Testverzeichnis entfernen.
 3. Metadaten importieren, Archiv prüfen, Rollen vorbereiten, in eine neue Datenbank einspielen und Dateien wiederherstellen.
-4. Über HTTP anmelden. Nur der eigene Verein und genau seine zwei Zeilen dürfen sichtbar sein. Datei herunterladen und entschlüsselten Inhalt vergleichen.
+4. Über HTTP anmelden. Nur der eigene Verein und genau seine zwei Zeilen dürfen sichtbar sein. Die Datei als Nord herunterladen, abmelden und als Süd erneut anmelden. Beide entschlüsselten Inhalte mit dem jeweiligen Original vergleichen.
 
-Die Zeit durationMs läuft ab dem Import bis zur erfolgreichen Inhaltsprüfung. Übertragungszeit und Serverbereitstellung sind ausgeklammert. Danach folgen drei Serien mit je zehn Gruppen aus fünf parallelen authentifizierten Lesezugriffen auf die Tabelle duties. Jede Antwort muss zwei Zeilen enthalten. Pro Serie werden Durchsatz und 95. Perzentil der Laufzeit erfasst. peakRssKiB gilt für den Node-Prozess inklusive Testaufbau. Keine Produktionsprognose. Nur auf identischer Hardware mit gleichen Einstellungen vergleichen. Ein fehlgeschlagener Schritt bricht den Job ab.
+Die Zeit durationMs läuft ab dem Import bis zur erfolgreichen Inhaltsprüfung. Übertragungszeit und Serverbereitstellung sind ausgeklammert. Danach folgen drei Serien mit je zehn Gruppen aus fünf parallelen authentifizierten Lesezugriffen auf die Tabelle duties. Jede Antwort muss zwei Zeilen enthalten. Pro Serie werden Durchsatz und 95. Perzentil der Laufzeit erfasst. GitHub wiederholt den gesamten Ablauf dreimal je Architektur. idleRssBytes erfasst den Speicher des Prozesses vor der Leselast, failureRate den Anteil fehlgeschlagener Leseprüfungen. peakRssKiB gilt für den Node-Prozess inklusive Testaufbau. Keine Produktionsprognose. Nur auf identischer Hardware mit gleichen Einstellungen vergleichen. Ein fehlgeschlagener Schritt bricht den Job ab.
 
 Für den Ernstfall die [Betriebsanleitung](backups.md) verwenden. Der synthetische Test ersetzt keine Wiederherstellungsprobe mit dem eigenen Speicheranbieter und eigenen Schlüsselbestand.

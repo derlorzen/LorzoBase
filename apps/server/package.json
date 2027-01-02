@@ -52,6 +52,6 @@
     "esbuild": "0.28.2"
   },
   "bin": {
-    "lorz": "dist/cli.mjs"
+    "lorz": "bin/lorz.mjs"
   }
 }

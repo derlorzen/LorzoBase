@@ -41,20 +41,24 @@ try {
   const url = await fixture.lorz.app.listen({ host: "127.0.0.1", port: 0 });
   const admin = await createAdmin(fixture);
   const north = await seedClub(fixture, url, "north", password);
-  await seedClub(fixture, url, "south", password);
+  const south = await seedClub(fixture, url, "south", password);
   const bucket = await fixture.lorz.app.inject({
     method: "POST",
     url: "/api/v1/admin/storage/buckets",
     headers: { ...ORIGIN, cookie: admin },
-    payload: { name: "roster", tenantScoped: false, encrypted: true },
+    payload: { name: "roster", tenantScoped: true, encrypted: true },
   });
   assert(bucket.statusCode < 300, bucket.body);
-  north.client.tenants.switch(null);
   const contents = "North • opening shift";
   const file = await north.client.storage.upload("roster", "duties.txt", contents, {
     contentType: "text/plain",
   });
   assert.equal(file.encrypted, true);
+  const other = "South • closing shift";
+  const privateFile = await south.client.storage.upload("roster", "duties.txt", other, {
+    contentType: "text/plain",
+  });
+  assert.equal(privateFile.encrypted, true);
   const backup = await fixture.lorz.backups?.create("cli");
   assert(backup?.encryption);
   const control = await createTestApp({ adminUrl: target, env });
@@ -66,6 +70,19 @@ try {
   copy(fixture.storageRoot, control.storageRoot);
   const restore = control.lorz.backups;
   assert(restore);
+  const withoutKey = await createTestApp({
+    adminUrl: target,
+    env: { LORZ_MASTER_KEYS: "other:" + randomBytes(32).toString("hex") },
+  });
+  try {
+    copy(fixture.storageRoot, withoutKey.storageRoot);
+    const locked = withoutKey.lorz.backups;
+    assert(locked);
+    const imported = await locked.importBackup("latest");
+    await assert.rejects(locked.verify(imported.id), /master key "drill" is not configured/);
+  } finally {
+    await withoutKey.close();
+  }
   const rolePrefix = fixture.prefix;
   await fixture.close();
   contexts.shift();
@@ -88,7 +105,7 @@ try {
   assert(service);
   await service.importBackup("latest");
   const files = await service.restoreFiles(imported.id);
-  assert.deepEqual(files, { restored: 1, present: 0, failed: [] });
+  assert.deepEqual(files, { restored: 2, present: 0, failed: [] });
   const base = await recovered.lorz.app.listen({ port: 0, host: "127.0.0.1" });
   const client = createClient({
     url: base,
@@ -109,9 +126,24 @@ try {
     duties.map((d) => d.tenant_id),
     [north.team.id, north.team.id],
   );
+  client.tenants.switch(north.team.id);
   assert.equal(await (await client.storage.download("roster", "duties.txt")).text(), contents);
+  client.tenants.switch(null);
+  await client.auth.signOut();
+  await client.auth.signIn({ email: "south@example.com", password });
+  assert.deepEqual(
+    (await client.tenants.list()).map((t) => t.id),
+    [south.team.id],
+  );
+  client.tenants.switch(south.team.id);
+  assert.equal(await (await client.storage.download("roster", "duties.txt")).text(), other);
   const durationMs = Math.round(performance.now() - started);
+  client.tenants.switch(null);
+  await client.auth.signOut();
+  await client.auth.signIn({ email: "north@example.com", password });
+  const idleRssBytes = process.memoryUsage().rss;
   let reads = 0;
+  let failures = 0;
   const samples: number[] = [];
   const p95Ms: number[] = [];
   for (let round = 0; round < 3; round++) {
@@ -121,9 +153,13 @@ try {
       await Promise.all(
         Array.from({ length: 5 }, async () => {
           const s = performance.now();
-          const rows = await client.from("duties").select("title");
-          assert.equal(rows.length, 2);
-          reads++;
+          try {
+            const rows = await client.from("duties").select("title");
+            assert.equal(rows.length, 2);
+            reads++;
+          } catch {
+            failures++;
+          }
           times.push(performance.now() - s);
         }),
       );
@@ -132,8 +168,10 @@ try {
     times.sort((a, b) => a - b);
     p95Ms.push(Number(times[47]?.toFixed(2)));
   }
-  assert.equal(reads, 150);
+  assert.equal(reads + failures, 150);
   const report = {
+    idleRssBytes,
+    rejectedMissingKey: true,
     peakRssKiB: process.resourceUsage().maxRSS,
     architecture: arch(),
     cpu: cpus()[0]?.model,
@@ -145,13 +183,16 @@ try {
     login: true,
     rls: true,
     readsPerSecond: samples,
-    requests: reads,
+    requests: reads + failures,
+    failures,
+    failureRate: failures / (reads + failures),
     concurrency: 5,
     p95Ms,
   };
   mkdirSync("dist", { recursive: true });
   writeFileSync("dist/recovery.json", JSON.stringify(report, null, 2));
   console.log(report);
+  assert.equal(failures, 0, "Every read must return the two North duties");
 } finally {
   for (const t of contexts.reverse()) await t.close();
 }

@@ -66,7 +66,7 @@ jobs:
         env:
           CHROMIUM_PATH: /usr/bin/google-chrome
         run: |
-          pnpm migration:check --sample --counts-only --out dist-counts.json
+          pnpm exec lorz supabase:analyze --sample --counts-only --out dist-counts.json
           node -e "require('node:assert/strict').deepEqual(require('./dist-counts.json'), {auto:1,adapter:1,manual:1,unsupported:1})"
           pnpm demo:build
           node --import tsx scripts/clubs.ts --check
@@ -195,7 +195,13 @@ jobs:
           sudo apt-get install -y --no-install-recommends postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y --no-install-recommends postgresql-client-17
-      - run: pnpm recovery:check
+      - name: Repeat the entire recovery in three fresh processes
+        run: |
+          for i in 1 2 3; do
+            pnpm recovery:check
+            mv dist/recovery.json "dist/run-$i.json"
+          done
+          node -e "const runs = [1,2,3].map(i => require('./dist/run-'+i+'.json')); console.log(JSON.stringify(runs, null, 2))" > dist/recovery.json
       - run: |
           echo '### Two-cluster recovery and read workload' >> "$GITHUB_STEP_SUMMARY"
           echo '```json' >> "$GITHUB_STEP_SUMMARY"
@@ -207,3 +213,32 @@ jobs:
           name: recovery-${{ runner.arch }}
           path: dist/recovery.json
           if-no-files-found: error
+
+  compatibility:
+    name: Supabase JS compatibility (2.121.0)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test the second client in an isolated checkout
+        run: |
+          pnpm add --workspace-root --save-dev --save-exact --ignore-scripts @supabase/supabase-js@2.121.0
+          pnpm exec vitest run tests/integration/{supabase-js,supabase-auth-flows,supabase-db-storage-policies,supabase-db-changes,realtime-ws}.test.ts

@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [1.0.0-rc.1] – Release candidate
 
+- Make the workspace CLI available immediately after installation. Check a second Supabase JS version separately.
 - Check documented application routes against a v1 baseline and publish a deprecation policy.
 - Extend the React demo with a single account that can edit one schedule and read the other.
 - Add a manual Pages workflow, container persistence tests and a measured recovery comparison.
