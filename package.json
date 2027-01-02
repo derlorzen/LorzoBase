@@ -1,7 +1,7 @@
 {
   "name": "lorzobase",
   "private": true,
-  "version": "0.7.3",
+  "version": "0.8.0",
   "description": "LorzoBase – Lightweight. Self-hosted. Modular. Scalable.",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -25,7 +25,12 @@
     "dev:admin": "pnpm --filter @lorzobase/admin dev",
     "bench:seed": "tsx benchmarks/seed.ts",
     "bench:load": "tsx benchmarks/load.ts",
-    "check": "pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test"
+    "check": "pnpm lint && pnpm typecheck && pnpm boundaries && pnpm test",
+    "clients:pack": "node scripts/pack-clients.mjs",
+    "demo:build": "pnpm clients:pack && node scripts/prepare-demo.mjs",
+    "demo": "pnpm demo:build && node --import tsx scripts/clubs.ts",
+    "site:build": "node scripts/site.mjs",
+    "site:preview": "pnpm site:build && vite preview --outDir dist/site --host 127.0.0.1"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
@@ -56,6 +61,7 @@
     "aws4fetch": "1.0.20",
     "dependency-cruiser": "18.9.0",
     "happy-dom": "21.0.4",
+    "markdown-it": "15.3.0",
     "pg": "8.23.1",
     "sharp": "0.35.5",
     "tsx": "4.23.15",

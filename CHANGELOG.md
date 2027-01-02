@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### 0.8 – Developer onboarding
+
+- Build the SDK and React ESM packages with TypeScript declarations. Test them together in a fresh Vite app with PostgreSQL and two accounts.
+- Add a searchable documentation site, English quickstart, compatibility table, Coolify example and GitHub contribution guides.
+- Existing installations keep their configuration. No database migration required.
+
 ## [0.7.3] – 2026-12-27
 
 Schnelleres Container-Image, keine Änderungen an API oder Datenbank. Wer noch 0.7.1 oder älter nutzt, sollte wegen der Sicherheitsfixes aus 0.7.2 bald aktualisieren. Hinweise zum Update: [Updates](https://github.com/derlorzen/LorzoBase/blob/v0.7.3/docs/operations/upgrade.md#072--073).

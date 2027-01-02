@@ -1,4 +1,4 @@
-import type { Http } from "./http";
+import type { Http } from "./http.js";
 
 /**
  * WebSocket client for /api/v1/realtime/ws: channels with stored events (resumed after

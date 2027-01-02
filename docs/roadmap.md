@@ -42,7 +42,19 @@ Billing-Kern (provider-neutral, Capability-Matrix, Webhook-Inbox mit Signaturpr�
 
 `lorz supabase:migrate` (ein Befehl, jeder Schritt verifiziert) · Opt-in-Modul `supabase-db`: `auth.users`-Spalten, pg_net, pg_cron, Vault mit gleichen IDs, Realtime `postgres_changes`, `auth.jwt()` wie Supabase, Storage-Policies, Service-Key, Edge Functions in Deno · supabase-js-Konto-Abläufe (`updateUser`, Mail-Links mit `redirectTo`, PKCE, `auth.admin.*`). Geprüft gegen drei reale Supabase-Projekte.
 
-## 1.0 – Stabilisierung (nächste Stufe)
+## 0.7 – Administration und Betrieb
+
+MCP-Verwaltung, Freigaben, Sicherheitskorrekturen und Multiarch-Container. Details im [Changelog](../CHANGELOG.md).
+
+## 0.8 – Einstieg für Entwickler
+
+Client-Archive, React-Beispiel mit zwei getrennten Vereinen, englischer Einstieg, Testmatrix, Coolify-Vorlage und Dokumentationssuche. Öffentliche npm-Freigabe und externe Nutzertests separat bestätigen.
+
+## 0.9 – Umzug und Nachweise
+
+Datensparsame Analyse, Wiederherstellung auf einem zweiten Cluster und vergleichbare Messläufe.
+
+## 1.0 – Stabilisierung
 
 Vollständige Security-Review (extern), Last- und Restore-Tests auf ARM64 (Oracle Ampere A1), stabile API (v1) mit Deprecation-Policy, Dokumentationsportal.
 

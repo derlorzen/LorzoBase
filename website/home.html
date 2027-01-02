@@ -1,0 +1,21 @@
+<div class="hero">
+<div><small>OPEN SOURCE / POSTGRESQL</small>
+<h1>One backend.<br>Separate teams.</h1>
+<p>Build a multi-tenant app on your own server. Run authentication, storage and scheduled restore tests in one container alongside PostgreSQL.</p>
+<div class="buttons"><a class="cta" href="docs-quickstart.html">Start locally →</a><a href="examples-clubs-README.html">Try the React demo</a></div></div>
+<figure><div class="terminal"><small>TypeScript &nbsp; / &nbsp; client.ts</small>
+<pre><b>const</b> teams = <b>await</b> client.tenants.list()
+client.tenants.switch(teams[0].id)
+
+<b>const</b> duties = <b>await</b> client
+  .from(<i>"duties"</i>)
+  .select(<i>"title"</i>)</pre>
+<small>Example result &nbsp; / &nbsp; North club</small>
+<ul><li>09:30 · Set up the scoreboard</li><li>10:00 · Run the match clock</li></ul></div></figure>
+</div>
+<section class="library"><div><small>FIELD GUIDE</small><h2>Find a working example</h2></div><!--search--></section>
+<div class="paths">
+<a href="docs-compatibility.html"><small>01 / MIGRATE</small><h3>Check compatibility →</h3><p>See which Supabase client calls have tests and where you need an extra module.</p></a>
+<a href="deploy-coolify-README.html"><small>02 / DEPLOY</small><h3>Run on Coolify →</h3><p>Configure a pinned image, connect your domain and keep data across restarts.</p></a>
+<a href="docs-operations-backups.html"><small>03 / RECOVER</small><h3>Test a backup →</h3><p>Restore a temporary database, compare row counts and check a sample of files.</p></a>
+</div>

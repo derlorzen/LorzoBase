@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: lorzobase
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a random hex password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lorzobase"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  app:
+    image: ghcr.io/derlorzen/lorzobase:${LORZ_VERSION:-0.7.3}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    expose: ["3000"]
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD:?required}@db:5432/lorzobase
+      LORZ_DB_ROLE_SECRET: ${LORZ_DB_ROLE_SECRET:?required}
+      AUTH_SECRET: ${AUTH_SECRET:?required}
+      LORZ_MASTER_KEYS: ${LORZ_MASTER_KEYS:?required}
+      LORZ_SETUP_TOKEN: ${LORZ_SETUP_TOKEN:?required}
+      PUBLIC_URL: ${PUBLIC_URL:?HTTPS origin required}
+      LORZ_DB_AUTO_BOOTSTRAP: "true"
+      LORZ_DB_AUTO_MIGRATE: "true"
+      TRUST_PROXY: "1"
+      STORAGE_LOCAL_ROOT: /data/storage
+      STORAGE_TMP_DIR: /data/tmp
+      MAIL_TRANSPORT: smtp
+      SMTP_URL: ${SMTP_URL:?required}
+      MAIL_FROM: ${MAIL_FROM:?required}
+      AUTH_REQUIRE_EMAIL_VERIFICATION: "true"
+    volumes:
+      - appdata:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test:
+        ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+volumes:
+  pgdata:
+  appdata:

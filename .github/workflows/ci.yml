@@ -68,6 +68,28 @@ jobs:
           DENO_PATH: ${{ runner.temp }}/deno/deno
           # Preinstalled on the runner; the OAuth consent test needs a real browser.
           CHROMIUM_PATH: /usr/bin/google-chrome
+      - name: Verify packaged clients, local preview and handbook
+        env:
+          CHROMIUM_PATH: /usr/bin/google-chrome
+        run: |
+          pnpm demo:build
+          node --import tsx scripts/clubs.ts --check
+          pnpm site:build
+          node scripts/check-site.mjs
+      - name: Validate standalone Coolify template
+        run: |
+          export POSTGRES_PASSWORD=example LORZ_DB_ROLE_SECRET=example AUTH_SECRET=example LORZ_MASTER_KEYS=example LORZ_SETUP_TOKEN=example PUBLIC_URL=https://example.com SMTP_URL=smtp://localhost MAIL_FROM=test@example.com
+          docker compose -f deploy/coolify/compose.yaml config --quiet
+      - name: Upload isolated PR preview and packed clients
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lorzobase-preview
+          path: |
+            dist/site
+            dist/clients/*.tgz
+            dist/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Build admin UI and server bundle
         run: pnpm --filter @lorzobase/admin build && node apps/server/build.mjs
 

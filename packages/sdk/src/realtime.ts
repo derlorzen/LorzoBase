@@ -1,4 +1,4 @@
-import type { Http } from "./http";
+import type { Http } from "./http.js";
 
 export interface RealtimeMessage<T = unknown> {
   id: string;

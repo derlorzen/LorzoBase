@@ -37,6 +37,7 @@ export async function createTestApp(
     env?: Record<string, string>;
     functions?: FunctionDefinition[];
     start?: boolean;
+    configure?: (app: LorzApp["app"]) => void;
   } = {},
 ): Promise<TestContext> {
   const id = randomBytes(5).toString("hex");
@@ -86,6 +87,7 @@ export async function createTestApp(
     disableAuthRateLimit: true,
     ...(opts.functions ? { functions: opts.functions } : {}),
   });
+  opts.configure?.(lorz.app);
   await lorz.app.ready();
   if (opts.start) await lorz.start();
   return {

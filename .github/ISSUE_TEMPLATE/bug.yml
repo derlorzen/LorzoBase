@@ -1,0 +1,24 @@
+name: Bug report
+description: Reproduce a problem with installation, runtime or upgrades
+body:
+  - type: markdown
+    attributes:
+      value: "Please omit secrets, database URLs and real user data. Report security issues through SECURITY.md."
+  - type: input
+    id: version
+    attributes:
+      label: LorzoBase version, platform and database version
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Minimal reproduction with synthetic data
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed result
+    validations:
+      required: true

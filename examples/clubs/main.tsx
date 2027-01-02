@@ -1,0 +1,126 @@
+import { LorzProvider, useLorz, useQuery, useTenant } from "@lorzobase/react";
+import { createClient } from "@lorzobase/sdk";
+import { useState } from "react";
+import { createRoot } from "react-dom/client";
+
+type Shift = { id: string; tenant_id: string; title: string };
+function Club({ side }: { side: string }) {
+  const [client] = useState(() => createClient({ url: location.origin, authMode: "token" }));
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState(false);
+  async function login() {
+    setBusy(true);
+    setError(false);
+    try {
+      const response = await fetch("/demo-login");
+      if (!response.ok) throw Error();
+      const { password } = await response.json();
+      await client.auth.signIn({ email: side + "@example.com", password });
+      const [team] = await client.tenants.list();
+      if (!team) throw Error();
+      client.tenants.switch(team.id);
+      setReady(true);
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return ready ? (
+    <LorzProvider client={client}>
+      <Board />
+    </LorzProvider>
+  ) : (
+    <section>
+      <h2>Club {side}</h2>
+      <p>Sign in as the {side} club coordinator to see this team’s match duties.</p>
+      <button disabled={busy} onClick={login} type="button">
+        {busy ? "Signing in…" : "Sign in to " + side}
+      </button>
+      {error && <p role="alert">Could not open this club. Check the demo server and retry.</p>}
+    </section>
+  );
+}
+function Board() {
+  const { tenantId } = useTenant();
+  const rows = useQuery((c) => c.from<Shift>("duties").select("id,title").order("title"), []);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
+  const client = useLorz();
+  return (
+    <section>
+      <h2>Match duties</h2>
+      {rows.loading ? (
+        <p role="status">Loading duties…</p>
+      ) : rows.error ? (
+        <button type="button" onClick={() => rows.refetch()}>
+          Retry loading duties
+        </button>
+      ) : rows.data?.length ? (
+        <ul>
+          {rows.data.map((row) => (
+            <li key={row.id}>{row.title}</li>
+          ))}
+        </ul>
+      ) : (
+        <p>No duties scheduled.</p>
+      )}
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = e.currentTarget;
+          const title = String(new FormData(form).get("title") ?? "").trim();
+          if (!title || !tenantId || busy) return;
+          setBusy(true);
+          setProblem(false);
+          try {
+            await client.from<Shift>("duties").insert({ tenant_id: tenantId, title });
+            form.reset();
+            await rows.refetch();
+          } catch {
+            setProblem(true);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label>
+          New duty
+          <input required name="title" maxLength={70} placeholder="e.g. Welcome the visiting team" />
+        </label>
+        <button disabled={busy} type="submit">
+          {busy ? "Saving…" : "Add duty"}
+        </button>
+      </form>
+      {problem && <p role="alert">Could not save this duty. Please retry.</p>}
+    </section>
+  );
+}
+function Demo() {
+  const [side, setSide] = useState("north");
+  return (
+    <>
+      <header>
+        <strong>LorzoBase</strong> / Club demo
+      </header>
+      <h1>
+        One court.
+        <br />
+        Two clubs.
+      </h1>
+      <p>Each coordinator can see only their own team’s schedule.</p>
+      <nav aria-label="Demo account">
+        {["north", "south"].map((s) => (
+          <button type="button" key={s} aria-pressed={side === s} onClick={() => setSide(s)}>
+            {s === "north" ? "North" : "South"}
+          </button>
+        ))}
+      </nav>
+      <Club key={side} side={side} />
+      <footer>Local demo · Synthetic accounts · PostgreSQL row-level security</footer>
+    </>
+  );
+}
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<Demo />);
