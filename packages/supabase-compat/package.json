@@ -13,11 +13,11 @@
     "@lorzobase/auth": "workspace:*",
     "@lorzobase/data-api": "workspace:*",
     "zod": "4.6.7",
-    "fastify": "5.12.8",
+    "fastify": "5.12.10",
     "@lorzobase/http": "workspace:*",
     "fastify-type-provider-zod": "7.0.0",
     "pg": "8.23.1",
-    "jose": "6.2.18",
-    "@fastify/rate-limit": "11.3.0"
+    "jose": "6.3.1",
+    "@fastify/rate-limit": "11.3.1"
   }
 }
