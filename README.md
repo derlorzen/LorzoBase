@@ -5,7 +5,7 @@
 [![CI](https://github.com/derlorzen/LorzoBase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/derlorzen/LorzoBase/actions/workflows/ci.yml)
 [Releases](https://github.com/derlorzen/LorzoBase/releases) · [Quickstart](docs/quickstart.md) · [React demo](examples/clubs/README.md) · [Migration check](docs/migration-check.md) · [Compatibility](docs/compatibility.md) · [Deutsch](README.de.md)
 
-The searchable handbook is included in the CI preview artifact. Run `pnpm site:preview` after installing the workspace dependencies to preview it locally.
+The searchable handbook is included in the [CI](https://github.com/derlorzen/LorzoBase/actions/workflows/ci.yml) artifact **lorzobase-preview**. Extract it and open site/index.html. Run `pnpm site:preview` after installing the workspace dependencies to preview it locally.
 
 ## Run locally
 
@@ -25,7 +25,14 @@ Open [the setup assistant](http://localhost:3000/admin/setup) and use the setup 
 
 [Start the React example](examples/clubs/README.md) to sign in, add a match duty and change accounts. The database enforces row-level security. The example uses locally packed JavaScript clients and temporary test data.
 
-<img src="docs/images/clubs.png" alt="LorzoBase React demo showing North club match duties" width="600">
+<img src="docs/images/clubs.png" alt="LorzoBase React demo showing North club match duties" width="540"> <img src="docs/images/mobile.png" width="210" alt="The South club schedule on a phone">
+
+Choose **Shared account** to switch between two memberships without signing in again. At North you can add a duty. At South the same person is a guest. [Share first-run feedback](https://github.com/derlorzen/LorzoBase/issues/new?template=first-run.yml).
+
+<details>
+<summary>Preview the searchable handbook</summary>
+<img src="docs/images/handbook.png" width="860" alt="Handbook with a TypeScript query and guides for migration, deployment and recovery">
+</details>
 
 ## Choose a workflow
 
@@ -37,4 +44,6 @@ Open [the setup assistant](http://localhost:3000/admin/setup) and use the setup 
 | Operate an instance  | [Monitoring](docs/operations/monitoring.md), [upgrades](docs/operations/upgrade.md), [benchmark methodology](benchmarks/README.md)                                   |
 | Contribute           | [Developer setup](CONTRIBUTING.md), [security reporting](SECURITY.md), [roadmap](docs/roadmap.md)                                                                    |
 
-Pre-1.0. Review the [changelog](CHANGELOG.md) before upgrading. The [full handbook](docs/README.md) is primarily in German. Distributed under [AGPL-3.0](LICENSE).
+[Recovery measurements on x64 and ARM64](benchmarks/recovery.md) · [API v1 and deprecation policy](docs/api/stability.md) · [Release checklist](docs/release.md)
+
+Release candidate. Review the [changelog](CHANGELOG.md) before upgrading. The [full handbook](docs/README.md) is primarily in German. Distributed under [AGPL-3.0](LICENSE).

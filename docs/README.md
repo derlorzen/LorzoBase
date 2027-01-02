@@ -1,6 +1,7 @@
 # Dokumentation
 
-[Migration vorab prüfen](migration-check.md) · [Wiederherstellung testen](operations/recovery.md)
+[API v1 und Abkündigungen](api/stability.md) · [Migration vorab prüfen](migration-check.md) · [Wiederherstellung testen](operations/recovery.md)
+
 [English quickstart](quickstart.md) · [Client compatibility](compatibility.md) · [React demo](../examples/clubs/README.md)
 
 **Neu hier?** → [Erste Schritte](getting-started.md): Installation, erste Tabelle, Client, Checkliste für den Livegang.

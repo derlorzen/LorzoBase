@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] – Release candidate
+
+- Check documented application routes against a v1 baseline and publish a deprecation policy.
+- Extend the React demo with a single account that can edit one schedule and read the other.
+- Add a manual Pages workflow, container persistence tests and a measured recovery comparison.
+- Release candidates use separate distribution tags. External review and Oracle A1 verification are pending.
+- No database migration or configuration changes required for upgrades from 0.7.3. See [release checks](docs/release.md).
+
 ### 0.9 – Migration and recovery
 
 - Preview a synthetic migration report or export just four category counts in the CLI and dashboard.

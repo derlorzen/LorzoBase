@@ -54,9 +54,9 @@ Client-Archive, React-Beispiel mit zwei getrennten Vereinen, englischer Einstieg
 
 Datensparsame Analyse, Wiederherstellung auf einem zweiten Cluster und vergleichbare Messläufe.
 
-## 1.0 – Stabilisierung
+## 1.0 – Freigabekandidat
 
-Vollständige Security-Review (extern), Last- und Restore-Tests auf ARM64 (Oracle Ampere A1), stabile API (v1) mit Deprecation-Policy, Dokumentationsportal.
+[API-Vertrag und Abkündigungsregeln](api/stability.md), durchsuchbares Handbuch, isolierte PR-Vorschau und [Messprotokoll für GitHub ARM64 und x64](../benchmarks/recovery.md) sind vorbereitet. Die unabhängige Sicherheitsprüfung und die Wiederholung auf Oracle Ampere A1 stehen aus. Die [Freigabecheckliste](release.md) trennt prüfbare Ergebnisse von externen Nachweisen.
 
 ## Bekannte technische Schulden
 

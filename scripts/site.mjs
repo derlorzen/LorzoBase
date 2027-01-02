@@ -22,6 +22,7 @@ for (const file of [
   "CHANGELOG.md",
   "SECURITY.md",
   "benchmarks/README.md",
+  "benchmarks/recovery.md",
 ]) {
   const text = readFileSync(file, "utf8");
   const name = file.replaceAll("/", "-").replace(/\.md$/, ".html");
@@ -63,7 +64,7 @@ for (const [file, p] of pages) {
     out + "/" + p.name,
     page(
       p.title,
-      `<div class="layout"><aside>${search}<a href="docs-quickstart.html">Quickstart</a><a href="examples-clubs-README.html">React demo</a><a href="docs-modules-tenants.html">Mandanten</a><a href="docs-operations-backups.html">Backups</a><a href="deploy-coolify-README.html">Coolify</a><a href="docs-README.html">All guides</a></aside><article>${md.render(p.text, { file })}</article></div>`,
+      `<div class="layout"><aside>${search}<a href="docs-quickstart.html">Quickstart</a><a href="examples-clubs-README.html">React demo</a><a href="docs-modules-tenants.html">Mandanten</a><a href="docs-migration-check.html">Migration check</a><a href="docs-api-stability.html">API stability</a><a href="docs-operations-backups.html">Backups</a><a href="deploy-coolify-README.html">Coolify</a><a href="docs-README.html">All guides</a></aside><article>${md.render(p.text, { file })}</article></div>`,
       en ? "en" : "de",
     ),
   );

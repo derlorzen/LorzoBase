@@ -1,5 +1,5 @@
 import { LorzProvider, useLorz, useQuery, useTenant } from "@lorzobase/react";
-import { createClient } from "@lorzobase/sdk";
+import { createClient, type Tenant } from "@lorzobase/sdk";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -8,7 +8,8 @@ function Club({ side }: { side: string }) {
   const [client] = useState(() => createClient({ url: location.origin, authMode: "token" }));
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [teams, setTeams] = useState<Tenant[]>([]);
+  const [current, setCurrent] = useState<Tenant>();
   async function login() {
     setBusy(true);
     setError(false);
@@ -17,32 +18,55 @@ function Club({ side }: { side: string }) {
       if (!response.ok) throw Error();
       const { password } = await response.json();
       await client.auth.signIn({ email: side + "@example.com", password });
-      const [team] = await client.tenants.list();
+      const list = (await client.tenants.list()).sort((a, b) => a.slug.localeCompare(b.slug));
+      const [team] = list;
       if (!team) throw Error();
       client.tenants.switch(team.id);
-      setReady(true);
+      setTeams(list);
+      setCurrent(team);
     } catch {
       setError(true);
     } finally {
       setBusy(false);
     }
   }
-  return ready ? (
+  return current ? (
     <LorzProvider client={client}>
-      <Board />
+      {teams.length > 1 && (
+        <nav aria-label="Membership">
+          {teams.map((team) => (
+            <button
+              type="button"
+              aria-pressed={team.id === current.id}
+              key={team.id}
+              onClick={() => {
+                client.tenants.switch(team.id);
+                setCurrent(team);
+              }}
+            >
+              {team.name} · {team.role}
+            </button>
+          ))}
+        </nav>
+      )}
+      <Board key={current.id} readOnly={current.role === "guest"} />
     </LorzProvider>
   ) : (
     <section>
-      <h2>Club {side}</h2>
-      <p>Sign in as the {side} club coordinator to see this team’s match duties.</p>
+      <h2>{side === "shared" ? "One account, two roles" : "Club " + side}</h2>
+      <p>
+        {side === "shared"
+          ? "Schedule duties at North and view the South schedule as a guest."
+          : "Sign in as the " + side + " club coordinator to see this team’s match duties."}
+      </p>
       <button disabled={busy} onClick={login} type="button">
-        {busy ? "Signing in…" : "Sign in to " + side}
+        {busy ? "Signing in…" : "Sign in to " + (side === "shared" ? "both" : side)}
       </button>
       {error && <p role="alert">Could not open this club. Check the demo server and retry.</p>}
     </section>
   );
 }
-function Board() {
+function Board({ readOnly }: { readOnly: boolean }) {
   const { tenantId } = useTenant();
   const rows = useQuery((c) => c.from<Shift>("duties").select("id,title").order("title"), []);
   const [busy, setBusy] = useState(false);
@@ -66,33 +90,37 @@ function Board() {
       ) : (
         <p>No duties scheduled.</p>
       )}
-      <form
-        onSubmit={async (e) => {
-          e.preventDefault();
-          const form = e.currentTarget;
-          const title = String(new FormData(form).get("title") ?? "").trim();
-          if (!title || !tenantId || busy) return;
-          setBusy(true);
-          setProblem(false);
-          try {
-            await client.from<Shift>("duties").insert({ tenant_id: tenantId, title });
-            form.reset();
-            await rows.refetch();
-          } catch {
-            setProblem(true);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        <label>
-          New duty
-          <input required name="title" maxLength={70} placeholder="e.g. Welcome the visiting team" />
-        </label>
-        <button disabled={busy} type="submit">
-          {busy ? "Saving…" : "Add duty"}
-        </button>
-      </form>
+      {readOnly ? (
+        <p>Read-only access</p>
+      ) : (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget;
+            const title = String(new FormData(form).get("title") ?? "").trim();
+            if (!title || !tenantId || busy) return;
+            setBusy(true);
+            setProblem(false);
+            try {
+              await client.from<Shift>("duties").insert({ tenant_id: tenantId, title });
+              form.reset();
+              await rows.refetch();
+            } catch {
+              setProblem(true);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <label>
+            New duty
+            <input required name="title" maxLength={70} placeholder="e.g. Welcome the visiting team" />
+          </label>
+          <button disabled={busy} type="submit">
+            {busy ? "Saving…" : "Add duty"}
+          </button>
+        </form>
+      )}
       {problem && <p role="alert">Could not save this duty. Please retry.</p>}
     </section>
   );
@@ -111,9 +139,9 @@ function Demo() {
       </h1>
       <p>Each coordinator can see only their own team’s schedule.</p>
       <nav aria-label="Demo account">
-        {["north", "south"].map((s) => (
+        {["north", "south", "shared"].map((s) => (
           <button type="button" key={s} aria-pressed={side === s} onClick={() => setSide(s)}>
-            {s === "north" ? "North" : "South"}
+            {s === "north" ? "North" : s === "shared" ? "Shared account" : "South"}
           </button>
         ))}
       </nav>
