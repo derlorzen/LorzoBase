@@ -3,7 +3,7 @@
 **Run a multi-tenant backend on your own PostgreSQL server.** One application container provides authentication, team roles, a REST API, file storage, realtime updates, jobs and an admin dashboard.
 
 [![CI](https://github.com/derlorzen/LorzoBase/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/derlorzen/LorzoBase/actions/workflows/ci.yml)
-[Releases](https://github.com/derlorzen/LorzoBase/releases) · [Quickstart](docs/quickstart.md) · [React demo](examples/clubs/README.md) · [Compatibility](docs/compatibility.md) · [Deutsch](README.de.md)
+[Releases](https://github.com/derlorzen/LorzoBase/releases) · [Quickstart](docs/quickstart.md) · [React demo](examples/clubs/README.md) · [Migration check](docs/migration-check.md) · [Compatibility](docs/compatibility.md) · [Deutsch](README.de.md)
 
 The searchable handbook is included in the CI preview artifact. Run `pnpm site:preview` after installing the workspace dependencies to preview it locally.
 

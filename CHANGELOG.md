@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen werden hier dokumentiert. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### 0.9 – Migration and recovery
+
+- Preview a synthetic migration report or export just four category counts in the CLI and dashboard.
+- Recover a fresh database and an encrypted file on a second PostgreSQL cluster. Measure access checks and read latency on x64 and ARM64 in CI.
+- Update ws to 8.23.4. No database migration required.
+
 ### 0.8 – Developer onboarding
 
 - Build the SDK and React ESM packages with TypeScript declarations. Test them together in a fresh Vite app with PostgreSQL and two accounts.
